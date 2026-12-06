@@ -1,0 +1,3 @@
+
+CNPM.N22 là dự án phát triển phần mềm trong khuôn khổ học phần Công nghệ phần mềm. Dự án được xây dựng nhằm áp dụng kiến thức về phân tích yêu cầu, thiết kế, lập trình, kiểm thử và quản lý dự án phần mềm.
+
