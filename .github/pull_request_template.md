@@ -8,11 +8,11 @@
 - [ ] **TEST / DOCS / CORE:** Kiểm thử tự động, báo cáo hoặc cấu hình hệ thống
 
 ## 2. Thành viên tham gia (Relay)
-- [ ] TV1 (PM / UI-UX)
-- [ ] TV2 (Backend Core / Auth)
-- [ ] TV3 (Backend Tài chính / DB)
-- [ ] TV4 (Fullstack / Nghiệp vụ)
-- [ ] TV5 (QA / Tester / Backup)
+- [ ] Linh (PM / UI-UX)
+- [ ] Dat (Backend Core / Auth)
+- [ ] Han (Backend Tài chính / DB)
+- [ ] Soeun (Fullstack / Nghiệp vụ)
+- [ ] Piti (QA / Tester / Backup)
 
 ## 3. Checklist trước khi Merge (Bắt buộc)
 - [ ] Đã viết/cập nhật file Test tự động (`tests/unit` hoặc `tests/it`)
