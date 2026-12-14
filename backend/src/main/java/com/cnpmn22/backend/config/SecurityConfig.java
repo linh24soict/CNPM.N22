@@ -2,6 +2,7 @@ package com.cnpmn22.backend.config;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.time.Instant;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -23,6 +24,8 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.cnpmn22.backend.repository.AccountRepository;
+import com.cnpmn22.backend.repository.SessionRepository;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 
 @Configuration
 @EnableMethodSecurity
@@ -62,7 +65,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, AccountRepository accounts) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AccountRepository accounts,
+            SessionRepository sessions) throws Exception {
         return http
                 .cors(cors -> {})
                 // Only Authorization: Bearer tokens are accepted; no cookie/session authentication.
@@ -70,7 +74,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(new DispatcherTypeRequestMatcher(DispatcherType.ERROR)).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> {
@@ -85,6 +89,12 @@ public class SecurityConfig {
                             response.getWriter().write("{\"code\":\"FORBIDDEN\",\"message\":\"Access denied\"}");
                         }))
                 .oauth2ResourceServer(oauth -> oauth
+                        .bearerTokenResolver(request -> {
+                            if ("POST".equals(request.getMethod()) && List.of("/api/auth/login",
+                                    "/api/auth/refresh", "/api/auth/logout").contains(request.getServletPath()))
+                                return null;
+                            return new DefaultBearerTokenResolver().resolve(request);
+                        })
                         .authenticationEntryPoint((request, response, error) -> {
                             response.setHeader("WWW-Authenticate", "Bearer");
                             response.setStatus(401);
@@ -95,6 +105,9 @@ public class SecurityConfig {
                             long id;
                             try { id = Long.parseLong(token.getSubject()); }
                             catch (RuntimeException error) { throw new BadCredentialsException("Invalid token subject"); }
+                            String sessionId = token.getClaimAsString("sid");
+                            if (sessionId == null || !sessions.active(sessionId, id, Instant.now()))
+                                throw new BadCredentialsException("Session unavailable");
                             var account = accounts.findById(id).filter(AccountRepository.Account::active)
                                     .orElseThrow(() -> new BadCredentialsException("Account unavailable"));
                             var roles = accounts.roles(id);

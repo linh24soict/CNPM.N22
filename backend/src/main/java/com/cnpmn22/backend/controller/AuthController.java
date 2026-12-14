@@ -7,6 +7,7 @@ import jakarta.validation.constraints.AssertTrue;
 import java.nio.charset.StandardCharsets;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.ResponseEntity;
 import com.cnpmn22.backend.service.AuthService;
 
 @RestController
@@ -22,11 +23,25 @@ public class AuthController {
 
     private final AuthService auth;
 
+    public record RefreshRequest(@NotBlank @Size(min = 43, max = 43)
+            @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{43}") String refreshToken) {}
+
     public AuthController(AuthService auth) { this.auth = auth; }
 
     @PostMapping("/login")
     public AuthService.LoginResult login(@Valid @RequestBody LoginRequest request) {
         return auth.login(request.username(), request.password());
+    }
+
+    @PostMapping("/refresh")
+    public AuthService.LoginResult refresh(@Valid @RequestBody RefreshRequest request) {
+        return auth.refresh(request.refreshToken());
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest request) {
+        auth.logout(request.refreshToken());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")

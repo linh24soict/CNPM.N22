@@ -10,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import com.cnpmn22.backend.repository.AccountRepository;
 import com.cnpmn22.backend.service.AuthService;
+import com.cnpmn22.backend.repository.SessionRepository;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -21,7 +22,7 @@ class AuthServiceTests {
 
     @BeforeEach void setup() {
         when(passwords.encode(anyString())).thenReturn("dummy-hash");
-        auth = new AuthService(accounts, passwords, encoder, "bluemoon", Duration.ofMinutes(30));
+        auth = new AuthService(accounts, passwords, encoder, mock(SessionRepository.class), "bluemoon", Duration.ofMinutes(30), Duration.ofDays(7));
     }
 
     @Test void unknownUserStillChecksPasswordWithoutIssuingToken() {
