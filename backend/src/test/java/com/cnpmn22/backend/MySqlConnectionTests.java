@@ -18,7 +18,7 @@ class MySqlConnectionTests {
         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()
-                """, Integer.class)).isEqualTo(26);
+                """, Integer.class)).isEqualTo(28);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE()
                 """, Integer.class)).isEqualTo(36);
