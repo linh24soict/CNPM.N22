@@ -40,6 +40,8 @@ export DB_PASSWORD='replace_with_your_local_password'
 bash mvnw spring-boot:run
 ```
 
+Khi tích hợp nhánh Auth, cần thêm `JWT_SECRET` theo [hướng dẫn S00](auth-api.md).
+
 Ứng dụng mặc định dùng profile `dev`, cổng `8080` (đổi bằng `SERVER_PORT`).
 Spring Boot không tự đọc file `.env`; cần export biến hoặc cấu hình Environment
 variables trong IDE. Không commit mật khẩu thật.

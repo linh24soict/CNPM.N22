@@ -3,3 +3,5 @@ CNPM.N22 là dự án phát triển phần mềm trong khuôn khổ học phần
 
 Hướng dẫn backend, MySQL và kiểm thử: [Backend setup](docs/backend-setup.md).
 
+API đăng nhập và phân quyền: [S00 Auth](docs/auth-api.md).
+
