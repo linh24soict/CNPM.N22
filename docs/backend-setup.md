@@ -6,7 +6,7 @@ Cấu trúc controller/service/repository/entity/dto/config đã có sẵn.
 ## Khởi tạo database
 
 Chạy `database/schema.sql` trên **database mới, rỗng** bằng MySQL CLI
-hoặc công cụ hỗ trợ `DELIMITER`. Script tạo database `bluemoon`, 26 bảng,
+hoặc công cụ hỗ trợ `DELIMITER`. Script tạo database `bluemoon`, 28 bảng,
 36 trigger, 8 procedure và 1 function.
 
 ```sh
@@ -21,6 +21,15 @@ Trạng thái tòa: `CHUA_HOAT_DONG`, `DANG_HOAT_DONG` (mặc định),
 Đây không phải migration cho database đã có dữ liệu. Không chạy migration
 gửi xe cũ bên ngoài repo sau schema này vì migration cũ xóa `TOA_NHA`.
 Hibernate được đặt `ddl-auto=none` để không tự sửa cấu trúc SQL/trigger.
+
+Nếu đã tạo bản 26 bảng trước khi thêm refresh token, chỉ chạy migration:
+
+```sh
+mysql -u root -p < database/migrations/001_auth_sessions.sql
+```
+
+Migration thêm hai bảng phiên/token và giữ dữ liệu hiện có. Chạy một lần;
+không chạy migration sau khi đã khởi tạo bằng bản schema 28 bảng.
 
 Tạo tài khoản MySQL riêng, thay mật khẩu mẫu bằng mật khẩu local:
 
