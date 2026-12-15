@@ -60,6 +60,8 @@ class AuthIntegrationTests {
         jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO");
         jdbc.update("DELETE FROM TAI_KHOAN");
         jdbc.update("DELETE FROM VAI_TRO");
+        jdbc.update("DELETE FROM QUYEN_CAN_HO");
+        jdbc.update("DELETE FROM CAN_HO");
         jdbc.update("DELETE FROM CA_NHAN");
         jdbc.update("INSERT INTO VAI_TRO VALUES (1,'CU_DAN','Cu dan'), (2,'KE_TOAN','Ke toan'), (3,'ADMIN','Admin'), (4,'QUAN_LY','Manager')");
         jdbc.update("INSERT INTO TAI_KHOAN(id_tai_khoan,ten_dang_nhap,mat_khau_bam,trang_thai,tao_luc) "
@@ -144,6 +146,71 @@ class AuthIntegrationTests {
         assertThat(refresh(field(first, "refreshToken")).statusCode()).isEqualTo(401);
         assertThat(login("resident", "correct-password").statusCode()).isEqualTo(401);
         assertThat(login("resident", "NewPassword123").statusCode()).isEqualTo(200);
+    }
+
+    @Test void adminDirectoryAndUpdatesAreProtectedAndPersistApartmentAccess() throws Exception {
+        String admin = adminAndSecondAccount();
+        String path = "/api/v1/users/2";
+        String update = """
+                {"personId":"42","role":"RESIDENT","apartmentIds":["5"]}
+                """;
+        String manager = field(login("other", "OtherPass123"), "accessToken");
+        assertThat(request("GET", "/api/v1/users", null, manager).statusCode()).isEqualTo(403);
+        assertThat(request("PUT", path, update, manager).statusCode()).isEqualTo(403);
+        assertThat(request("PATCH", path + "/status", "{\"active\":false}", manager).statusCode()).isEqualTo(403);
+        assertThat(request("POST", path + "/reset-password", null, manager).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/api/v1/users?page=1&size=1", null, admin).body())
+                .contains("\"total\":2", "resident").doesNotContain("\"username\":\"other\"");
+        assertThat(request("GET", "/api/v1/users?size=101", null, admin).statusCode()).isEqualTo(400);
+
+        jdbc.update("INSERT INTO CA_NHAN (id_ca_nhan, ho_ten) VALUES (42, 'Linked Person')");
+        jdbc.update("INSERT INTO CAN_HO (id_can_ho, ma_can_ho) VALUES (5, 'A-105')");
+        var changed = request("PUT", path, update, admin);
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(changed.body()).contains("Linked Person", "\"role\":\"RESIDENT\"", "\"apartmentIds\":[\"5\"]");
+        assertThat(request("GET", "/api/v1/users/me", null, manager).statusCode()).isEqualTo(401);
+
+        String newAccess = field(login("other", "OtherPass123"), "accessToken");
+        assertThat(request("GET", "/api/v1/users/me", null, newAccess).body()).contains("A-105", "RESIDENT");
+        assertThat(request("PUT", path, update.replace("\"5\"", "\"999\""), admin).statusCode()).isEqualTo(400);
+        assertThat(request("PUT", path, """
+                {"personId":null,"role":"MANAGER","apartmentIds":[]}
+                """, admin).body()).contains("\"role\":\"MANAGER\"", "\"apartmentIds\":[]");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM QUYEN_CAN_HO WHERE thu_hoi_luc IS NOT NULL", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test void adminCanLockUnlockAndResetWithoutRestoringRevokedSessions() throws Exception {
+        String admin = adminAndSecondAccount();
+        String path = "/api/v1/users/2";
+        var before = login("other", "OtherPass123");
+        String access = field(before, "accessToken");
+        assertThat(request("PATCH", "/api/v1/users/1/status", "{\"active\":false}", admin).statusCode()).isEqualTo(409);
+        assertThat(request("PUT", "/api/v1/users/1",
+                "{\"personId\":null,\"role\":\"MANAGER\",\"apartmentIds\":[]}", admin).statusCode()).isEqualTo(409);
+        assertThat(request("PATCH", path + "/status", "{\"active\":false}", admin).statusCode()).isEqualTo(200);
+        assertThat(login("other", "OtherPass123").statusCode()).isEqualTo(401);
+        assertThat(request("PATCH", path + "/status", "{\"active\":true}", admin).statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/api/v1/users/me", null, access).statusCode()).isEqualTo(401);
+        var unlocked = login("other", "OtherPass123");
+
+        var reset = request("POST", path + "/reset-password", null, admin);
+        assertThat(reset.statusCode()).isEqualTo(200);
+        assertThat(reset.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(refresh(field(unlocked, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(login("other", "OtherPass123").statusCode()).isEqualTo(401);
+        assertThat(login("other", field(reset, "temporaryPassword")).statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/api/v1/users/999/reset-password", null, admin).statusCode()).isEqualTo(404);
+    }
+
+    private String adminAndSecondAccount() throws Exception {
+        String admin = adminToken();
+        jdbc.update("""
+                INSERT INTO TAI_KHOAN (id_tai_khoan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc)
+                VALUES (2,'other',?,'HOAT_DONG',CURRENT_TIMESTAMP)
+                """, passwords.encode("OtherPass123"));
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (2,4)");
+        return admin;
     }
 
     private String adminToken() throws Exception {

@@ -55,5 +55,6 @@ CREATE TABLE IF NOT EXISTS QUYEN_CAN_HO (
   id_tai_khoan BIGINT NOT NULL,
   id_can_ho BIGINT NOT NULL,
   cap_luc TIMESTAMP NOT NULL,
-  thu_hoi_luc TIMESTAMP
+  thu_hoi_luc TIMESTAMP,
+  PRIMARY KEY (id_tai_khoan, id_can_ho)
 );
