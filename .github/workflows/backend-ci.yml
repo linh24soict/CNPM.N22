@@ -14,6 +14,7 @@ jobs:
     services:
       mysql:
         image: mysql:8.4
+        command: --log-bin-trust-function-creators=1
         env:
           MYSQL_ROOT_PASSWORD: ci-root-password
           MYSQL_DATABASE: bluemoon
@@ -26,19 +27,17 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=12
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - name: Initialize full MySQL schema
-        env:
-          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
-          MYSQL_PWD: ci-root-password
-        run: docker exec -i -e MYSQL_PWD="$MYSQL_PWD" "$MYSQL_CONTAINER" mysql -u root < database/schema.sql
+
       - name: Build and test against MySQL
         working-directory: backend
         env:
@@ -47,7 +46,8 @@ jobs:
           SPRING_DATASOURCE_USERNAME: bluemoon_test
           SPRING_DATASOURCE_PASSWORD: ci-test-password
           SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
-        run: mvn -B -ntp verify
+        run: bash mvnw -B -ntp verify
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
