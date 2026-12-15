@@ -20,6 +20,7 @@ import {
   DownOutlined,
 } from '@ant-design/icons';
 import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
+import UserManagementPage from '../pages/s00/UserManagementPage';
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
@@ -61,6 +62,9 @@ const allMenuItems = [
 export default function MainLayout({ user, onLogout, children }) {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const currentUser = user || { fullName: 'Admin Hệ thống', role: 'ADMIN' };
+  const [selectedKey, setSelectedKey] = useState(
+    currentUser.role === 'RESIDENT' ? 'uc07-09-my-fees' : 'dashboard'
+  );
 
   const visibleMenu = allMenuItems
     .filter((group) => !group.roles || group.roles.includes(currentUser.role))
@@ -133,7 +137,8 @@ export default function MainLayout({ user, onLogout, children }) {
             theme="dark"
             mode="inline"
             inlineIndent={16}
-            defaultSelectedKeys={[currentUser.role === 'RESIDENT' ? 'uc07-09-my-fees' : 'dashboard']}
+            selectedKeys={[selectedKey]}
+            onClick={({ key }) => setSelectedKey(key)}
             items={visibleMenu}
             style={{ background: '#16332e', borderRight: 0, padding: '8px', textAlign: 'left' }}
           />
@@ -183,7 +188,7 @@ export default function MainLayout({ user, onLogout, children }) {
           </Header>
 
           <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
-            {children}
+            {selectedKey === 'uc18-accounts' ? <UserManagementPage /> : children}
           </Content>
         </Layout>
       </Layout>
