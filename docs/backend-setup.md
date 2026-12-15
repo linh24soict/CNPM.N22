@@ -44,6 +44,17 @@ bash mvnw spring-boot:run
 Spring Boot không tự đọc file `.env`; cần export biến hoặc cấu hình Environment
 variables trong IDE. Không commit mật khẩu thật.
 
+## Production and frontend integration
+
+Set `SPRING_PROFILES_ACTIVE=prod` and supply `DB_URL`, `DB_USERNAME` and
+`DB_PASSWORD`. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted
+frontend origins when frontend and backend use different origins. Production
+allows no cross-origin requests by default. Development allows Vite on
+`http://localhost:5173` and `http://127.0.0.1:5173`.
+
+Spring MVC request errors use the standard Problem Details response. Align
+the authentication error contract when integrating the S00 security layer.
+
 ## Kiểm thử
 
 ```sh
