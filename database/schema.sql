@@ -41,7 +41,8 @@ CREATE TABLE CA_NHAN (
   ngay_sinh     DATE NULL,
   so_dinh_danh  VARCHAR(25) NULL UNIQUE,
   dien_thoai    VARCHAR(20) NULL,
-  email         VARCHAR(150) NULL
+  email         VARCHAR(150) NULL,
+  CONSTRAINT uq_ca_nhan_email UNIQUE (email)
 ) ENGINE=InnoDB;
 
 CREATE TABLE HO_GIA_DINH (

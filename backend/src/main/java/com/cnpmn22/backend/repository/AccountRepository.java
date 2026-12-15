@@ -1,9 +1,13 @@
 package com.cnpmn22.backend.repository;
 
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 
 @Repository
 public class AccountRepository {
@@ -21,6 +25,57 @@ public class AccountRepository {
     }
 
     public Optional<Account> findById(long id) { return find("id_tai_khoan", id, false); }
+
+    public Optional<Account> lockById(long id) { return find("id_tai_khoan", id, true); }
+
+    public void changePassword(long id, String passwordHash) {
+        jdbc.update("UPDATE TAI_KHOAN SET mat_khau_bam = ?, so_lan_dang_nhap_sai = 0 WHERE id_tai_khoan = ?",
+                passwordHash, id);
+    }
+
+    public boolean lockPerson(long personId) {
+        return !jdbc.queryForList("SELECT id_ca_nhan FROM CA_NHAN WHERE id_ca_nhan = ? FOR UPDATE",
+                Long.class, personId).isEmpty();
+    }
+
+    public void updateContact(long personId, String fullName, String email, String phone) {
+        jdbc.update("UPDATE CA_NHAN SET ho_ten = ?, email = ?, dien_thoai = ? WHERE id_ca_nhan = ?",
+                fullName, email, phone, personId);
+    }
+
+    public long createContact(String fullName, String email, String phone) {
+        return insert("INSERT INTO CA_NHAN (ho_ten, email, dien_thoai) VALUES (?, ?, ?)", fullName, email, phone);
+    }
+
+    public long createAccount(long personId, String username, String passwordHash, Instant createdAt) {
+        return insert("""
+                INSERT INTO TAI_KHOAN (id_ca_nhan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc)
+                VALUES (?, ?, ?, 'HOAT_DONG', ?)
+                """, personId, username, passwordHash, Timestamp.from(createdAt));
+    }
+
+    public Optional<Long> roleId(String role, String seedCode) {
+        return jdbc.queryForList("""
+                SELECT id_vai_tro FROM VAI_TRO WHERE ma_vai_tro IN (?, ?)
+                ORDER BY CASE WHEN ma_vai_tro = ? THEN 0 ELSE 1 END
+                """, Long.class, role, seedCode, seedCode).stream().findFirst();
+    }
+
+    public void assignRole(long accountId, long roleId) {
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO (id_tai_khoan, id_vai_tro) VALUES (?, ?)", accountId, roleId);
+    }
+
+    private long insert(String sql, Object... values) {
+        var keys = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            var statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+            for (int i = 0; i < values.length; i++) {
+                statement.setObject(i + 1, values[i]);
+            }
+            return statement;
+        }, keys);
+        return java.util.Objects.requireNonNull(keys.getKey()).longValue();
+    }
 
     private Optional<Account> find(String column, Object value, boolean lock) {
         // Column names are internal constants; user input is always bound as a parameter.

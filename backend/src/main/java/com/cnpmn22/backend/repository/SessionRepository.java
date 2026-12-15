@@ -49,6 +49,11 @@ public class SessionRepository {
         jdbc.update("UPDATE TOKEN_LAM_MOI SET da_dung_luc=? WHERE bam_token=?", Timestamp.from(now), hash);
     }
 
+    public void revokeAllForAccount(long accountId, Instant now) {
+        jdbc.update("UPDATE PHIEN_DANG_NHAP SET thu_hoi_luc = ? WHERE id_tai_khoan = ? AND thu_hoi_luc IS NULL",
+                Timestamp.from(now), accountId);
+    }
+
     public void revoke(String id, Instant now) {
         jdbc.update("UPDATE PHIEN_DANG_NHAP SET thu_hoi_luc=COALESCE(thu_hoi_luc,?) WHERE id_phien=?",
                 Timestamp.from(now), id);
