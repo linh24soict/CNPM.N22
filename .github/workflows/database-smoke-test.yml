@@ -16,7 +16,7 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: bluemoon_test
+          MYSQL_DATABASE: cnpm_n22
         ports:
           - 3306:3306
         options: >-
