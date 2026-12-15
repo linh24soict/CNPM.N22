@@ -60,7 +60,8 @@ class AuthIntegrationTests {
         jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO");
         jdbc.update("DELETE FROM TAI_KHOAN");
         jdbc.update("DELETE FROM VAI_TRO");
-        jdbc.update("INSERT INTO VAI_TRO VALUES (1,'CU_DAN','Cu dan'), (2,'KE_TOAN','Ke toan')");
+        jdbc.update("DELETE FROM CA_NHAN");
+        jdbc.update("INSERT INTO VAI_TRO VALUES (1,'CU_DAN','Cu dan'), (2,'KE_TOAN','Ke toan'), (3,'ADMIN','Admin'), (4,'QUAN_LY','Manager')");
         jdbc.update("INSERT INTO TAI_KHOAN(id_tai_khoan,ten_dang_nhap,mat_khau_bam,trang_thai,tao_luc) "
                 + "VALUES (1,'resident',?,'HOAT_DONG',CURRENT_TIMESTAMP)", passwords.encode("correct-password"));
         jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,1)");
@@ -85,6 +86,82 @@ class AuthIntegrationTests {
         var matcher = Pattern.compile("\"accessToken\":\"([^\"]+)\"").matcher(response.body());
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
+    }
+
+    @Test void onlyAdminCanCreateAccountAndDuplicateEmailRollsBack() throws Exception {
+        String body = accountRequest("new_manager", "new@example.com", "MANAGER", null);
+        assertThat(request("POST", "/api/v1/users", body, null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/api/v1/users", body, token()).statusCode()).isEqualTo(403);
+
+        String admin = adminToken();
+        var created = request("POST", "/api/v1/users", body, admin);
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(created.body()).contains("MANAGER", "ACTIVE").doesNotContain("InitPass123");
+        assertThat(login("new_manager", "InitPass123").statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("duplicate", "NEW@example.com", "MANAGER", null), admin).statusCode()).isEqualTo(409);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_manager", "unused@example.com", "MANAGER", null), admin).statusCode()).isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM CA_NHAN", Integer.class)).isEqualTo(1);
+    }
+
+    @Test void residentCreationRequiresExistingPersonAndCannotRelinkAnAccount() throws Exception {
+        String admin = adminToken();
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_resident", "resident@example.com", "RESIDENT", null), admin).statusCode())
+                .isEqualTo(400);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_resident", "resident@example.com", "RESIDENT", "42"), admin).statusCode())
+                .isEqualTo(400);
+
+        jdbc.update("INSERT INTO CA_NHAN (id_ca_nhan, ho_ten) VALUES (42, 'Resident')");
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_resident", "resident@example.com", "RESIDENT", "42"), admin).statusCode())
+                .isEqualTo(201);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("other_resident", "changed@example.com", "RESIDENT", "42"), admin).statusCode())
+                .isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT email FROM CA_NHAN WHERE id_ca_nhan = 42", String.class))
+                .isEqualTo("resident@example.com");
+    }
+
+    @Test void changingOwnPasswordRequiresCurrentPasswordAndRevokesExistingSessions() throws Exception {
+        var first = login("resident", "correct-password");
+        String access = field(first, "accessToken");
+        String otherAccess = token();
+        String path = "/api/v1/users/change-password";
+        assertThat(request("PUT", path, passwordRequest("wrong", "NewPassword123", "NewPassword123"), access)
+                .statusCode()).isEqualTo(401);
+        assertThat(request("PUT", path, passwordRequest("correct-password", "NewPassword123", "Mismatch123"), access)
+                .statusCode()).isEqualTo(400);
+        assertThat(request("PUT", path, passwordRequest("correct-password", "weakpass", "weakpass"), access)
+                .statusCode()).isEqualTo(400);
+        var changed = request("PUT", path,
+                passwordRequest("correct-password", "NewPassword123", "NewPassword123"), access);
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(changed.body()).contains("passwordChangedAt");
+        assertThat(request("GET", "/api/v1/users/me", null, otherAccess).statusCode()).isEqualTo(401);
+        assertThat(refresh(field(first, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(login("resident", "correct-password").statusCode()).isEqualTo(401);
+        assertThat(login("resident", "NewPassword123").statusCode()).isEqualTo(200);
+    }
+
+    private String adminToken() throws Exception {
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,3)");
+        return token();
+    }
+
+    private static String accountRequest(String username, String email, String role, String residentId) {
+        return """
+                {"username":"%s","password":"InitPass123","fullName":"Test User","email":"%s",
+                 "role":"%s","residentId":%s}
+                """.formatted(username, email, role, residentId == null ? "null" : "\"" + residentId + "\"");
+    }
+
+    private static String passwordRequest(String oldPassword, String newPassword, String confirmation) {
+        return """
+                {"oldPassword":"%s","newPassword":"%s","confirmPassword":"%s"}
+                """.formatted(oldPassword, newPassword, confirmation);
     }
 
     @Test void loginAndMe() throws Exception {

@@ -1,7 +1,7 @@
--- Minimal auth fixture for H2. MySQL integration runs against database/schema.sql.
+-- Isolated H2 auth fixture. The MySQL smoke test uses Flyway.
 CREATE TABLE IF NOT EXISTS TAI_KHOAN (
-  id_tai_khoan BIGINT PRIMARY KEY,
-  id_ca_nhan BIGINT NULL,
+  id_tai_khoan BIGINT AUTO_INCREMENT PRIMARY KEY,
+  id_ca_nhan BIGINT NULL UNIQUE,
   ten_dang_nhap VARCHAR(100) NOT NULL UNIQUE,
   mat_khau_bam VARCHAR(255) NOT NULL,
   so_lan_dang_nhap_sai INT NOT NULL DEFAULT 0,
@@ -42,9 +42,9 @@ CREATE TABLE IF NOT EXISTS TOKEN_LAM_MOI (
 );
 
 CREATE TABLE IF NOT EXISTS CA_NHAN (
-  id_ca_nhan BIGINT PRIMARY KEY,
+  id_ca_nhan BIGINT AUTO_INCREMENT PRIMARY KEY,
   ho_ten VARCHAR(120) NOT NULL,
-  email VARCHAR(150),
+  email VARCHAR(150) UNIQUE,
   dien_thoai VARCHAR(20)
 );
 CREATE TABLE IF NOT EXISTS CAN_HO (
