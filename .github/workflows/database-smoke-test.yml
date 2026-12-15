@@ -1,3 +1,4 @@
+
 name: Database smoke test
 
 on:
@@ -9,6 +10,7 @@ on:
 jobs:
   mysql-schema-smoke-test:
     runs-on: ubuntu-latest
+
     services:
       mysql:
         image: mysql:8.0
@@ -22,17 +24,28 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
+
     steps:
       - uses: actions/checkout@v4
-      - name: Install MySQL client
-        run: sudo apt-get update && sudo apt-get install -y mysql-client
+
       - name: Import schema
         env:
           MYSQL_PWD: root
-        run: mysql -h 127.0.0.1 -P 3306 -u root bluemoon_test < database/schema.sql
+        run: |
+          docker run --rm --network host \
+            -e MYSQL_PWD=root \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            --entrypoint bash mysql:8.0 \
+            -lc 'mysql -h 127.0.0.1 -P 3306 -u root bluemoon_test < database/schema.sql'
+
       - name: Run schema smoke test
-        env:
-          MYSQL_PWD: root
-          DB_NAME: bluemoon_test
-          DB_USER: root
-        run: bash tests/database/schema_smoke_test.sh
+        run: |
+          docker run --rm --network host \
+            -e MYSQL_PWD=root \
+            -e DB_NAME=bluemoon_test \
+            -e DB_USER=root \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            --entrypoint bash mysql:8.0 \
+            tests/database/schema_smoke_test.sh
