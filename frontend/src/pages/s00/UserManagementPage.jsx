@@ -31,10 +31,10 @@ const MOCK_APARTMENTS = [
 ];
 
 const INITIAL_USERS = [
-  { id: 1, username: 'admin', personId: null, personName: 'Tài khoản hệ thống', role: 'ADMIN', apartmentIds: [], active: true },
-  { id: 2, username: 'manager', personId: 103, personName: 'Lê Hoàng C', role: 'MANAGER', apartmentIds: [], active: true },
-  { id: 3, username: 'accountant', personId: 102, personName: 'Trần Thị B', role: 'ACCOUNTANT', apartmentIds: [], active: true },
-  { id: 4, username: 'resident', personId: 101, personName: 'Nguyễn Văn A', role: 'RESIDENT', apartmentIds:, active: true },
+  { id: 1, username: 'admin', personId: null, personName: 'Tài khoản hệ thống', role: 'ADMIN', apartmentIds: ['A-101'], active: true },
+  { id: 2, username: 'manager', personId: 103, personName: 'Lê Hoàng C', role: 'MANAGER', apartmentIds: ['A-102'], active: true },
+  { id: 3, username: 'accountant', personId: 102, personName: 'Trần Thị B', role: 'ACCOUNTANT', apartmentIds: ['A-103'], active: true },
+  { id: 4, username: 'resident', personId: 101, personName: 'Nguyễn Văn A', role: 'RESIDENT', apartmentIds:['1'], active: true },
 ];
 
 const ROLE_COLORS = {
@@ -258,6 +258,7 @@ export default function UserManagementPage() {
             <Form.Item
               name="apartmentIds"
               label="Căn hộ cấp quyền (QUYEN_CAN_HO — bỏ chọn để thu hồi khi chuyển đi)"
+              rules={!editingUser ? [{ required: true, message: 'Vui lòng chọn ít nhất 1 căn hộ cho cư dân' }] : []}
             >
               <Select
                 mode="multiple"

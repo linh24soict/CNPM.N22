@@ -21,6 +21,7 @@ import {
 } from '@ant-design/icons';
 import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
+import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
@@ -187,9 +188,16 @@ export default function MainLayout({ user, onLogout, children }) {
             </Space>
           </Header>
 
-          <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
-            {selectedKey === 'uc18-accounts' ? <UserManagementPage /> : children}
+                    <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
+            {selectedKey === 'uc18-accounts' ? (
+              <UserManagementPage />
+            ) : selectedKey === 'uc01-buildings' ? (
+              <BuildingApartmentPage currentUser={currentUser} />
+            ) : (
+              children
+            )}
           </Content>
+
         </Layout>
       </Layout>
 
