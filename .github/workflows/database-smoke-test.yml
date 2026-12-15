@@ -16,7 +16,7 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: cnpm_n22
+          MYSQL_DATABASE: bluemoon
         ports:
           - 3306:3306
         options: >-
@@ -29,21 +29,27 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Import schema
-        env:
-          MYSQL_PWD: root
         run: |
           docker run --rm --network host \
             -e MYSQL_PWD=root \
             -v "$PWD:/workspace" \
             -w /workspace \
             --entrypoint bash mysql:8.0 \
-            -lc 'mysql -h 127.0.0.1 -P 3306 -u root cnpm_n22 < database/schema.sql'
+            -lc 'mysql -h 127.0.0.1 -P 3306 -u root bluemoon < database/schema.sql'
+
+      - name: Verify imported tables
+        run: |
+          docker run --rm --network host \
+            -e MYSQL_PWD=root \
+            --entrypoint mysql mysql:8.0 \
+            -h 127.0.0.1 -P 3306 -u root \
+            -e "SHOW TABLES FROM bluemoon;"
 
       - name: Run schema smoke test
         run: |
           docker run --rm --network host \
             -e MYSQL_PWD=root \
-            -e DB_NAME=cnpm_n22 \
+            -e DB_NAME=bluemoon \
             -e DB_USER=root \
             -v "$PWD:/workspace" \
             -w /workspace \
