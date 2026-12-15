@@ -37,13 +37,13 @@ jobs:
             -v "$PWD:/workspace" \
             -w /workspace \
             --entrypoint bash mysql:8.0 \
-            -lc 'mysql -h 127.0.0.1 -P 3306 -u root bluemoon_test < database/schema.sql'
+            -lc 'mysql -h 127.0.0.1 -P 3306 -u root cnpm_n22 < database/schema.sql'
 
       - name: Run schema smoke test
         run: |
           docker run --rm --network host \
             -e MYSQL_PWD=root \
-            -e DB_NAME=bluemoon_test \
+            -e DB_NAME=cnpm_n22 \
             -e DB_USER=root \
             -v "$PWD:/workspace" \
             -w /workspace \
