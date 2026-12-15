@@ -15,6 +15,8 @@ public class AccountRepository {
         public boolean active() { return "HOAT_DONG".equals(status); }
     }
 
+    public record DirectoryEntry(long id, String username, Long personId, String personName, String status) {}
+
     public record Contact(Long personId, String fullName, String email, String phone) {}
     private final JdbcTemplate jdbc;
 
@@ -52,6 +54,74 @@ public class AccountRepository {
                 INSERT INTO TAI_KHOAN (id_ca_nhan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc)
                 VALUES (?, ?, ?, 'HOAT_DONG', ?)
                 """, personId, username, passwordHash, Timestamp.from(createdAt));
+    }
+
+    public List<DirectoryEntry> directory(int offset, int limit) {
+        return jdbc.query("""
+                SELECT t.id_tai_khoan, t.ten_dang_nhap, t.id_ca_nhan, c.ho_ten, t.trang_thai
+                FROM TAI_KHOAN t LEFT JOIN CA_NHAN c ON c.id_ca_nhan = t.id_ca_nhan
+                ORDER BY t.id_tai_khoan LIMIT ? OFFSET ?
+                """, (rs, row) -> new DirectoryEntry(rs.getLong(1), rs.getString(2),
+                        rs.getObject(3, Long.class), rs.getString(4), rs.getString(5)), limit, offset);
+    }
+
+    public long accountCount() {
+        return java.util.Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM TAI_KHOAN", Long.class));
+    }
+
+    public void lockAdminRole() {
+        jdbc.queryForList("SELECT id_vai_tro FROM VAI_TRO WHERE ma_vai_tro = 'ADMIN' FOR UPDATE", Long.class);
+    }
+
+    public void linkPerson(long accountId, Long personId) {
+        jdbc.update("UPDATE TAI_KHOAN SET id_ca_nhan = ? WHERE id_tai_khoan = ?", personId, accountId);
+    }
+
+    public void replaceRole(long accountId, long roleId) {
+        jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO WHERE id_tai_khoan = ?", accountId);
+        assignRole(accountId, roleId);
+    }
+
+    public void setActive(long accountId, boolean active) {
+        jdbc.update("""
+                UPDATE TAI_KHOAN SET trang_thai = ?, so_lan_dang_nhap_sai = 0 WHERE id_tai_khoan = ?
+                """, active ? "HOAT_DONG" : "BI_KHOA", accountId);
+    }
+
+    public List<Long> activeApartmentIds(long accountId) {
+        return jdbc.queryForList("""
+                SELECT id_can_ho FROM QUYEN_CAN_HO
+                WHERE id_tai_khoan = ? AND cap_luc <= CURRENT_TIMESTAMP
+                  AND (thu_hoi_luc IS NULL OR thu_hoi_luc > CURRENT_TIMESTAMP)
+                ORDER BY id_can_ho
+                """, Long.class, accountId);
+    }
+
+    public boolean apartmentExists(long apartmentId) {
+        return !jdbc.queryForList("SELECT id_can_ho FROM CAN_HO WHERE id_can_ho = ?", Long.class, apartmentId).isEmpty();
+    }
+
+    public void replaceApartmentAccess(long accountId, java.util.Set<Long> apartmentIds, Instant now) {
+        var timestamp = Timestamp.from(now);
+        var current = java.util.Set.copyOf(activeApartmentIds(accountId));
+        for (long id : current) {
+            if (!apartmentIds.contains(id)) {
+                jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc = ? WHERE id_tai_khoan = ? AND id_can_ho = ?",
+                        timestamp, accountId, id);
+            }
+        }
+        for (long id : apartmentIds) {
+            if (!current.contains(id)) {
+                int updated = jdbc.update("""
+                        UPDATE QUYEN_CAN_HO SET cap_luc = ?, thu_hoi_luc = NULL
+                        WHERE id_tai_khoan = ? AND id_can_ho = ?
+                        """, timestamp, accountId, id);
+                if (updated == 0) {
+                    jdbc.update("INSERT INTO QUYEN_CAN_HO (id_tai_khoan, id_can_ho, cap_luc) VALUES (?, ?, ?)",
+                            accountId, id, timestamp);
+                }
+            }
+        }
     }
 
     public Optional<Long> roleId(String role, String seedCode) {
