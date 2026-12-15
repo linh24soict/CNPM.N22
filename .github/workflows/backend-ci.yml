@@ -46,7 +46,7 @@ jobs:
           SPRING_DATASOURCE_USERNAME: bluemoon_test
           SPRING_DATASOURCE_PASSWORD: ci-test-password
           SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
-        run: bash mvnw -B -ntp verify
+        run: mvn -B -ntp verify
 
       - name: Upload test reports
         if: always()
