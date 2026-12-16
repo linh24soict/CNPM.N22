@@ -15,6 +15,14 @@ data.items and data.pagination (page, size, totalItems, totalPages).
 | DELETE | /api/v1/apartments/{id} | ADMIN |
 
 Building bodies use buildingCode, name, address, totalFloors and description.
+Building responses also include status. POST and PUT accept CHUA_HOAT_DONG,
+DANG_HOAT_DONG, TAM_NGUNG or NGUNG_HOAT_DONG. Omitting status on POST defaults
+to DANG_HOAT_DONG. Omitting it on PUT keeps the existing status. Creating an
+apartment or transferring it to another building requires the destination to
+be DANG_HOAT_DONG. Other statuses return HTTP 409 for those operations.
+Building status changes preserve existing apartment occupancy, and apartments
+in that building remain readable and editable in place.
+
 A building update may omit buildingCode to keep it. The UI needs a totalFloors
 input. Lists accept keyword, page and size. Apartment lists also accept
 buildingId, floor and status. Page defaults to 1 and size defaults to 20, with
