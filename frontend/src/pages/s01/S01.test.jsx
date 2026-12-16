@@ -1,7 +1,17 @@
+import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, beforeAll } from 'vitest';
 import BuildingApartmentPage from './BuildingApartmentPage';
+import ResidentApartmentPage from "../resident/ResidentApartmentPage";
+
+test('RESIDENT chỉ xem được thông tin căn hộ được cấp quyền và không có nút chỉnh sửa', () => {
+  render(<ResidentApartmentPage />);
+  expect(screen.getByText(/Thông tin Căn hộ của tôi/i)).toBeInTheDocument();
+  expect(screen.getByText(/Hồ sơ Căn hộ: A-1205/i)).toBeInTheDocument();
+  expect(screen.queryByText(/Thêm căn hộ mới/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Xóa căn hộ/i)).not.toBeInTheDocument();
+});
 
 beforeAll(() => {
   global.ResizeObserver = class {
