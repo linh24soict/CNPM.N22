@@ -33,11 +33,11 @@ public class PropertyService {
 
     public record BuildingCreate(@JsonAlias("code") @NotBlank @Size(max = 20) String buildingCode,
             @NotBlank @Size(max = 100) String name, @Size(max = 255) String address,
-            @NotNull @Positive Integer totalFloors, @JsonAlias("note") @Size(max = 500) String description,
+            @Positive Integer totalFloors, @JsonAlias("note") @Size(max = 500) String description,
             BuildingStatus status) {}
     public record BuildingUpdate(@JsonAlias("code") @Size(max = 20) String buildingCode,
             @NotBlank @Size(max = 100) String name, @Size(max = 255) String address,
-            @NotNull @Positive Integer totalFloors, @JsonAlias("note") @Size(max = 500) String description,
+            @Positive Integer totalFloors, @JsonAlias("note") @Size(max = 500) String description,
             BuildingStatus status) {}
     public record ApartmentCreate(@NotNull @Positive Long buildingId,
             @JsonAlias("code") @NotBlank @Size(max = 30) String apartmentCode,
@@ -72,7 +72,7 @@ public class PropertyService {
         try {
             long id = properties.createBuilding(input.buildingCode().strip(), input.name().strip(), input.address(),
                     input.totalFloors(), input.description(),
-                    input.status() == null ? BuildingStatus.DANG_HOAT_DONG.name() : input.status().name());
+                    input.status() == null ? BuildingStatus.CHUA_HOAT_DONG.name() : input.status().name());
             return building(id);
         } catch (DuplicateKeyException error) {
             throw conflict("Building code already exists");
@@ -82,13 +82,20 @@ public class PropertyService {
     @Transactional
     public Building updateBuilding(long id, BuildingUpdate input) {
         Building current = lockBuilding(id);
-        if (input.totalFloors() < properties.highestFloor(id)) {
+        Integer totalFloors = input.totalFloors() == null ? current.totalFloors() : input.totalFloors();
+        if (totalFloors != null && totalFloors < properties.highestFloor(id)) {
             throw conflict("Floor limit is below an existing apartment");
+        }
+        BuildingStatus status = input.status();
+        if (status != null && !status.name().equals(current.status())
+                && (status == BuildingStatus.CHUA_HOAT_DONG || status == BuildingStatus.NGUNG_HOAT_DONG)
+                && current.occupiedApartments() > 0) {
+            throw conflict("Building still has occupied apartments");
         }
         String code = optionalCode(input.buildingCode(), current.buildingCode());
         try {
-            properties.updateBuilding(id, code, input.name().strip(), input.address(), input.totalFloors(),
-                    input.description(), input.status() == null ? current.status() : input.status().name());
+            properties.updateBuilding(id, code, input.name().strip(), input.address(), totalFloors,
+                    input.description(), status == null ? current.status() : status.name());
             return building(id);
         } catch (DuplicateKeyException error) {
             throw conflict("Building code already exists");
@@ -130,9 +137,9 @@ public class PropertyService {
     @Transactional
     public Apartment createApartment(ApartmentCreate input) {
         Building destination = lockBuilding(input.buildingId());
-        requireOperatingBuilding(destination);
-        checkFloor(destination, input.floor());
         var status = input.status() == null ? ApartmentStatus.VACANT : input.status();
+        checkPlacement(destination, status);
+        checkFloor(destination, input.floor());
         try {
             long id = properties.createApartment(input.buildingId(), input.apartmentCode().strip().toUpperCase(Locale.ROOT),
                     input.floor(), input.area(), input.apartmentType(), status.name(), input.note());
@@ -148,9 +155,7 @@ public class PropertyService {
         long currentBuilding = Long.parseLong(current.buildingId());
         long destination = input.buildingId() == null ? currentBuilding : input.buildingId();
         Building building = lockBuilding(destination);
-        if (destination != currentBuilding) {
-            requireOperatingBuilding(building);
-        }
+        checkPlacement(building, input.status());
         checkFloor(building, input.floor());
         if (input.status() == ApartmentStatus.VACANT && properties.hasResidents(id)) {
             throw conflict("Apartment still has active residents");
@@ -168,9 +173,10 @@ public class PropertyService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Deleted deleteApartment(long id) {
         Apartment current = lockApartment(id);
+        rejectStoppedBuilding(lockBuilding(Long.parseLong(current.buildingId())));
         if (!ApartmentStatus.VACANT.name().equals(current.status()) || properties.hasResidents(id)) {
             throw conflict("Only vacant apartments without active residents can be removed");
         }
@@ -196,9 +202,17 @@ public class PropertyService {
         return properties.apartment(id).orElseThrow(() -> notFound("Apartment"));
     }
 
-    private static void requireOperatingBuilding(Building building) {
-        if (!BuildingStatus.DANG_HOAT_DONG.name().equals(building.status())) {
-            throw conflict("Apartments can only be added to an operating building");
+    private static void checkPlacement(Building building, ApartmentStatus apartmentStatus) {
+        rejectStoppedBuilding(building);
+        if (apartmentStatus == ApartmentStatus.OCCUPIED
+                && !BuildingStatus.DANG_HOAT_DONG.name().equals(building.status())) {
+            throw conflict("Only an operating building can accept an occupied apartment");
+        }
+    }
+
+    private static void rejectStoppedBuilding(Building building) {
+        if (BuildingStatus.NGUNG_HOAT_DONG.name().equals(building.status())) {
+            throw conflict("Apartments in a stopped building are read-only");
         }
     }
 

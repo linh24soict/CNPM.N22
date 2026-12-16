@@ -107,14 +107,14 @@ public class PropertyRepository {
                 "SELECT COALESCE(MAX(so_tang),0) FROM CAN_HO WHERE id_toa=?", Integer.class, id));
     }
 
-    public long createBuilding(String code, String name, String address, int floors, String description, String status) {
+    public long createBuilding(String code, String name, String address, Integer floors, String description, String status) {
         return insert("""
                 INSERT INTO TOA_NHA (ma_toa,ten_toa,dia_chi,tong_so_tang,mo_ta,trang_thai,tao_luc,cap_nhat_luc)
                 VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP(6),CURRENT_TIMESTAMP(6))
                 """, code, name, address, floors, description, status);
     }
 
-    public void updateBuilding(long id, String code, String name, String address, int floors, String description, String status) {
+    public void updateBuilding(long id, String code, String name, String address, Integer floors, String description, String status) {
         jdbc.update("""
                 UPDATE TOA_NHA SET ma_toa=?,ten_toa=?,dia_chi=?,tong_so_tang=?,mo_ta=?,trang_thai=?,cap_nhat_luc=CURRENT_TIMESTAMP(6)
                 WHERE id_toa=?
