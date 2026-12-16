@@ -17,6 +17,7 @@ import com.cnpmn22.backend.dto.FeeCategoryRequest;
 import com.cnpmn22.backend.dto.FeeCategoryResponse;
 import com.cnpmn22.backend.dto.FeeCategoryUpdateRequest;
 import com.cnpmn22.backend.dto.FeeConfigurationResponse;
+import com.cnpmn22.backend.dto.FeeConfigurationRequest;
 import com.cnpmn22.backend.service.FeeCategoryService;
 
 @RestController
@@ -47,6 +48,12 @@ public class FeeCategoryController {
     @GetMapping("/{id}/configurations")
     public List<FeeConfigurationResponse> configurations(@PathVariable long id) {
         return service.listConfigurations(id);
+    }
+
+    @PostMapping("/{id}/configurations")
+    public ResponseEntity<FeeConfigurationResponse> createConfiguration(@PathVariable long id,
+            @Valid @RequestBody FeeConfigurationRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createConfiguration(id, request));
     }
 
     @PostMapping
