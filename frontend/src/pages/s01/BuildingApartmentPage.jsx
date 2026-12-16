@@ -28,25 +28,31 @@ import {
 
 const { Title, Text } = Typography;
 
+const BUILDING_STATUS_META = {
+  DANG_HOAT_DONG: { label: 'Đang hoạt động', color: 'green' },
+  CHUA_HOAT_DONG: { label: 'Chưa hoạt động', color: 'default' },
+  TAM_NGUNG: { label: 'Tạm ngưng', color: 'orange' },
+  NGUNG_HOAT_DONG: { label: 'Ngưng hoạt động', color: 'red' },
+};
+
 const INITIAL_BUILDINGS = [
-  { id: '1', code: 'Tòa A', name: 'BlueMoon Tower 1', address: 'Khu đô thị BlueMoon, Hà Nội', note: 'Tòa chung cư chính giai đoạn 1' },
-  { id: '2', code: 'Tòa B', name: 'BlueMoon Tower 2', address: 'Khu đô thị BlueMoon, Hà Nội', note: 'Tòa chung cư giai đoạn 2' },
-  { id: '3', code: 'Tòa C', name: 'BlueMoon Tower 3', address: 'Phân khu phía Nam - BlueMoon', note: 'Đang hoàn thiện bàn giao' },
+  { id: '1', code: 'Tòa A', name: 'BlueMoon Tower 1', address: 'Khu đô thị BlueMoon, Hà Nội', status: 'DANG_HOAT_DONG' },
+  { id: '2', code: 'Tòa B', name: 'BlueMoon Tower 2', address: 'Khu đô thị BlueMoon, Hà Nội', status: 'DANG_HOAT_DONG' },
+  { id: '3', code: 'Tòa C', name: 'BlueMoon Tower 3', address: 'Phân khu phía Nam - BlueMoon', status: 'CHUA_HOAT_DONG' },
 ];
 
 const INITIAL_APARTMENTS = [
-  { id: '1', buildingId: '1', floor: 5, code: 'A-0502', area: 72.0, status: 'OCCUPIED', note: '' },
-  { id: '2', buildingId: '1', floor: 9, code: 'A-0903', area: 65.0, status: 'OCCUPIED', note: 'Căn góc hướng Đông Nam' },
-  { id: '3', buildingId: '1', floor: 12, code: 'A-1201', area: 95.5, status: 'MAINTENANCE', note: 'Sửa chữa nội thất' },
-  { id: '4', buildingId: '2', floor: 12, code: 'B-1204', area: 88.0, status: 'RENTED', note: '' },
-  { id: '5', buildingId: '2', floor: 15, code: 'B-1501', area: 72.0, status: 'VACANT', note: '' },
-  { id: '6', buildingId: '2', floor: 18, code: 'B-1802', area: 88.0, status: 'OCCUPIED', note: '' },
+  { id: '1', buildingId: '1', floor: 5, code: 'A-0502', area: 72.0, status: 'OCCUPIED' },
+  { id: '2', buildingId: '1', floor: 9, code: 'A-0903', area: 65.0, status: 'OCCUPIED' },
+  { id: '3', buildingId: '1', floor: 12, code: 'A-1201', area: 95.5, status: 'MAINTENANCE' },
+  { id: '4', buildingId: '2', floor: 12, code: 'B-1204', area: 88.0, status: 'VACANT' },
+  { id: '5', buildingId: '2', floor: 15, code: 'B-1501', area: 72.0, status: 'VACANT' },
+  { id: '6', buildingId: '2', floor: 18, code: 'B-1802', area: 88.0, status: 'OCCUPIED' },
 ];
 
 const STATUS_META = {
   OCCUPIED: { label: 'Đang ở', color: 'green' },
   MAINTENANCE: { label: 'Đang sửa chữa', color: 'orange' },
-  RENTED: { label: 'Cho thuê', color: 'blue' },
   VACANT: { label: 'Trống', color: 'default' },
 };
 
@@ -98,9 +104,13 @@ export default function BuildingApartmentPage({ currentUser }) {
   React.useEffect(() => {
     if (!buildingModalOpen) return;
     if (buildingMode === 'EDIT' && selectedBld) {
-      bldForm.setFieldsValue(selectedBld);
+      bldForm.setFieldsValue({
+        ...selectedBld,
+        status: selectedBld.status || 'DANG_HOAT_DONG',
+      });
     } else if (buildingMode === 'CREATE') {
       bldForm.resetFields();
+      bldForm.setFieldsValue({ status: 'CHUA_HOAT_DONG' });
     }
   }, [buildingModalOpen, buildingMode, selectedBld, bldForm]);
 
@@ -126,8 +136,29 @@ export default function BuildingApartmentPage({ currentUser }) {
     setFilterStatus('ALL');
   };
 
-  // Xử lý Lưu / Tạo Căn hộ
+  // Xử lý Lưu / Tạo Căn hộ (kèm ràng buộc với trạng thái tòa nhà)
   const handleSaveApartment = (values) => {
+    const targetBld = buildings.find((b) => b.id === values.buildingId);
+    if (!targetBld) {
+      message.error('Tòa nhà được chọn không hợp lệ!');
+      return;
+    }
+
+    if (targetBld.status === 'NGUNG_HOAT_DONG') {
+      message.error(`${targetBld.code} đang Ngưng hoạt động, không thể thêm mới hoặc chỉnh sửa căn hộ!`);
+      return;
+    }
+
+    if (
+      (targetBld.status === 'CHUA_HOAT_DONG' || targetBld.status === 'TAM_NGUNG') &&
+      values.status === 'OCCUPIED'
+    ) {
+      message.error(
+        `${targetBld.code} đang ở trạng thái "${BUILDING_STATUS_META[targetBld.status]?.label}", không thể đặt căn hộ là "Đang ở"!`
+      );
+      return;
+    }
+
     const normalizedCode = values.code.trim().toUpperCase();
     const isDuplicate = apartments.some(
       (a) =>
@@ -160,6 +191,11 @@ export default function BuildingApartmentPage({ currentUser }) {
 
   const handleDeleteApartment = () => {
     if (!selectedApt) return;
+    const targetBld = buildings.find((b) => b.id === selectedApt.buildingId);
+    if (targetBld?.status === 'NGUNG_HOAT_DONG') {
+      message.error(`${targetBld.code} đang Ngưng hoạt động (khóa lịch sử), không thể xóa căn hộ!`);
+      return;
+    }
     if (selectedApt.status !== 'VACANT') {
       message.warning('Chỉ nên xóa căn hộ đang ở trạng thái Trống và chưa phát sinh hồ sơ/hóa đơn!');
       return;
@@ -170,7 +206,7 @@ export default function BuildingApartmentPage({ currentUser }) {
     message.success(`Đã xóa căn hộ ${selectedApt.code}`);
   };
 
-  // Xử lý Lưu / Tạo Tòa nhà trong Modal
+  // Xử lý Lưu / Tạo Tòa nhà trong Modal (kèm ràng buộc với căn hộ bên trong)
   const handleSaveBuilding = (values) => {
     const normalizedCode = values.code.trim();
     const isDup = buildings.some(
@@ -183,15 +219,45 @@ export default function BuildingApartmentPage({ currentUser }) {
       return;
     }
 
+    if (
+      buildingMode === 'EDIT' &&
+      selectedBld &&
+      (values.status === 'NGUNG_HOAT_DONG' || values.status === 'CHUA_HOAT_DONG')
+    ) {
+      const hasOccupiedApt = apartments.some(
+        (a) => a.buildingId === selectedBld.id && a.status === 'OCCUPIED'
+      );
+      if (hasOccupiedApt) {
+        message.error(
+          `Không thể chuyển ${normalizedCode} sang trạng thái "${BUILDING_STATUS_META[values.status]?.label}" vì vẫn còn căn hộ đang có người ở!`
+        );
+        return;
+      }
+    }
+
     if (buildingMode === 'CREATE') {
-      const newBld = { id: String(Date.now()), ...values, code: normalizedCode };
+      const newBld = {
+        id: String(Date.now()),
+        ...values,
+        code: normalizedCode,
+        status: values.status || 'CHUA_HOAT_DONG',
+      };
       setBuildings((prev) => [...prev, newBld]);
       setSelectedBldId(newBld.id);
       setBuildingMode('EDIT');
       message.success(`Đã thêm ${newBld.code}`);
     } else if (selectedBld) {
       setBuildings((prev) =>
-        prev.map((b) => (b.id === selectedBld.id ? { ...b, ...values, code: normalizedCode } : b))
+        prev.map((b) =>
+          b.id === selectedBld.id
+            ? {
+                ...b,
+                ...values,
+                code: normalizedCode,
+                status: values.status || b.status || 'DANG_HOAT_DONG',
+              }
+            : b
+        )
       );
       message.success(`Đã cập nhật thông tin ${normalizedCode}`);
     }
@@ -264,6 +330,15 @@ export default function BuildingApartmentPage({ currentUser }) {
     { title: 'Tên tòa nhà', dataIndex: 'name', key: 'name' },
     { title: 'Địa chỉ', dataIndex: 'address', key: 'address' },
     {
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      key: 'status',
+      render: (st) => {
+        const info = BUILDING_STATUS_META[st] || BUILDING_STATUS_META.DANG_HOAT_DONG;
+        return <Tag color={info.color}>{info.label}</Tag>;
+      },
+    },
+    {
       title: 'Số căn hộ',
       key: 'aptCount',
       render: (_, record) => {
@@ -296,7 +371,7 @@ export default function BuildingApartmentPage({ currentUser }) {
   ];
 
   const selectedBldAptCount = selectedBld
- ? apartments.filter((a) => a.buildingId === selectedBld.id).length
+    ? apartments.filter((a) => a.buildingId === selectedBld.id).length
     : 0;
 
   return (
@@ -323,7 +398,7 @@ export default function BuildingApartmentPage({ currentUser }) {
           <Input placeholder="Tìm theo mã căn hộ (VD: A-0903)" prefix={<SearchOutlined />} value={searchText} onChange={(e) => setSearchText(e.target.value)} style={{ width: 230 }} allowClear />
           <Select value={filterBuilding} onChange={setFilterBuilding} style={{ width: 170 }} options={[{ value: 'ALL', label: 'Tòa nhà: Tất cả' }, ...buildings.map((b) => ({ value: b.id, label: b.code }))]} />
           <Select value={filterFloor} onChange={setFilterFloor} style={{ width: 170 }} options={floorOptions} />
-          <Select value={filterStatus} onChange={setFilterStatus} style={{ width: 190 }} options={[{ value: 'ALL', label: 'Trạng thái: Tất cả' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'RENTED', label: 'Cho thuê' }, { value: 'VACANT', label: 'Trống' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
+          <Select value={filterStatus} onChange={setFilterStatus} style={{ width: 190 }} options={[{ value: 'ALL', label: 'Trạng thái: Tất cả' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'VACANT', label: 'Trống' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
           <Button onClick={resetFilters}>Đặt lại</Button>
         </Space>
       </Card>
@@ -339,7 +414,6 @@ export default function BuildingApartmentPage({ currentUser }) {
           <Card
             size="small"
             title={panelMode === 'CREATE' ? 'Thêm căn hộ mới' : `Hồ sơ căn hộ: ${selectedApt?.code || ''}`}
-            extra={panelMode === 'EDIT' && selectedApt ? <Tag color={STATUS_META[selectedApt.status]?.color}>{STATUS_META[selectedApt.status]?.label}</Tag> : <Tag color="green">Tạo mới</Tag>}
           >
             {!canEdit && <Alert type="info" showIcon message="Chế độ chỉ xem (Read-only)" style={{ marginBottom: 12 }} />}
             <Form form={aptForm} layout="vertical" onFinish={handleSaveApartment} disabled={!canEdit}>
@@ -366,13 +440,10 @@ export default function BuildingApartmentPage({ currentUser }) {
                 </Col>
                 <Col span={12}>
                   <Form.Item name="status" label="Trạng thái sử dụng" rules={[{ required: true, message: 'Chọn trạng thái' }]}>
-                    <Select options={[{ value: 'VACANT', label: 'Trống' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'RENTED', label: 'Cho thuê' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
+                    <Select options={[{ value: 'VACANT', label: 'Trống' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
                   </Form.Item>
                 </Col>
               </Row>
-              <Form.Item name="note" label="Ghi chú căn hộ">
-                <Input.TextArea rows={2} placeholder="Ghi chú đặc điểm căn hộ..." />
-              </Form.Item>
 
               {canEdit && (
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
@@ -394,7 +465,7 @@ export default function BuildingApartmentPage({ currentUser }) {
       </Row>
 
       <Modal
-        title={<Space><span>Quản lý Danh mục Tòa nhà</span><Tag color={canEdit ? 'green' : 'blue'}>{canEdit ? 'Toàn quyền Thêm / Sửa / Xóa' : 'Chế độ chỉ xem'}</Tag></Space>}
+        title="Quản lý Danh mục Tòa nhà"
         open={buildingModalOpen}
         onCancel={() => setBuildingModalOpen(false)}
         footer={null}
@@ -416,16 +487,27 @@ export default function BuildingApartmentPage({ currentUser }) {
             <Card size="small" title={buildingMode === 'CREATE' ? 'Thêm tòa nhà mới' : `Chi tiết: ${selectedBld?.code || ''}`}>
               <Form form={bldForm} layout="vertical" onFinish={handleSaveBuilding} disabled={!canEdit}>
                 <Form.Item name="code" label="Mã tòa nhà" rules={[{ required: true, whitespace: true, message: 'Nhập mã tòa' }]}>
-                  <Input placeholder="VD: Tòa D" />
+                  <Input placeholder="VD: Tòa D" maxLength={20} />
                 </Form.Item>
                 <Form.Item name="name" label="Tên tòa nhà" rules={[{ required: true, whitespace: true, message: 'Nhập tên tòa' }]}>
-                  <Input placeholder="VD: BlueMoon Tower 4" />
+                  <Input placeholder="VD: BlueMoon Tower 4" maxLength={100} />
                 </Form.Item>
                 <Form.Item name="address" label="Địa chỉ">
-                  <Input placeholder="Nhập địa chỉ tòa nhà" />
+                  <Input placeholder="Nhập địa chỉ tòa nhà" maxLength={255} />
                 </Form.Item>
-                <Form.Item name="note" label="Mô tả / Ghi chú">
-                  <Input.TextArea rows={2} placeholder="Ghi chú thông tin tòa nhà..." />
+                <Form.Item
+                  name="status"
+                  label="Trạng thái hoạt động"
+                  rules={[{ required: true, message: 'Vui lòng chọn trạng thái hoạt động' }]}
+                >
+                  <Select
+                    options={[
+                      { value: 'DANG_HOAT_DONG', label: 'Đang hoạt động' },
+                      { value: 'CHUA_HOAT_DONG', label: 'Chưa hoạt động' },
+                      { value: 'TAM_NGUNG', label: 'Tạm ngưng' },
+                      { value: 'NGUNG_HOAT_DONG', label: 'Ngưng hoạt động' },
+                    ]}
+                  />
                 </Form.Item>
                 {buildingMode === 'EDIT' && selectedBld && (
                   <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
