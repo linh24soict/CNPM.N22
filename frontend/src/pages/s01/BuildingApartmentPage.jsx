@@ -59,7 +59,7 @@ const STATUS_META = {
 export default function BuildingApartmentPage({ currentUser }) {
   const role = currentUser?.role || JSON.parse(localStorage.getItem('bm_user') || '{}')?.role || 'ADMIN';
   const canEdit = role === 'ADMIN' || role === 'MANAGER';
-
+const canDelete = role === 'ADMIN';
   const [buildings, setBuildings] = useState(INITIAL_BUILDINGS);
   const [apartments, setApartments] = useState(INITIAL_APARTMENTS);
 
@@ -447,13 +447,13 @@ export default function BuildingApartmentPage({ currentUser }) {
 
               {canEdit && (
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                  {panelMode === 'EDIT' && selectedApt ? (
-                    <Popconfirm title="Xóa căn hộ trống này?" onConfirm={handleDeleteApartment} okText="Xóa" cancelText="Hủy">
-                      <Button danger icon={<DeleteOutlined />}>Xóa căn hộ</Button>
-                    </Popconfirm>
-                  ) : (
-                    <Button onClick={() => setPanelMode('EDIT')}>Hủy tạo</Button>
-                  )}
+                  {canDelete && panelMode === 'EDIT' && selectedApt ? (
+  <Popconfirm title="Xóa căn hộ trống này?" onConfirm={handleDeleteApartment} okText="Xóa" cancelText="Hủy">
+    <Button danger icon={<DeleteOutlined />}>Xóa căn hộ</Button>
+  </Popconfirm>
+) : panelMode === 'CREATE' ? (
+  <Button onClick={() => setPanelMode('EDIT')}>Hủy tạo</Button>
+) : <span />}
                   <Button type="primary" htmlType="submit" icon={<EditOutlined />} style={{ background: '#16332e', borderColor: '#16332e' }}>
                     {panelMode === 'CREATE' ? 'Tạo căn hộ' : 'Lưu cập nhật'}
                   </Button>
@@ -516,13 +516,13 @@ export default function BuildingApartmentPage({ currentUser }) {
                 )}
                 {canEdit && (
                   <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                    {buildingMode === 'EDIT' && selectedBld ? (
-                      <Popconfirm title="Xóa tòa nhà này?" onConfirm={handleDeleteBuilding} okText="Xóa" cancelText="Hủy">
-                        <Button danger size="small" icon={<DeleteOutlined />}>Xóa tòa</Button>
-                      </Popconfirm>
-                    ) : (
-                      <Button size="small" onClick={() => setBuildingMode('EDIT')}>Hủy</Button>
-                    )}
+                    {canDelete && buildingMode === 'EDIT' && selectedBld ? (
+  <Popconfirm title="Xóa tòa nhà này?" onConfirm={handleDeleteBuilding} okText="Xóa" cancelText="Hủy">
+    <Button danger size="small" icon={<DeleteOutlined />}>Xóa tòa</Button>
+  </Popconfirm>
+) : buildingMode === 'CREATE' ? (
+  <Button size="small" onClick={() => setBuildingMode('EDIT')}>Hủy</Button>
+) : <span />}
                     <Button type="primary" size="small" htmlType="submit" style={{ background: '#16332e', borderColor: '#16332e' }}>
                       {buildingMode === 'CREATE' ? 'Tạo tòa nhà' : 'Lưu thay đổi'}
                     </Button>
