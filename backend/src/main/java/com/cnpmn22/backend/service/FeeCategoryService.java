@@ -24,6 +24,12 @@ public class FeeCategoryService {
         return repository.findAll();
     }
 
+    @Transactional(readOnly = true)
+    public FeeCategoryResponse get(long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu"));
+    }
+
     @Transactional
     public FeeCategoryResponse create(FeeCategoryRequest request) {
         String code = request.code().trim().toUpperCase();
