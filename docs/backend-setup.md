@@ -81,6 +81,28 @@ Production allows no cross-origin requests by default. Development allows Vite o
 
 Spring MVC request errors use the standard Problem Details response. Align the authentication error contract when integrating the S00 security layer.
 
+## Fee APIs — S04 / S05
+
+The fee endpoints use the `/api` prefix. All fee prices and periods are managed against the MySQL schema created by Flyway, including `V3__add_fee_tiers.sql`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` / `POST` | `/api/fee-categories` | List or create fee categories |
+| `GET` / `PUT` | `/api/fee-categories/{id}` | Read or update a category |
+| `GET` / `POST` | `/api/fee-categories/{id}/configurations` | List or add a versioned price configuration |
+| `POST` | `/api/fee-configurations/{configurationId}/applications` | Apply a configuration to apartment IDs |
+| `GET` / `POST` | `/api/fee-periods` | List or create collection periods |
+| `GET` / `PUT` | `/api/fee-periods/{id}` | Read or update an open period |
+| `POST` | `/api/fee-periods/{id}/close` | Close a collection period |
+| `POST` | `/api/fee-periods/{periodId}/area-fees/preview` | Preview recurring area charges |
+| `POST` | `/api/fee-periods/{periodId}/area-fees` | Generate charges for the period |
+
+Period requests use `code`, `name`, `startDate`, `endDate`, and `dueDate`. S05 currently requires a monthly interval `[day 1, day 1 of next month)`; periods cannot overlap. A period with generated payables cannot have its date range changed, and a closed period cannot be edited or billed again.
+
+Fee configuration requests use `unitPrice`, `calculationMethod`, `tierMode`, `cycle`, `roundingRule`, `validFrom`, optional `validTo`, and optional `tiers`. Use `DIEN_TICH` for a flat price per square meter, or `DIEN_TICH_BAC_THANG` with `LUY_TIEN` or `CHON_BAC`. Tier bounds are contiguous `[from, to)` ranges; the final tier has `to: null`. Supported rounding values are `LAM_TRON_DONG` and `LAM_TRON_2_SO`.
+
+Creating a new price version carries forward the apartments already assigned to the prior version starting on the new effective date. A newly created category with no prior applications must be explicitly assigned using the applications endpoint. Generated rows snapshot area, rate, rounding, and tier breakdown in `KHOAN_PHAI_NOP`; repeating generation skips existing rows.
+
 ## Kiểm thử
 
 Chạy backend tests:
