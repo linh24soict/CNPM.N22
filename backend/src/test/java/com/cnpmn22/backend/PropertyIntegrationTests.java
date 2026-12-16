@@ -1,0 +1,135 @@
+package com.cnpmn22.backend;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.flyway.enabled=false",
+        "spring.datasource.url=jdbc:h2:mem:s01property;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password="
+})
+@ActiveProfiles("test")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Sql(scripts = {"/auth-schema.sql", "/s01-schema.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
+class PropertyIntegrationTests {
+    @LocalServerPort int port;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PasswordEncoder passwords;
+    private final HttpClient client = HttpClient.newHttpClient();
+    private String admin;
+    private String resident;
+
+    @BeforeAll
+    void seed() throws Exception {
+        jdbc.update("INSERT INTO VAI_TRO VALUES (1,'ADMIN','Admin'),(2,'CU_DAN','Resident')");
+        jdbc.update("""
+                INSERT INTO TAI_KHOAN(id_tai_khoan,ten_dang_nhap,mat_khau_bam,trang_thai,tao_luc)
+                VALUES (1,'admin',?,'HOAT_DONG',CURRENT_TIMESTAMP),(2,'resident',?,'HOAT_DONG',CURRENT_TIMESTAMP)
+                """, passwords.encode("Testing123"), passwords.encode("Testing123"));
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,1),(2,2)");
+        admin = login("admin");
+        resident = login("resident");
+    }
+
+    @Test
+    void crudEnforcesBuildingFloorAndLinkedApartmentRules() throws Exception {
+        String buildings = "/api/v1/buildings";
+        String apartments = "/api/v1/apartments";
+        String body = """
+                {"buildingCode":"TOWER-A","name":"Tower A","totalFloors":10,"description":"North"}
+                """;
+        assertThat(call("GET", buildings, null, null).statusCode()).isEqualTo(401);
+        assertThat(call("POST", buildings, body, resident).statusCode()).isEqualTo(403);
+        var created = call("POST", buildings, body, admin);
+        assertThat(created.statusCode()).isEqualTo(201);
+        String building = field(created, "buildingId");
+        assertThat(call("POST", buildings, body, admin).statusCode()).isEqualTo(409);
+        assertThat(call("GET", buildings + "?keyword=tower-a&size=1", null, admin).body())
+                .contains("\"totalItems\":1", "TOWER-A");
+        assertThat(call("POST", apartments, apartmentBody(building, 11), admin).statusCode()).isEqualTo(400);
+        var apartment = call("POST", apartments, apartmentBody(building, 5), admin);
+        assertThat(apartment.statusCode()).isEqualTo(201);
+        String id = field(apartment, "apartmentId");
+        assertThat(call("POST", apartments, apartmentBody(building, 5), admin).statusCode()).isEqualTo(409);
+        assertThat(call("PUT", buildings + "/" + building, "{\"name\":\"Tower A\",\"totalFloors\":4}", admin)
+                .statusCode()).isEqualTo(409);
+        assertThat(call("DELETE", buildings + "/" + building, null, admin).statusCode()).isEqualTo(409);
+        assertThat(call("PUT", apartments + "/" + id,
+                "{\"floor\":6,\"area\":80.25,\"status\":\"MAINTENANCE\"}", admin).body()).contains("MAINTENANCE");
+        assertThat(call("GET", apartments + "?buildingId=" + building + "&floor=6&status=MAINTENANCE",
+                null, admin).body()).contains("\"totalItems\":1", "A-501");
+        assertThat(call("DELETE", apartments + "/" + id, null, admin).statusCode()).isEqualTo(409);
+        assertThat(call("PUT", apartments + "/" + id,
+                "{\"floor\":6,\"area\":80.25,\"status\":\"VACANT\"}", admin).statusCode()).isEqualTo(200);
+        assertThat(call("DELETE", apartments + "/" + id, null, admin).statusCode()).isEqualTo(200);
+        assertThat(call("DELETE", buildings + "/" + building, null, admin).statusCode()).isEqualTo(200);
+        assertThat(call("GET", buildings + "/" + building, null, admin).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void residentCanOnlyReadApartmentWithCurrentAccess() throws Exception {
+        var building = call("POST", "/api/v1/buildings",
+                "{\"buildingCode\":\"TOWER-B\",\"name\":\"Tower B\",\"totalFloors\":5}", admin);
+        var created = call("POST", "/api/v1/apartments", apartmentBody(field(building, "buildingId"), 2), admin);
+        long id = Long.parseLong(field(created, "apartmentId"));
+        String path = "/api/v1/apartments/" + id;
+        assertThat(call("GET", path, null, resident).statusCode()).isEqualTo(403);
+        jdbc.update("INSERT INTO QUYEN_CAN_HO VALUES (2,?,CURRENT_TIMESTAMP,NULL)", id);
+        var detail = call("GET", path, null, resident);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(detail.body()).contains("\"apartmentId\":\"" + id + "\"", "\"residents\":[]");
+        assertThat(call("GET", "/api/v1/apartments", null, resident).statusCode()).isEqualTo(403);
+        jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc=CURRENT_TIMESTAMP WHERE id_can_ho=?", id);
+        assertThat(call("GET", path, null, resident).statusCode()).isEqualTo(403);
+
+        jdbc.update("INSERT INTO CA_NHAN(id_ca_nhan,ho_ten) VALUES (10,'Current Resident')");
+        jdbc.update("INSERT INTO HO_GIA_DINH VALUES (10,?,CURRENT_DATE,NULL)", id);
+        jdbc.update("INSERT INTO THANH_VIEN_HO VALUES (10,10,10,'OWNER',CURRENT_DATE,NULL)");
+        assertThat(call("GET", path, null, admin).body()).contains("Current Resident");
+        assertThat(call("PUT", path, "{\"floor\":2,\"area\":80,\"status\":\"VACANT\"}", admin).statusCode())
+                .isEqualTo(409);
+        assertThat(call("DELETE", path, null, admin).statusCode()).isEqualTo(409);
+    }
+
+    private static String apartmentBody(String building, int floor) {
+        return """
+                {"buildingId":"%s","apartmentCode":"a-501","floor":%s,"area":78.5}
+                """.formatted(building, floor);
+    }
+
+    private String login(String username) throws Exception {
+        return field(call("POST", "/api/v1/auth/login",
+                "{\"username\":\"" + username + "\",\"password\":\"Testing123\"}", null), "accessToken");
+    }
+
+    private static String field(HttpResponse<String> response, String name) {
+        var matcher = Pattern.compile("\"" + name + "\":\"([^\"]+)\"").matcher(response.body());
+        assertThat(matcher.find()).as(response.body()).isTrue();
+        return matcher.group(1);
+    }
+
+    private HttpResponse<String> call(String method, String path, String body, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        if (body != null) request.header("Content-Type", "application/json");
+        return client.send(request.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+}
