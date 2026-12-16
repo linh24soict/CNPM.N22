@@ -108,6 +108,24 @@ class PropertyIntegrationTests {
         assertThat(call("DELETE", path, null, admin).statusCode()).isEqualTo(409);
     }
 
+    @Test
+    void retiredRentalStatusIsReadAsOccupiedAndRejectedOnWrite() throws Exception {
+        String path = "/api/v1/apartments";
+        var building = call("POST", "/api/v1/buildings",
+                "{\"buildingCode\":\"TOWER-C\",\"name\":\"Tower C\",\"totalFloors\":5}", admin);
+        String buildingId = field(building, "buildingId");
+        for (String status : new String[] {"RENTED", "CHO_THUE"}) {
+            jdbc.update("""
+                    INSERT INTO CAN_HO(id_toa,ma_can_ho,so_tang,dien_tich,trang_thai) VALUES (?,?,1,50,?)
+                    """, Long.parseLong(buildingId), status + "-legacy", status);
+        }
+        var list = call("GET", path + "?buildingId=" + buildingId + "&status=OCCUPIED", null, admin);
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains("\"totalItems\":2").doesNotContain("\"status\":\"RENTED\"", "\"status\":\"CHO_THUE\"");
+        assertThat(call("POST", path, apartmentBody(buildingId, 2).replace("\"area\":78.5",
+                "\"area\":78.5,\"status\":\"RENTED\""), admin).statusCode()).isEqualTo(400);
+    }
+
     private static String apartmentBody(String building, int floor) {
         return """
                 {"buildingId":"%s","apartmentCode":"a-501","floor":%s,"area":78.5}
