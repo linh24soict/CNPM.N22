@@ -34,7 +34,8 @@ public class PropertyRepository {
     private static final String APARTMENTS = """
             SELECT a.*, t.ma_toa,
                 CASE a.trang_thai WHEN 'DANG_SU_DUNG' THEN 'OCCUPIED' WHEN 'TRONG' THEN 'VACANT'
-                    WHEN 'BAO_TRI' THEN 'MAINTENANCE' WHEN 'CHO_THUE' THEN 'RENTED'
+                    WHEN 'BAO_TRI' THEN 'MAINTENANCE' WHEN 'CHO_THUE' THEN 'OCCUPIED'
+                    WHEN 'RENTED' THEN 'OCCUPIED'
                     ELSE a.trang_thai END AS api_status,
                 (SELECT p.ho_ten FROM SO_HUU_CAN_HO o JOIN CA_NHAN p ON p.id_ca_nhan=o.id_ca_nhan
                  WHERE o.id_can_ho=a.id_can_ho AND o.tu_ngay<=CURRENT_DATE

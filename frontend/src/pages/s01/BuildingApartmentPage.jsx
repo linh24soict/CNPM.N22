@@ -38,7 +38,7 @@ const INITIAL_APARTMENTS = [
   { id: '1', buildingId: '1', floor: 5, code: 'A-0502', area: 72.0, status: 'OCCUPIED', note: '' },
   { id: '2', buildingId: '1', floor: 9, code: 'A-0903', area: 65.0, status: 'OCCUPIED', note: 'Căn góc hướng Đông Nam' },
   { id: '3', buildingId: '1', floor: 12, code: 'A-1201', area: 95.5, status: 'MAINTENANCE', note: 'Sửa chữa nội thất' },
-  { id: '4', buildingId: '2', floor: 12, code: 'B-1204', area: 88.0, status: 'RENTED', note: '' },
+  { id: '4', buildingId: '2', floor: 12, code: 'B-1204', area: 88.0, status: 'OCCUPIED', note: '' },
   { id: '5', buildingId: '2', floor: 15, code: 'B-1501', area: 72.0, status: 'VACANT', note: '' },
   { id: '6', buildingId: '2', floor: 18, code: 'B-1802', area: 88.0, status: 'OCCUPIED', note: '' },
 ];
@@ -46,7 +46,6 @@ const INITIAL_APARTMENTS = [
 const STATUS_META = {
   OCCUPIED: { label: 'Đang ở', color: 'green' },
   MAINTENANCE: { label: 'Đang sửa chữa', color: 'orange' },
-  RENTED: { label: 'Cho thuê', color: 'blue' },
   VACANT: { label: 'Trống', color: 'default' },
 };
 
@@ -323,7 +322,7 @@ export default function BuildingApartmentPage({ currentUser }) {
           <Input placeholder="Tìm theo mã căn hộ (VD: A-0903)" prefix={<SearchOutlined />} value={searchText} onChange={(e) => setSearchText(e.target.value)} style={{ width: 230 }} allowClear />
           <Select value={filterBuilding} onChange={setFilterBuilding} style={{ width: 170 }} options={[{ value: 'ALL', label: 'Tòa nhà: Tất cả' }, ...buildings.map((b) => ({ value: b.id, label: b.code }))]} />
           <Select value={filterFloor} onChange={setFilterFloor} style={{ width: 170 }} options={floorOptions} />
-          <Select value={filterStatus} onChange={setFilterStatus} style={{ width: 190 }} options={[{ value: 'ALL', label: 'Trạng thái: Tất cả' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'RENTED', label: 'Cho thuê' }, { value: 'VACANT', label: 'Trống' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
+          <Select value={filterStatus} onChange={setFilterStatus} style={{ width: 190 }} options={[{ value: 'ALL', label: 'Trạng thái: Tất cả' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'VACANT', label: 'Trống' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
           <Button onClick={resetFilters}>Đặt lại</Button>
         </Space>
       </Card>
@@ -366,7 +365,7 @@ export default function BuildingApartmentPage({ currentUser }) {
                 </Col>
                 <Col span={12}>
                   <Form.Item name="status" label="Trạng thái sử dụng" rules={[{ required: true, message: 'Chọn trạng thái' }]}>
-                    <Select options={[{ value: 'VACANT', label: 'Trống' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'RENTED', label: 'Cho thuê' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
+                    <Select options={[{ value: 'VACANT', label: 'Trống' }, { value: 'OCCUPIED', label: 'Đang ở' }, { value: 'MAINTENANCE', label: 'Đang sửa chữa' }]} />
                   </Form.Item>
                 </Col>
               </Row>

@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PropertyService {
-    public enum ApartmentStatus { VACANT, OCCUPIED, MAINTENANCE, RENTED }
+    public enum ApartmentStatus { VACANT, OCCUPIED, MAINTENANCE }
 
     public record BuildingCreate(@JsonAlias("code") @NotBlank @Size(max = 20) String buildingCode,
             @NotBlank @Size(max = 100) String name, @Size(max = 255) String address,
