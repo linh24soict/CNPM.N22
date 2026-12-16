@@ -17,7 +17,12 @@ public class FeeApplicationRepository {
 
     public Configuration findConfiguration(long id) {
         return jdbc.query("""
-                SELECT id_cau_hinh, tu_ngay, den_ngay FROM CAU_HINH_PHI WHERE id_cau_hinh = :id
+                SELECT c.id_cau_hinh, c.tu_ngay,
+                       COALESCE(c.den_ngay, (SELECT MIN(next_config.tu_ngay)
+                         FROM CAU_HINH_PHI next_config
+                         WHERE next_config.id_loai_thu = c.id_loai_thu
+                           AND next_config.tu_ngay > c.tu_ngay)) AS den_ngay
+                FROM CAU_HINH_PHI c WHERE c.id_cau_hinh = :id
                 """, new MapSqlParameterSource("id", id), rs -> {
                     if (!rs.next()) return null;
                     java.sql.Date validTo = rs.getDate("den_ngay");

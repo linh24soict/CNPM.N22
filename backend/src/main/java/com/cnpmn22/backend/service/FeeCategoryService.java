@@ -70,7 +70,6 @@ public class FeeCategoryService {
                     "Ngày hiệu lực phải sau ngày bắt đầu của phiên bản gần nhất");
         }
         int version = repository.nextConfigurationVersion(categoryId);
-        repository.closePreviousConfiguration(categoryId, request.validFrom());
         long configurationId = repository.createConfiguration(categoryId, version, request);
         repository.applyConfigurationToExistingApartments(categoryId, configurationId,
                 request.validFrom(), request.validTo());
