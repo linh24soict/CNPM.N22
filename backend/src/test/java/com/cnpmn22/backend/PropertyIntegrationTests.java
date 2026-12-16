@@ -126,6 +126,40 @@ class PropertyIntegrationTests {
                 "\"area\":78.5,\"status\":\"RENTED\""), admin).statusCode()).isEqualTo(400);
     }
 
+    @Test
+    void onlyOperatingBuildingsAcceptNewOrTransferredApartments() throws Exception {
+        String buildings = "/api/v1/buildings";
+        String apartments = "/api/v1/apartments";
+        var source = call("POST", buildings, "{\"buildingCode\":\"OPEN\",\"name\":\"Open\",\"totalFloors\":5}", admin);
+        String sourceId = field(source, "buildingId");
+        assertThat(source.body()).contains("\"status\":\"DANG_HOAT_DONG\"");
+        var created = call("POST", apartments, apartmentBody(sourceId, 2), admin);
+        String apartment = apartments + "/" + field(created, "apartmentId");
+        var target = call("POST", buildings, """
+                {"buildingCode":"PAUSED","name":"Paused","totalFloors":5,"status":"CHUA_HOAT_DONG"}
+                """, admin);
+        assertThat(target.statusCode()).isEqualTo(201);
+        String targetId = field(target, "buildingId");
+        assertThat(target.body()).contains("\"status\":\"CHUA_HOAT_DONG\"");
+        assertThat(call("POST", apartments, apartmentBody(targetId, 2), admin).statusCode()).isEqualTo(409);
+        String transfer = """
+                {"buildingId":"%s","floor":2,"area":78.5,"status":"OCCUPIED"}
+                """.formatted(targetId);
+        assertThat(call("PUT", apartment, transfer, admin).statusCode()).isEqualTo(409);
+        assertThat(call("PUT", buildings + "/" + targetId, """
+                {"name":"Target","totalFloors":5,"status":"DANG_HOAT_DONG"}
+                """, admin).body()).contains("\"status\":\"DANG_HOAT_DONG\"");
+        assertThat(call("PUT", apartment, transfer, admin).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", buildings + "/" + targetId, """
+                {"name":"Target","totalFloors":5,"status":"NGUNG_HOAT_DONG"}
+                """, admin).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", buildings + "/" + targetId, "{\"name\":\"Renamed\",\"totalFloors\":5}", admin)
+                .body()).contains("\"status\":\"NGUNG_HOAT_DONG\"");
+        assertThat(call("GET", apartment, null, admin).body()).contains("\"status\":\"OCCUPIED\"");
+        assertThat(call("PUT", apartment, "{\"floor\":2,\"area\":80,\"status\":\"OCCUPIED\"}", admin)
+                .statusCode()).isEqualTo(200);
+    }
+
     private static String apartmentBody(String building, int floor) {
         return """
                 {"buildingId":"%s","apartmentCode":"a-501","floor":%s,"area":78.5}
