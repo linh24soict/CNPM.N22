@@ -17,6 +17,8 @@ public class AccountRepository {
 
     public record DirectoryEntry(long id, String username, Long personId, String personName, String status) {}
 
+    public record PersonOption(String id, String fullName) {}
+
     public record Contact(Long personId, String fullName, String email, String phone) {}
     private final JdbcTemplate jdbc;
 
@@ -40,20 +42,16 @@ public class AccountRepository {
                 Long.class, personId).isEmpty();
     }
 
-    public void updateContact(long personId, String fullName, String email, String phone) {
-        jdbc.update("UPDATE CA_NHAN SET ho_ten = ?, email = ?, dien_thoai = ? WHERE id_ca_nhan = ?",
-                fullName, email, phone, personId);
-    }
-
-    public long createContact(String fullName, String email, String phone) {
-        return insert("INSERT INTO CA_NHAN (ho_ten, email, dien_thoai) VALUES (?, ?, ?)", fullName, email, phone);
-    }
-
-    public long createAccount(long personId, String username, String passwordHash, Instant createdAt) {
+    public long createAccount(Long personId, String username, String passwordHash, Instant createdAt) {
         return insert("""
                 INSERT INTO TAI_KHOAN (id_ca_nhan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc)
                 VALUES (?, ?, ?, 'HOAT_DONG', ?)
                 """, personId, username, passwordHash, Timestamp.from(createdAt));
+    }
+
+    public List<PersonOption> personOptions(int limit, int offset) {
+        return jdbc.query("SELECT id_ca_nhan, ho_ten FROM CA_NHAN ORDER BY id_ca_nhan LIMIT ? OFFSET ?",
+                (rs, row) -> new PersonOption(rs.getString(1), rs.getString(2)), limit, offset);
     }
 
     public List<DirectoryEntry> directory(int offset, int limit) {
@@ -104,9 +102,13 @@ public class AccountRepository {
     public void replaceApartmentAccess(long accountId, java.util.Set<Long> apartmentIds, Instant now) {
         var timestamp = Timestamp.from(now);
         var current = java.util.Set.copyOf(activeApartmentIds(accountId));
-        for (long id : current) {
+        var outstanding = jdbc.queryForList("""
+                SELECT id_can_ho FROM QUYEN_CAN_HO
+                WHERE id_tai_khoan=? AND (thu_hoi_luc IS NULL OR thu_hoi_luc > CURRENT_TIMESTAMP)
+                """, Long.class, accountId);
+        for (long id : outstanding) {
             if (!apartmentIds.contains(id)) {
-                jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc = ? WHERE id_tai_khoan = ? AND id_can_ho = ?",
+                jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc = GREATEST(cap_luc, ?) WHERE id_tai_khoan = ? AND id_can_ho = ?",
                         timestamp, accountId, id);
             }
         }
