@@ -16,6 +16,7 @@ import jakarta.validation.Valid;
 import com.cnpmn22.backend.dto.FeeCategoryRequest;
 import com.cnpmn22.backend.dto.FeeCategoryResponse;
 import com.cnpmn22.backend.dto.FeeCategoryUpdateRequest;
+import com.cnpmn22.backend.dto.FeeConfigurationResponse;
 import com.cnpmn22.backend.service.FeeCategoryService;
 
 @RestController
@@ -41,6 +42,11 @@ public class FeeCategoryController {
     public FeeCategoryResponse update(@PathVariable long id,
             @Valid @RequestBody FeeCategoryUpdateRequest request) {
         return service.update(id, request);
+    }
+
+    @GetMapping("/{id}/configurations")
+    public List<FeeConfigurationResponse> configurations(@PathVariable long id) {
+        return service.listConfigurations(id);
     }
 
     @PostMapping
