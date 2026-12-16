@@ -54,4 +54,11 @@ public class FeeCategoryRepository {
         }
         return key.longValue();
     }
+
+    public int update(long id, String name, String group, String description) {
+        return jdbc.update("UPDATE LOAI_KHOAN_THU SET ten_loai = :name, nhom_khoan_thu = :feeGroup, "
+                        + "mo_ta = :description WHERE id_loai_thu = :id",
+                new MapSqlParameterSource().addValue("id", id).addValue("name", name)
+                        .addValue("feeGroup", group).addValue("description", description));
+    }
 }

@@ -9,6 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.cnpmn22.backend.dto.FeeCategoryRequest;
 import com.cnpmn22.backend.dto.FeeCategoryResponse;
+import com.cnpmn22.backend.dto.FeeCategoryUpdateRequest;
 import com.cnpmn22.backend.repository.FeeCategoryRepository;
 
 @Service
@@ -39,5 +40,14 @@ public class FeeCategoryService {
         long id = repository.insert(code, request.name().trim(), request.group().trim().toUpperCase(),
                 request.description() == null ? null : request.description().trim());
         return repository.findById(id).orElseThrow();
+    }
+
+    @Transactional
+    public FeeCategoryResponse update(long id, FeeCategoryUpdateRequest request) {
+        if (repository.update(id, request.name().trim(), request.group().trim().toUpperCase(),
+                request.description() == null ? null : request.description().trim()) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu");
+        }
+        return get(id);
     }
 }

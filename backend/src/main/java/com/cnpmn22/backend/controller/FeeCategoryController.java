@@ -10,10 +10,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PutMapping;
 
 import jakarta.validation.Valid;
 import com.cnpmn22.backend.dto.FeeCategoryRequest;
 import com.cnpmn22.backend.dto.FeeCategoryResponse;
+import com.cnpmn22.backend.dto.FeeCategoryUpdateRequest;
 import com.cnpmn22.backend.service.FeeCategoryService;
 
 @RestController
@@ -33,6 +35,12 @@ public class FeeCategoryController {
     @GetMapping("/{id}")
     public FeeCategoryResponse get(@PathVariable long id) {
         return service.get(id);
+    }
+
+    @PutMapping("/{id}")
+    public FeeCategoryResponse update(@PathVariable long id,
+            @Valid @RequestBody FeeCategoryUpdateRequest request) {
+        return service.update(id, request);
     }
 
     @PostMapping
