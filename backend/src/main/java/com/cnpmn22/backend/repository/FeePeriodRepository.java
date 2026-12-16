@@ -66,4 +66,36 @@ public class FeePeriodRepository {
         if (key == null) throw new IllegalStateException("Không lấy được mã kỳ thu vừa tạo");
         return key.longValue();
     }
+
+    public boolean existsByCode(String code, long exceptId) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM KY_THU "
+                        + "WHERE ma_ky = :code AND id_ky_thu <> :exceptId",
+                new MapSqlParameterSource().addValue("code", code).addValue("exceptId", exceptId), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public boolean overlaps(LocalDate startDate, LocalDate endDate, long exceptId) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM KY_THU "
+                        + "WHERE id_ky_thu <> :exceptId AND tu_ngay < :endDate AND :startDate < den_ngay",
+                new MapSqlParameterSource().addValue("exceptId", exceptId)
+                        .addValue("startDate", startDate).addValue("endDate", endDate), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public boolean hasPayables(long id) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM KHOAN_PHAI_NOP WHERE id_ky_thu = :id",
+                new MapSqlParameterSource("id", id), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public int update(long id, String code, String name, LocalDate startDate, LocalDate endDate, LocalDate dueDate) {
+        return jdbc.update("""
+                UPDATE KY_THU SET ma_ky = :code, ten_ky = :name, tu_ngay = :startDate,
+                    den_ngay = :endDate, han_nop = :dueDate
+                WHERE id_ky_thu = :id
+                """, new MapSqlParameterSource().addValue("id", id).addValue("code", code)
+                .addValue("name", name).addValue("startDate", startDate).addValue("endDate", endDate)
+                .addValue("dueDate", dueDate));
+    }
+
 }

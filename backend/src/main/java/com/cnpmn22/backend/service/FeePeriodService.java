@@ -51,4 +51,39 @@ public class FeePeriodService {
                 request.endDate(), request.dueDate());
         return get(id);
     }
+
+    @Transactional
+    public FeePeriodResponse update(long id, FeePeriodRequest request) {
+        FeePeriodResponse current = get(id);
+        if (current.closedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Kỳ đã chốt không thể chỉnh sửa");
+        }
+        validateDates(request);
+        String code = request.code().trim().toUpperCase();
+        if (repository.existsByCode(code, id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Mã kỳ thu đã tồn tại");
+        }
+        boolean dateRangeChanged = !current.startDate().equals(request.startDate())
+                || !current.endDate().equals(request.endDate());
+        if (dateRangeChanged && repository.hasPayables(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Không thể đổi khoảng kỳ sau khi đã lập khoản phải nộp");
+        }
+        if (repository.overlaps(request.startDate(), request.endDate(), id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoảng thời gian kỳ thu bị chồng lấn");
+        }
+        repository.update(id, code, request.name().trim(), request.startDate(), request.endDate(), request.dueDate());
+        return get(id);
+    }
+
+    private void validateDates(FeePeriodRequest request) {
+        if (request.startDate().getDayOfMonth() != 1
+                || !request.endDate().equals(request.startDate().plusMonths(1))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Kỳ thu phí định kỳ phải là một tháng, từ ngày 1 đến ngày 1 tháng kế tiếp");
+        }
+        if (request.dueDate().isBefore(request.startDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hạn nộp phải từ ngày bắt đầu kỳ trở đi");
+        }
+    }
 }
