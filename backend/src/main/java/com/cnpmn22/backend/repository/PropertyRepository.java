@@ -1,5 +1,6 @@
 package com.cnpmn22.backend.repository;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 import java.sql.Statement;
 import java.sql.Timestamp;
@@ -21,7 +22,13 @@ public class PropertyRepository {
             Instant createdAt, Instant updatedAt) {}
     public record Apartment(String apartmentId, String buildingId, String buildingCode, String apartmentCode,
             int floor, BigDecimal area, String apartmentType, String status, String note, String ownerName,
-            Instant createdAt, Instant updatedAt) {}
+            Instant createdAt, Instant updatedAt) {
+        @JsonProperty("id")
+        public String selectorId() { return apartmentId; }
+
+        @JsonProperty("code")
+        public String selectorCode() { return apartmentCode; }
+    }
     public record Resident(String residentId, String fullName, String relationship, String phone) {}
 
     private static final String BUILDINGS = """
@@ -42,6 +49,11 @@ public class PropertyRepository {
                    AND (o.den_ngay IS NULL OR o.den_ngay>CURRENT_DATE)
                  ORDER BY o.tu_ngay DESC, o.id_so_huu DESC LIMIT 1) AS owner_name
             FROM CAN_HO a JOIN TOA_NHA t ON t.id_toa=a.id_toa
+            """;
+    private static final String ACTIVE_APARTMENT_GRANT = """
+            FROM QUYEN_CAN_HO g
+            WHERE g.cap_luc <= CURRENT_TIMESTAMP
+              AND (g.thu_hoi_luc IS NULL OR g.thu_hoi_luc > CURRENT_TIMESTAMP)
             """;
     private static final String RESIDENTS = """
             FROM HO_GIA_DINH h JOIN THANH_VIEN_HO m ON m.id_ho=h.id_ho
@@ -130,7 +142,11 @@ public class PropertyRepository {
         return " WHERE LOCATE(LOWER(:keyword),LOWER(q.ma_can_ho))>0"
                 + (filters.containsKey("buildingId") ? " AND q.id_toa=:buildingId" : "")
                 + (filters.containsKey("floor") ? " AND q.so_tang=:floor" : "")
-                + (filters.containsKey("status") ? " AND q.api_status=:status" : "");
+                + (filters.containsKey("status") ? " AND q.api_status=:status" : "")
+                + (filters.containsKey("accountId")
+                    ? " AND EXISTS (SELECT 1 " + ACTIVE_APARTMENT_GRANT
+                        + " AND g.id_tai_khoan=:accountId AND g.id_can_ho=q.id_can_ho)"
+                    : "");
     }
 
     public Optional<Apartment> apartment(long id) {
@@ -142,11 +158,8 @@ public class PropertyRepository {
     }
 
     public boolean hasApartmentAccess(long account, long apartment) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT COUNT(*)>0 FROM QUYEN_CAN_HO
-                WHERE id_tai_khoan=? AND id_can_ho=? AND cap_luc<=CURRENT_TIMESTAMP
-                  AND (thu_hoi_luc IS NULL OR thu_hoi_luc>CURRENT_TIMESTAMP)
-                """, Boolean.class, account, apartment));
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*)>0 " + ACTIVE_APARTMENT_GRANT
+                + " AND g.id_tai_khoan=? AND g.id_can_ho=?", Boolean.class, account, apartment));
     }
 
     public List<Resident> residents(long id) {

@@ -95,7 +95,8 @@ class PropertyIntegrationTests {
         var detail = call("GET", path, null, resident);
         assertThat(detail.statusCode()).isEqualTo(200);
         assertThat(detail.body()).contains("\"apartmentId\":\"" + id + "\"", "\"residents\":[]");
-        assertThat(call("GET", "/api/v1/apartments", null, resident).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/api/v1/apartments", null, resident).body())
+                .contains("\"totalItems\":1", "\"apartmentId\":\"" + id + "\"");
         jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc=CURRENT_TIMESTAMP WHERE id_can_ho=?", id);
         assertThat(call("GET", path, null, resident).statusCode()).isEqualTo(403);
 
@@ -158,6 +159,43 @@ class PropertyIntegrationTests {
         assertThat(call("GET", apartment, null, admin).body()).contains("\"status\":\"OCCUPIED\"");
         assertThat(call("PUT", apartment, "{\"floor\":2,\"area\":80,\"status\":\"OCCUPIED\"}", admin)
                 .statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void accountGrantAndRevocationControlResidentListAndDetail() throws Exception {
+        String buildings = "/api/v1/buildings";
+        String apartments = "/api/v1/apartments";
+        String building = field(call("POST", buildings,
+                "{\"buildingCode\":\"GRANT\",\"name\":\"Grant\",\"totalFloors\":5}", admin), "buildingId");
+        String first = field(call("POST", apartments, apartmentBody(building, 1), admin), "apartmentId");
+        String second = field(call("POST", apartments, apartmentBody(building, 1).replace("a-501", "a-502"), admin),
+                "apartmentId");
+        jdbc.update("INSERT INTO CA_NHAN (id_ca_nhan,ho_ten) VALUES (88,'New Resident')");
+
+        var created = call("POST", "/api/v1/users", """
+                {"username":"grant_resident","password":"Testing123","role":"RESIDENT","personId":"88","apartmentIds":["%s"]}
+                """.formatted(first), admin);
+        assertThat(created.statusCode()).isEqualTo(201);
+        String userId = field(created, "userId");
+        String access = login("grant_resident");
+        var list = call("GET", apartments + "?buildingId=" + building, null, access);
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains("\"totalItems\":1", "\"apartmentId\":\"" + first + "\"",
+                "\"id\":\"" + first + "\"", "\"code\":\"A-501\"").doesNotContain("\"apartmentId\":\"" + second + "\"");
+        assertThat(call("GET", apartments + "/" + first, null, access).statusCode()).isEqualTo(200);
+        assertThat(call("GET", apartments + "/" + second, null, access).statusCode()).isEqualTo(403);
+
+        var update = call("PUT", "/api/v1/users/" + userId, """
+                {"personId":"88","role":"RESIDENT","apartmentIds":["%s"]}
+                """.formatted(second), admin);
+        assertThat(update.statusCode()).isEqualTo(200);
+        assertThat(call("GET", apartments + "/" + first, null, access).statusCode()).isEqualTo(401);
+        access = login("grant_resident");
+        assertThat(call("GET", apartments + "/" + first, null, access).statusCode()).isEqualTo(403);
+        assertThat(call("GET", apartments + "/" + second, null, access).statusCode()).isEqualTo(200);
+        assertThat(call("GET", apartments + "?buildingId=" + building, null, access).body())
+                .contains("\"totalItems\":1", "\"apartmentId\":\"" + second + "\"")
+                .doesNotContain("\"apartmentId\":\"" + first + "\"");
     }
 
     private static String apartmentBody(String building, int floor) {

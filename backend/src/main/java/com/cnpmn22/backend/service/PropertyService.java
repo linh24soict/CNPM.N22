@@ -109,12 +109,13 @@ public class PropertyService {
 
     @Transactional(readOnly = true)
     public Page<Apartment> apartments(String keyword, Long buildingId, Integer floor, ApartmentStatus status,
-            int page, int size) {
+            int page, int size, Long scopedAccountId) {
         Map<String, Object> filters = new HashMap<>();
         filters.put("keyword", keyword.strip());
         if (buildingId != null) filters.put("buildingId", buildingId);
         if (floor != null) filters.put("floor", floor);
         if (status != null) filters.put("status", status.name());
+        if (scopedAccountId != null) filters.put("accountId", scopedAccountId);
         return page(properties.apartments(filters, size, (page - 1) * size), page, size, properties.apartmentCount(filters));
     }
 

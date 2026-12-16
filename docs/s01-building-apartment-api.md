@@ -9,7 +9,7 @@ data.items and data.pagination (page, size, totalItems, totalPages).
 | GET | /api/v1/buildings and /api/v1/buildings/{id} | ADMIN, MANAGER, ACCOUNTANT |
 | POST, PUT | /api/v1/buildings and /api/v1/buildings/{id} | ADMIN, MANAGER |
 | DELETE | /api/v1/buildings/{id} | ADMIN |
-| GET | /api/v1/apartments | ADMIN, MANAGER, ACCOUNTANT |
+| GET | /api/v1/apartments | Staff see all matching apartments. RESIDENT sees only apartments with a current grant. |
 | GET | /api/v1/apartments/{id} | Staff and RESIDENT with a current grant for that apartment |
 | POST, PUT | /api/v1/apartments and /api/v1/apartments/{id} | ADMIN, MANAGER |
 | DELETE | /api/v1/apartments/{id} | ADMIN |
@@ -38,7 +38,8 @@ to delete, and an active household member blocks a change to VACANT.
 
 For frontend integration, buildingId and buildingCode map to the building
 model's id and code. apartmentId and apartmentCode map to the apartment model's
-id and code. The backend also accepts code as a request alias on both models
+id and code. Apartment responses also expose id and code for the account
+management selector. The backend accepts code as a request alias on both models
 and note as an alias for the building description.
 
 Flyway V5 adds metadata columns to the existing tables. Buildings imported

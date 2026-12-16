@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class PropertyController {
     private static final String READ = "hasAnyRole('ADMIN','MANAGER','ACCOUNTANT')";
+    private static final String APARTMENT_READ = "hasAnyRole('ADMIN','MANAGER','ACCOUNTANT','RESIDENT')";
     private static final String WRITE = "hasAnyRole('ADMIN','MANAGER')";
     private static final String ADMIN = "hasRole('ADMIN')";
     private static final Set<String> STAFF = Set.of("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ACCOUNTANT");
@@ -64,23 +65,25 @@ public class PropertyController {
     }
 
     @GetMapping("/apartments")
-    @PreAuthorize(READ)
+    @PreAuthorize(APARTMENT_READ)
     public ApiResponse<Page<Apartment>> apartments(@RequestParam(defaultValue = "") @Size(max = 100) String keyword,
             @RequestParam(required = false) @Positive Long buildingId,
             @RequestParam(required = false) @Positive Integer floor,
             @RequestParam(required = false) ApartmentStatus status,
             @RequestParam(defaultValue = "1") @Min(1) @Max(1000000) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return ApiResponse.ok("Apartments loaded", properties.apartments(keyword, buildingId, floor, status, page, size));
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            JwtAuthenticationToken authentication) {
+        Long scopedAccountId = isStaff(authentication) ? null : accountId(authentication);
+        return ApiResponse.ok("Apartments loaded",
+                properties.apartments(keyword, buildingId, floor, status, page, size, scopedAccountId));
     }
 
     @GetMapping("/apartments/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNTANT','RESIDENT')")
+    @PreAuthorize(APARTMENT_READ)
     public ApiResponse<ApartmentDetails> apartment(@PathVariable @Positive long id,
             JwtAuthenticationToken authentication) {
-        long accountId = Long.parseLong(authentication.getToken().getSubject());
-        boolean staff = authentication.getAuthorities().stream().anyMatch(role -> STAFF.contains(role.getAuthority()));
-        return ApiResponse.ok("Apartment loaded", properties.apartmentDetails(id, accountId, staff));
+        return ApiResponse.ok("Apartment loaded",
+                properties.apartmentDetails(id, accountId(authentication), isStaff(authentication)));
     }
 
     @PostMapping("/apartments")
@@ -101,5 +104,12 @@ public class PropertyController {
     @PreAuthorize(ADMIN)
     public ApiResponse<Deleted> deleteApartment(@PathVariable @Positive long id) {
         return ApiResponse.ok("Apartment deleted", properties.deleteApartment(id));
+    }
+    private static long accountId(JwtAuthenticationToken authentication) {
+        return Long.parseLong(authentication.getToken().getSubject());
+    }
+
+    private static boolean isStaff(JwtAuthenticationToken authentication) {
+        return authentication.getAuthorities().stream().anyMatch(role -> STAFF.contains(role.getAuthority()));
     }
 }
