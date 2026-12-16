@@ -23,7 +23,7 @@ a maximum size of 100.
 Apartment bodies use buildingId, apartmentCode, floor, area, apartmentType,
 status and note. An apartment update may omit buildingId and apartmentCode to
 keep their current values. A new apartment defaults to VACANT. Other accepted
-states are OCCUPIED, MAINTENANCE and RENTED. Apartment detail includes
+states are OCCUPIED and MAINTENANCE. Apartment detail includes
 residents. Duplicate codes return 409. Apartment codes are unique within each
 building. Linked database records block deletes. An apartment must be vacant
 to delete, and an active household member blocks a change to VACANT.
@@ -36,4 +36,5 @@ and note as an alias for the building description.
 Flyway V5 adds metadata columns to the existing tables. Buildings imported
 before V5 can have a null totalFloors until a manager sets it. An apartment
 floor is checked against the configured limit when that limit is available.
-Existing seeded DANG_SU_DUNG apartment rows are returned as OCCUPIED.
+Existing DANG_SU_DUNG, RENTED and CHO_THUE rows are returned as OCCUPIED.
+New requests accept only the three supported statuses.
