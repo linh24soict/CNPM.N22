@@ -1,13 +1,18 @@
 package com.cnpmn22.backend.controller;
 
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.validation.Valid;
+import com.cnpmn22.backend.dto.FeeCategoryRequest;
+import com.cnpmn22.backend.dto.FeeCategoryResponse;
 import com.cnpmn22.backend.service.FeeCategoryService;
 
 @RestController
@@ -20,7 +25,12 @@ public class FeeCategoryController {
     }
 
     @GetMapping
-    public List<Map<String, Object>> list() {
+    public List<FeeCategoryResponse> list() {
         return service.list();
+    }
+
+    @PostMapping
+    public ResponseEntity<FeeCategoryResponse> create(@Valid @RequestBody FeeCategoryRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
 }
