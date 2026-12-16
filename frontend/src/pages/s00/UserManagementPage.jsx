@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Table,
   Button,
@@ -13,10 +13,9 @@ import {
   Popconfirm,
 } from 'antd';
 import { PlusOutlined, KeyOutlined, LockOutlined, UnlockOutlined, EditOutlined } from '@ant-design/icons';
+import { api } from '../../api';
 
 const { Title, Text } = Typography;
-
-import { api } from '../../api';
 
 const ROLE_COLORS = {
   ADMIN: 'red',
@@ -25,80 +24,185 @@ const ROLE_COLORS = {
   RESIDENT: 'default',
 };
 
+function generateTempPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  let rand = '';
+  for (let i = 0; i < 6; i++) {
+    rand += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `Bm@${rand}`;
+}
+
 export default function UserManagementPage() {
   const [users, setUsers] = useState([]);
+  const [persons, setPersons] = useState([]);
+  const [apartments, setApartments] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
   const [version, setVersion] = useState(0);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [form] = Form.useForm();
   const selectedRole = Form.useWatch('role', form);
+
   const reload = () => setVersion((v) => v + 1);
 
   useEffect(() => {
-    api('GET', `/users?page=${page}&size=8`)
-      .then((d) => { setUsers(d.items); setTotal(d.total); })
-      .catch((e) => message.error(e.message));
-  }, [page, version]);
+    let mounted = true;
+    setLoading(true);
 
-  const run = async (action, done) => {
-    try {
-      const data = await action();
-      done(data);
-      reload();
-    } catch (e) {
-      message.error(e.message);
-    }
-  };
+    Promise.all([
+      api('GET', `/users?page=${page}&size=8`),
+      api('GET', '/persons').catch(() => []),
+      api('GET', '/apartments').catch(() => []),
+    ])
+      .then(([userRes, personRes, aptRes]) => {
+        if (!mounted) return;
+
+        const userItems = Array.isArray(userRes?.items) ? userRes.items : Array.isArray(userRes) ? userRes : [];
+        setUsers(
+          userItems.map((u) => ({
+            ...u,
+            id: String(u.id),
+            personId: u.personId != null ? String(u.personId) : null,
+            apartmentIds: Array.isArray(u.apartmentIds) ? u.apartmentIds.map(String) : [],
+          }))
+        );
+        setTotal(typeof userRes?.total === 'number' ? userRes.total : userItems.length);
+
+        const personItems = Array.isArray(personRes?.items) ? personRes.items : Array.isArray(personRes) ? personRes : [];
+        setPersons(
+          personItems.map((p) => ({
+            id: String(p.id),
+            label: p.idNumber ? `${p.fullName} - ${p.idNumber}` : p.fullName || `ID: ${p.id}`,
+            defaultAptIds: Array.isArray(p.apartmentIds) ? p.apartmentIds.map(String) : [],
+          }))
+        );
+
+        const aptItems = Array.isArray(aptRes?.items) ? aptRes.items : Array.isArray(aptRes) ? aptRes : [];
+        setApartments(
+          aptItems.map((a) => ({
+            id: String(a.id),
+            label: a.code ? `Căn hộ ${a.code}` : a.name || `ID: ${a.id}`,
+          }))
+        );
+      })
+      .catch((e) => {
+        if (mounted) message.error(e.message);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [page, version]);
 
   const openCreateModal = () => {
     setEditingUser(null);
     form.resetFields();
     setModalOpen(true);
   };
+
   const openEditModal = (record) => {
     setEditingUser(record);
-    form.resetFields();
-    form.setFieldsValue(record);
+    form.setFieldsValue({
+      personId: record.personId || undefined,
+      role: record.role,
+      apartmentIds: record.apartmentIds || [],
+    });
     setModalOpen(true);
   };
 
-  const handleSave = (v) =>
-    run(
-      () =>
-        editingUser
-          ? api('PUT', `/users/${editingUser.id}`, {
-              personId: v.personId || null,
-              role: v.role,
-              apartmentIds: v.role === 'RESIDENT' ? v.apartmentIds || [] : [],
-            })
-          : api('POST', '/users', v),
-      () => {
-        setModalOpen(false);
-        message.success('Đã lưu tài khoản');
-      }
-    );
+  const handlePersonChange = (personId) => {
+    const person = persons.find((p) => p.id === personId);
+    if (person && person.defaultAptIds.length > 0 && form.getFieldValue('role') === 'RESIDENT') {
+      form.setFieldsValue({ apartmentIds: person.defaultAptIds });
+    }
+  };
 
-  const toggleStatus = (r) =>
-    run(
-      () => api('PATCH', `/users/${r.id}/status`, { active: !r.active }),
-      () => message.success(`Đã ${r.active ? 'khóa' : 'mở khóa'} ${r.username}`)
-    );
+  const handleSave = async (values) => {
+    const personId = values.personId ? String(values.personId) : null;
+    const apartmentIds = values.role === 'RESIDENT' ? (values.apartmentIds || []).map(String) : [];
 
-  const handleResetPassword = (r) =>
-    run(
-      () => api('POST', `/users/${r.id}/reset-password`),
-      (d) =>
+    try {
+      if (editingUser) {
+        await api('PUT', `/users/${editingUser.id}`, {
+          personId,
+          role: values.role,
+          apartmentIds,
+        });
+        message.success(`Đã cập nhật phân quyền & căn hộ cho ${editingUser.username}`);
+      } else {
+        const username = values.username.trim();
+        const generatedPassword = generateTempPassword();
+        const created = await api('POST', '/users', {
+          username,
+          password: generatedPassword,
+          personId,
+          role: values.role,
+          apartmentIds,
+        });
+        const tempPwd = created?.temporaryPassword || generatedPassword;
         Modal.success({
-          title: `Mật khẩu tạm của ${r.username} (chỉ hiện một lần)`,
-          content: <Text copyable>{d.temporaryPassword}</Text>,
-        })
-    );
+          title: `Đã tạo tài khoản ${username} — Mật khẩu tạm thời`,
+          content: <Text copyable>{tempPwd}</Text>,
+        });
+      }
+      setModalOpen(false);
+      reload();
+    } catch (e) {
+      message.error(e.message);
+    }
+  };
+
+  const toggleStatus = async (record) => {
+    try {
+      await api('PATCH', `/users/${record.id}/status`, { active: !record.active });
+      message.info(`Đã ${record.active ? 'khóa' : 'mở khóa'} tài khoản ${record.username}`);
+      reload();
+    } catch (e) {
+      message.error(e.message);
+    }
+  };
+
+  const handleResetPassword = async (record) => {
+    try {
+      const data = await api('POST', `/users/${record.id}/reset-password`);
+      if (data?.temporaryPassword) {
+        Modal.success({
+          title: `Mật khẩu tạm của ${record.username}`,
+          content: <Text copyable>{data.temporaryPassword}</Text>,
+        });
+      } else {
+        message.success(`Đã đặt lại mật khẩu cho tài khoản ${record.username}`);
+      }
+    } catch (e) {
+      message.error(e.message);
+    }
+  };
+
+  // Danh sách cá nhân chưa có tài khoản (chống trùng khóa UQ id_ca_nhan)
+  const availablePersons = persons.map((p) => {
+    const isTaken = users.some((u) => u.personId === p.id && (!editingUser || u.id !== editingUser.id));
+    return { value: p.id, label: isTaken ? `${p.label} [Đã có TK]` : p.label, disabled: isTaken };
+  });
 
   const columns = [
     { title: 'Tên đăng nhập', dataIndex: 'username', key: 'username', render: (text) => <b>{text}</b> },
-    { title: 'Cá nhân liên kết', dataIndex: 'personName', key: 'personName' },
+    {
+      title: 'Cá nhân liên kết',
+      dataIndex: 'personName',
+      key: 'personName',
+      render: (name, record) => {
+        if (name) return name;
+        const matched = persons.find((p) => p.id === record.personId);
+        return matched ? matched.label.split(' - ')[0] : <Text type="secondary">Tài khoản hệ thống</Text>;
+      },
+    },
     {
       title: 'Vai trò',
       dataIndex: 'role',
@@ -112,7 +216,14 @@ export default function UserManagementPage() {
       render: (ids, record) => {
         if (record.role !== 'RESIDENT') return <Text type="secondary">Toàn khu</Text>;
         if (!ids || ids.length === 0) return <Tag color="warning">Đã thu hồi / Chưa gán</Tag>;
-        return ids.map((id) => <Tag key={id} color="cyan">Căn hộ #{id}</Tag>);
+        return ids.map((id) => {
+          const apt = apartments.find((a) => a.id === String(id));
+          return (
+            <Tag key={id} color="cyan">
+              {apt ? apt.label : `ID:${id}`}
+            </Tag>
+          );
+        });
       },
     },
     {
@@ -132,7 +243,7 @@ export default function UserManagementPage() {
             Phân quyền
           </Button>
           <Popconfirm
-            title="Cấp lại mật khẩu tạm cho tài khoản này?"
+            title="Cấp lại mật khẩu tạm thời cho tài khoản này?"
             onConfirm={() => handleResetPassword(record)}
             okText="Đồng ý"
             cancelText="Hủy"
@@ -159,7 +270,7 @@ export default function UserManagementPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
           <Title level={4} style={{ margin: 0 }}>
-            Quản lý Tài khoản & Phân quyền (UC18)
+            Quản lý Tài khoản & Phân quyền
           </Title>
           <Text type="secondary">Gắn hồ sơ cá nhân, phân vai trò và cấp/thu hồi quyền căn hộ khi biến động cư trú</Text>
         </div>
@@ -173,7 +284,19 @@ export default function UserManagementPage() {
         </Button>
       </div>
 
-      <Table rowKey="id" columns={columns} dataSource={users} pagination={{ current: page, pageSize: 8, total, onChange: setPage }} bordered />
+      <Table
+        rowKey="id"
+        loading={loading}
+        columns={columns}
+        dataSource={users}
+        pagination={{
+          current: page,
+          pageSize: 8,
+          total,
+          onChange: (p) => setPage(p),
+        }}
+        bordered
+      />
 
       <Modal
         title={editingUser ? `Phân quyền & Căn hộ: ${editingUser.username}` : 'Tạo tài khoản mới'}
@@ -186,54 +309,62 @@ export default function UserManagementPage() {
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
           {!editingUser && (
-            <>
-              <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: 'Bắt buộc nhập' }]}>
-                <Input />
-              </Form.Item>
-              <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: 'Bắt buộc nhập' }]}>
-                <Input.Password />
-              </Form.Item>
-              <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Bắt buộc nhập' }]}>
-                <Input />
-              </Form.Item>
-              <Form.Item name="email" label="Email" rules={[{ required: true, message: 'Bắt buộc nhập' }]}>
-                <Input />
-              </Form.Item>
-              <Form.Item name="phone" label="Số điện thoại" rules={[{ required: false, message: 'Bắt buộc nhập' }]}>
-                <Input />
-              </Form.Item>
-            </>
+            <Form.Item
+              name="username"
+              label="Tên đăng nhập"
+              rules={[{ required: true, message: 'Vui lòng nhập tên đăng nhập' }]}
+            >
+              <Input placeholder="VD: cudan_a102" />
+            </Form.Item>
           )}
 
           <Form.Item
             name="role"
-            label="Vai trò hệ thống (VAI_TRO)"
+            label="Vai trò hệ thống"
             rules={[{ required: true, message: 'Vui lòng chọn vai trò' }]}
           >
             <Select
               placeholder="Chọn vai trò phân quyền"
               options={[
-                { value: 'ADMIN', label: 'ADMIN (Quản trị hệ thống)' },
-                { value: 'MANAGER', label: 'MANAGER (Ban Quản Lý)' },
-                { value: 'ACCOUNTANT', label: 'ACCOUNTANT (Kế Toán)' },
-                { value: 'RESIDENT', label: 'RESIDENT (Cư Dân)' },
+                { value: 'ADMIN', label: 'ADMIN' },
+                { value: 'MANAGER', label: 'MANAGER' },
+                { value: 'ACCOUNTANT', label: 'ACCOUNTANT' },
+                { value: 'RESIDENT', label: 'RESIDENT' },
               ]}
             />
           </Form.Item>
 
-          {!editingUser && selectedRole === 'RESIDENT' && (
-            <Form.Item name="residentId" label="Mã cư dân (residentId)" rules={[{ required: true, message: 'Bắt buộc nhập' }]}>
-              <Input />
-            </Form.Item>
-          )}
-          {editingUser && (
-            <Form.Item name="personId" label="Mã cá nhân (personId)" rules={[{ required: selectedRole === 'RESIDENT', message: 'Cư dân phải có mã cá nhân' }]}>
-              <Input />
-            </Form.Item>
-          )}
-          {editingUser && selectedRole === 'RESIDENT' && (
-            <Form.Item name="apartmentIds" label="Mã căn hộ (gõ mã rồi Enter)">
-              <Select mode="tags" />
+          <Form.Item
+            name="personId"
+            label="Cá nhân liên kết"
+            rules={[
+              {
+                required: selectedRole === 'RESIDENT',
+                message: 'Tài khoản Cư dân bắt buộc phải gắn với một hồ sơ cá nhân!',
+              },
+            ]}
+          >
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              onChange={handlePersonChange}
+              placeholder="Chọn cá nhân liên kết"
+              options={availablePersons}
+            />
+          </Form.Item>
+
+          {selectedRole === 'RESIDENT' && (
+            <Form.Item
+              name="apartmentIds"
+              label="Căn hộ cấp quyền"
+            >
+              <Select
+                mode="multiple"
+                allowClear
+                placeholder="Chọn căn hộ được phép theo dõi & nộp phí"
+                options={apartments.map((a) => ({ value: a.id, label: a.label }))}
+              />
             </Form.Item>
           )}
         </Form>
