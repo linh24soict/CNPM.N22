@@ -1,0 +1,457 @@
+package com.cnpmn22.backend;
+
+import java.net.URI;
+import java.net.http.*;
+import java.time.Instant;
+import java.util.regex.Pattern;
+import java.util.concurrent.CompletableFuture;
+import java.sql.Timestamp;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.web.bind.annotation.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.flyway.enabled=false",
+        "spring.datasource.url=jdbc:h2:mem:s00auth;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.datasource.driver-class-name=org.h2.Driver"
+})
+@ActiveProfiles("test")
+@Sql("/auth-schema.sql")
+@Import(AuthIntegrationTests.ProtectedRoutes.class)
+class AuthIntegrationTests {
+    @LocalServerPort int port;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PasswordEncoder passwords;
+    @Autowired JwtEncoder encoder;
+    @Autowired JwtDecoder decoder;
+    private final HttpClient client = HttpClient.newHttpClient();
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ProtectedRoutes {
+        @Bean FinanceProbe financeProbe() { return new FinanceProbe(); }
+    }
+
+    @RestController
+    static class FinanceProbe {
+        @GetMapping("/test/finance")
+        @PreAuthorize("hasRole('ACCOUNTANT')")
+        public String finance() { return "allowed"; }
+    }
+
+    @BeforeEach
+    void accounts() {
+        jdbc.update("DELETE FROM TOKEN_LAM_MOI");
+        jdbc.update("DELETE FROM PHIEN_DANG_NHAP");
+        jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO");
+        jdbc.update("DELETE FROM TAI_KHOAN");
+        jdbc.update("DELETE FROM VAI_TRO");
+        jdbc.update("DELETE FROM QUYEN_CAN_HO");
+        jdbc.update("DELETE FROM CAN_HO");
+        jdbc.update("DELETE FROM CA_NHAN");
+        jdbc.update("INSERT INTO VAI_TRO VALUES (1,'CU_DAN','Cu dan'), (2,'KE_TOAN','Ke toan'), (3,'ADMIN','Admin'), (4,'QUAN_LY','Manager')");
+        jdbc.update("INSERT INTO TAI_KHOAN(id_tai_khoan,ten_dang_nhap,mat_khau_bam,trang_thai,tao_luc) "
+                + "VALUES (1,'resident',?,'HOAT_DONG',CURRENT_TIMESTAMP)", passwords.encode("correct-password"));
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,1)");
+    }
+
+    private HttpResponse<String> request(String method, String path, String body, String token) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        if (token != null) builder.header("Authorization", "Bearer " + token);
+        if (body != null) builder.header("Content-Type", "application/json");
+        return client.send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> login(String username, String password) throws Exception {
+        return request("POST", "/api/v1/auth/login",
+                "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}", null);
+    }
+
+    private String token() throws Exception {
+        var response = login("resident", "correct-password");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var matcher = Pattern.compile("\"accessToken\":\"([^\"]+)\"").matcher(response.body());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    @Test void onlyAdminCanCreateAccountAndDuplicateEmailRollsBack() throws Exception {
+        String body = accountRequest("new_manager", "new@example.com", "MANAGER", null);
+        assertThat(request("POST", "/api/v1/users", body, null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/api/v1/users", body, token()).statusCode()).isEqualTo(403);
+
+        String admin = adminToken();
+        var created = request("POST", "/api/v1/users", body, admin);
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(created.body()).contains("MANAGER", "ACTIVE").doesNotContain("InitPass123");
+        assertThat(login("new_manager", "InitPass123").statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("duplicate", "NEW@example.com", "MANAGER", null), admin).statusCode()).isEqualTo(409);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_manager", "unused@example.com", "MANAGER", null), admin).statusCode()).isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM CA_NHAN", Integer.class)).isEqualTo(1);
+    }
+
+    @Test void residentCreationRequiresExistingPersonAndCannotRelinkAnAccount() throws Exception {
+        String admin = adminToken();
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_resident", "resident@example.com", "RESIDENT", null), admin).statusCode())
+                .isEqualTo(400);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_resident", "resident@example.com", "RESIDENT", "42"), admin).statusCode())
+                .isEqualTo(400);
+
+        jdbc.update("INSERT INTO CA_NHAN (id_ca_nhan, ho_ten) VALUES (42, 'Resident')");
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new_resident", "resident@example.com", "RESIDENT", "42"), admin).statusCode())
+                .isEqualTo(201);
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("other_resident", "changed@example.com", "RESIDENT", "42"), admin).statusCode())
+                .isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT email FROM CA_NHAN WHERE id_ca_nhan = 42", String.class))
+                .isEqualTo("resident@example.com");
+    }
+
+    @Test void changingOwnPasswordRequiresCurrentPasswordAndRevokesExistingSessions() throws Exception {
+        var first = login("resident", "correct-password");
+        String access = field(first, "accessToken");
+        String otherAccess = token();
+        String path = "/api/v1/users/change-password";
+        assertThat(request("PUT", path, passwordRequest("wrong", "NewPassword123", "NewPassword123"), access)
+                .statusCode()).isEqualTo(401);
+        assertThat(request("PUT", path, passwordRequest("correct-password", "NewPassword123", "Mismatch123"), access)
+                .statusCode()).isEqualTo(400);
+        assertThat(request("PUT", path, passwordRequest("correct-password", "weakpass", "weakpass"), access)
+                .statusCode()).isEqualTo(400);
+        var changed = request("PUT", path,
+                passwordRequest("correct-password", "NewPassword123", "NewPassword123"), access);
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(changed.body()).contains("passwordChangedAt");
+        assertThat(request("GET", "/api/v1/users/me", null, otherAccess).statusCode()).isEqualTo(401);
+        assertThat(refresh(field(first, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(login("resident", "correct-password").statusCode()).isEqualTo(401);
+        assertThat(login("resident", "NewPassword123").statusCode()).isEqualTo(200);
+    }
+
+    @Test void adminDirectoryAndUpdatesAreProtectedAndPersistApartmentAccess() throws Exception {
+        String admin = adminAndSecondAccount();
+        String path = "/api/v1/users/2";
+        String update = """
+                {"personId":"42","role":"RESIDENT","apartmentIds":["5"]}
+                """;
+        String manager = field(login("other", "OtherPass123"), "accessToken");
+        assertThat(request("GET", "/api/v1/users", null, manager).statusCode()).isEqualTo(403);
+        assertThat(request("PUT", path, update, manager).statusCode()).isEqualTo(403);
+        assertThat(request("PATCH", path + "/status", "{\"active\":false}", manager).statusCode()).isEqualTo(403);
+        assertThat(request("POST", path + "/reset-password", null, manager).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/api/v1/users?page=1&size=1", null, admin).body())
+                .contains("\"total\":2", "resident").doesNotContain("\"username\":\"other\"");
+        assertThat(request("GET", "/api/v1/users?size=101", null, admin).statusCode()).isEqualTo(400);
+
+        jdbc.update("INSERT INTO CA_NHAN (id_ca_nhan, ho_ten) VALUES (42, 'Linked Person')");
+        jdbc.update("INSERT INTO CAN_HO (id_can_ho, ma_can_ho) VALUES (5, 'A-105')");
+        var changed = request("PUT", path, update, admin);
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(changed.body()).contains("Linked Person", "\"role\":\"RESIDENT\"", "\"apartmentIds\":[\"5\"]");
+        assertThat(request("GET", "/api/v1/users/me", null, manager).statusCode()).isEqualTo(401);
+
+        String newAccess = field(login("other", "OtherPass123"), "accessToken");
+        assertThat(request("GET", "/api/v1/users/me", null, newAccess).body()).contains("A-105", "RESIDENT");
+        assertThat(request("PUT", path, update.replace("\"5\"", "\"999\""), admin).statusCode()).isEqualTo(400);
+        assertThat(request("PUT", path, """
+                {"personId":null,"role":"MANAGER","apartmentIds":[]}
+                """, admin).body()).contains("\"role\":\"MANAGER\"", "\"apartmentIds\":[]");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM QUYEN_CAN_HO WHERE thu_hoi_luc IS NOT NULL", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test void adminCanLockUnlockAndResetWithoutRestoringRevokedSessions() throws Exception {
+        String admin = adminAndSecondAccount();
+        String path = "/api/v1/users/2";
+        var before = login("other", "OtherPass123");
+        String access = field(before, "accessToken");
+        assertThat(request("PATCH", "/api/v1/users/1/status", "{\"active\":false}", admin).statusCode()).isEqualTo(409);
+        assertThat(request("PUT", "/api/v1/users/1",
+                "{\"personId\":null,\"role\":\"MANAGER\",\"apartmentIds\":[]}", admin).statusCode()).isEqualTo(409);
+        assertThat(request("PATCH", path + "/status", "{\"active\":false}", admin).statusCode()).isEqualTo(200);
+        assertThat(login("other", "OtherPass123").statusCode()).isEqualTo(401);
+        assertThat(request("PATCH", path + "/status", "{\"active\":true}", admin).statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/api/v1/users/me", null, access).statusCode()).isEqualTo(401);
+        var unlocked = login("other", "OtherPass123");
+
+        var reset = request("POST", path + "/reset-password", null, admin);
+        assertThat(reset.statusCode()).isEqualTo(200);
+        assertThat(reset.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(refresh(field(unlocked, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(login("other", "OtherPass123").statusCode()).isEqualTo(401);
+        assertThat(login("other", field(reset, "temporaryPassword")).statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/api/v1/users/999/reset-password", null, admin).statusCode()).isEqualTo(404);
+    }
+
+    private String adminAndSecondAccount() throws Exception {
+        String admin = adminToken();
+        jdbc.update("""
+                INSERT INTO TAI_KHOAN (id_tai_khoan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc)
+                VALUES (2,'other',?,'HOAT_DONG',CURRENT_TIMESTAMP)
+                """, passwords.encode("OtherPass123"));
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (2,4)");
+        return admin;
+    }
+
+    private String adminToken() throws Exception {
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,3)");
+        return token();
+    }
+
+    private static String accountRequest(String username, String email, String role, String residentId) {
+        return """
+                {"username":"%s","password":"InitPass123","fullName":"Test User","email":"%s",
+                 "role":"%s","residentId":%s}
+                """.formatted(username, email, role, residentId == null ? "null" : "\"" + residentId + "\"");
+    }
+
+    private static String passwordRequest(String oldPassword, String newPassword, String confirmation) {
+        return """
+                {"oldPassword":"%s","newPassword":"%s","confirmPassword":"%s"}
+                """.formatted(oldPassword, newPassword, confirmation);
+    }
+
+    @Test void loginAndMe() throws Exception {
+        var response = request("GET", "/api/v1/users/me", null, token());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("resident", "RESIDENT").doesNotContain("mat_khau", "passwordHash");
+    }
+
+    @Test void wrongPasswordAndUnknownUserHaveSameError() throws Exception {
+        var wrong = login("resident", "wrong-password");
+        var unknown = login("unknown", "wrong-password");
+        assertThat(wrong.statusCode()).isEqualTo(401);
+        assertThat(unknown.statusCode()).isEqualTo(401);
+        assertThat(wrong.body()).isEqualTo(unknown.body()).contains("INVALID_CREDENTIALS");
+    }
+
+    @Test void fiveFailuresLockAccount() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            assertThat(login("resident", "wrong-password").statusCode()).isEqualTo(401);
+        }
+        assertThat(jdbc.queryForObject("SELECT trang_thai FROM TAI_KHOAN WHERE id_tai_khoan=1", String.class))
+                .isEqualTo("BI_KHOA");
+        assertThat(login("resident", "correct-password").statusCode()).isEqualTo(401);
+    }
+
+    @Test void lockedAccountCannotLogin() throws Exception {
+        jdbc.update("UPDATE TAI_KHOAN SET trang_thai='BI_KHOA' WHERE id_tai_khoan=1");
+        assertThat(login("resident", "correct-password").statusCode()).isEqualTo(401);
+    }
+
+    @Test void accountWithoutRoleCannotLogin() throws Exception {
+        jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO");
+        assertThat(login("resident", "correct-password").statusCode()).isEqualTo(401);
+    }
+
+    @Test void malformedRequestsReturn400() throws Exception {
+        assertThat(login("", "").statusCode()).isEqualTo(400);
+        assertThat(login("resident", "ậ".repeat(30)).statusCode()).isEqualTo(400);
+        assertThat(request("POST", "/api/v1/auth/login", "{", null).statusCode()).isEqualTo(400);
+    }
+
+    @Test void missingAndMalformedTokensReturn401() throws Exception {
+        assertThat(request("GET", "/api/v1/users/me", null, null).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null, "invalid").statusCode()).isEqualTo(401);
+    }
+
+    @Test void tamperedSignatureReturns401() throws Exception {
+        var token = token();
+        int signature = token.lastIndexOf('.') + 1;
+        var changed = token.substring(0, signature) + (token.charAt(signature) == 'A' ? "B" : "A")
+                + token.substring(signature + 1);
+        assertThat(request("GET", "/api/v1/users/me", null, changed).statusCode()).isEqualTo(401);
+    }
+
+    private String signedToken(String issuer, Instant expires) throws Exception {
+        String sessionId = decoder.decode(token()).getClaimAsString("sid");
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),
+                JwtClaimsSet.builder().issuer(issuer).subject("1")
+                        .claim("sid", sessionId)
+                        .issuedAt(Instant.now().minusSeconds(3600)).expiresAt(expires).build())).getTokenValue();
+    }
+
+    @Test void expiredAndWrongIssuerTokensReturn401() throws Exception {
+        assertThat(request("GET", "/api/v1/users/me", null,
+                signedToken("bluemoon", Instant.now().minusSeconds(120))).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null,
+                signedToken("another-app", Instant.now().plusSeconds(300))).statusCode()).isEqualTo(401);
+    }
+
+    @Test void lockTakesEffectOnExistingToken() throws Exception {
+        String token = token();
+        jdbc.update("UPDATE TAI_KHOAN SET trang_thai='BI_KHOA' WHERE id_tai_khoan=1");
+        assertThat(request("GET", "/api/v1/users/me", null, token).statusCode()).isEqualTo(401);
+    }
+
+    @Test void roleChangesTakeEffectOnExistingToken() throws Exception {
+        String token = token();
+        assertThat(request("GET", "/test/finance", null, token).statusCode()).isEqualTo(403);
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,2)");
+        assertThat(request("GET", "/test/finance", null, token).statusCode()).isEqualTo(200);
+        jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO WHERE id_vai_tro=2");
+        assertThat(request("GET", "/test/finance", null, token).statusCode()).isEqualTo(403);
+    }
+
+    @Test void removedAccountInvalidatesExistingToken() throws Exception {
+        String token = token();
+        jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO");
+        jdbc.update("DELETE FROM TAI_KHOAN");
+        assertThat(request("GET", "/api/v1/users/me", null, token).statusCode()).isEqualTo(401);
+    }
+
+    @Test void frontendCanPreflightWithAuthorizationHeader() throws Exception {
+        var preflight = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/users/me"))
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "Authorization")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+        var response = client.send(preflight, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Access-Control-Allow-Origin"))
+                .contains("http://localhost:5173");
+    }
+
+    private String field(HttpResponse<String> response, String field) {
+        var matcher = Pattern.compile("\"" + field + "\":\"([^\"]+)\"").matcher(response.body());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    private HttpResponse<String> refresh(String token) throws Exception {
+        return request("POST", "/api/v1/auth/refresh", "{\"refreshToken\":\"" + token + "\"}", null);
+    }
+
+    @Test void refreshRotatesBothTokensAndStoresOnlyHashes() throws Exception {
+        var login = login("resident", "correct-password");
+        String original = field(login, "refreshToken");
+        var rotated = refresh(original);
+        assertThat(rotated.statusCode()).isEqualTo(200);
+        assertThat(field(rotated, "refreshToken")).isNotEqualTo(original).hasSize(43);
+        assertThat(field(rotated, "accessToken")).isNotEqualTo(field(login, "accessToken"));
+        assertThat(rotated.body()).contains("resident", "RESIDENT");
+        assertThat(request("GET", "/api/v1/users/me", null, field(rotated, "accessToken")).statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForList("SELECT bam_token FROM TOKEN_LAM_MOI", String.class))
+                .allSatisfy(hash -> assertThat(hash).hasSize(64).isNotEqualTo(original)
+                        .isNotEqualTo(field(rotated, "refreshToken")));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM TOKEN_LAM_MOI WHERE da_dung_luc IS NOT NULL", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test void refreshWorksWhenAccessTokenExpiredEvenIfClientSendsIt() throws Exception {
+        var login = login("resident", "correct-password");
+        var decoded = decoder.decode(field(login, "accessToken"));
+        String expired = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),
+                JwtClaimsSet.builder().issuer("bluemoon").subject("1")
+                        .claim("sid", decoded.getClaimAsString("sid"))
+                        .issuedAt(Instant.now().minusSeconds(3600)).expiresAt(Instant.now().minusSeconds(120))
+                        .build())).getTokenValue();
+        assertThat(request("GET", "/api/v1/users/me", null, expired).statusCode()).isEqualTo(401);
+        var refreshed = request("POST", "/api/v1/auth/refresh",
+                "{\"refreshToken\":\"" + field(login, "refreshToken") + "\"}", expired);
+        assertThat(refreshed.statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/api/v1/users/me", null, field(refreshed, "accessToken")).statusCode()).isEqualTo(200);
+    }
+
+    @Test void replayRevokesSessionAndCommitsRevocation() throws Exception {
+        var login = login("resident", "correct-password");
+        String original = field(login, "refreshToken");
+        var rotated = refresh(original);
+        assertThat(rotated.statusCode()).isEqualTo(200);
+        assertThat(refresh(original).statusCode()).isEqualTo(401);
+        assertThat(refresh(field(rotated, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null, field(rotated, "accessToken")).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null, field(login, "accessToken")).statusCode()).isEqualTo(401);
+    }
+
+    @Test void concurrentRefreshHasOneWinnerAndReplayRevokesSession() throws Exception {
+        String original = field(login("resident", "correct-password"), "refreshToken");
+        var first = CompletableFuture.supplyAsync(() -> {
+            try { return refresh(original); } catch (Exception e) { throw new RuntimeException(e); }
+        });
+        var second = CompletableFuture.supplyAsync(() -> {
+            try { return refresh(original); } catch (Exception e) { throw new RuntimeException(e); }
+        });
+        var a = first.get();
+        var b = second.get();
+        assertThat(java.util.List.of(a.statusCode(), b.statusCode())).containsExactlyInAnyOrder(200, 401);
+        var winner = a.statusCode() == 200 ? a : b;
+        assertThat(refresh(field(winner, "refreshToken")).statusCode()).isEqualTo(401);
+    }
+
+    @Test void logoutRevokesOnlyItsOwnSession() throws Exception {
+        var first = login("resident", "correct-password");
+        var second = login("resident", "correct-password");
+        String body = "{\"refreshToken\":\"" + field(first, "refreshToken") + "\"}";
+        assertThat(request("POST", "/api/v1/auth/logout", body, null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/api/v1/auth/logout", body, field(second, "accessToken")).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/api/v1/auth/logout", body, field(first, "accessToken")).statusCode()).isEqualTo(200);
+        assertThat(refresh(field(first, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null, field(first, "accessToken")).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null, field(second, "accessToken")).statusCode()).isEqualTo(200);
+        assertThat(refresh(field(second, "refreshToken")).statusCode()).isEqualTo(200);
+    }
+
+    @Test void expiredSessionCannotRefresh() throws Exception {
+        var login = login("resident", "correct-password");
+        jdbc.update("UPDATE PHIEN_DANG_NHAP SET tao_luc=?,het_han_luc=?",
+                Timestamp.from(Instant.now().minusSeconds(7200)), Timestamp.from(Instant.now().minusSeconds(3600)));
+        assertThat(refresh(field(login, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null, field(login, "accessToken")).statusCode()).isEqualTo(401);
+    }
+
+    @Test void refreshingLockedAccountRevokesSessionEvenAfterUnlock() throws Exception {
+        var login = login("resident", "correct-password");
+        jdbc.update("UPDATE TAI_KHOAN SET trang_thai='BI_KHOA' WHERE id_tai_khoan=1");
+        assertThat(refresh(field(login, "refreshToken")).statusCode()).isEqualTo(401);
+        jdbc.update("UPDATE TAI_KHOAN SET trang_thai='HOAT_DONG' WHERE id_tai_khoan=1");
+        assertThat(refresh(field(login, "refreshToken")).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/api/v1/users/me", null, field(login, "accessToken")).statusCode()).isEqualTo(401);
+    }
+
+    @Test void refreshingAccountWithoutRolesRevokesSession() throws Exception {
+        var login = login("resident", "correct-password");
+        jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO");
+        assertThat(refresh(field(login, "refreshToken")).statusCode()).isEqualTo(401);
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,1)");
+        assertThat(refresh(field(login, "refreshToken")).statusCode()).isEqualTo(401);
+    }
+
+    @Test void invalidRefreshCannotAffectAnotherSession() throws Exception {
+        String access = token();
+        assertThat(refresh("a".repeat(43)).statusCode()).isEqualTo(401);
+        assertThat(refresh("short").statusCode()).isEqualTo(400);
+        assertThat(request("POST", "/api/v1/auth/refresh", "{}", null).statusCode()).isEqualTo(400);
+        assertThat(request("GET", "/api/v1/users/me", null, access).statusCode()).isEqualTo(200);
+    }
+
+    @Test void refreshKeepsAbsoluteExpiryAndLoadsCurrentRoles() throws Exception {
+        var login = login("resident", "correct-password");
+        var expires = jdbc.queryForObject("SELECT het_han_luc FROM PHIEN_DANG_NHAP", Timestamp.class);
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (1,2)");
+        var rotated = refresh(field(login, "refreshToken"));
+        assertThat(rotated.statusCode()).isEqualTo(200);
+        assertThat(rotated.body()).contains("ACCOUNTANT");
+        assertThat(jdbc.queryForObject("SELECT het_han_luc FROM PHIEN_DANG_NHAP", Timestamp.class)).isEqualTo(expires);
+    }
+}
