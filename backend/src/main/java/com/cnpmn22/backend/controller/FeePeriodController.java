@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -44,5 +45,10 @@ public class FeePeriodController {
     @PutMapping("/{id}")
     public FeePeriodResponse update(@PathVariable long id, @Valid @RequestBody FeePeriodRequest request) {
         return service.update(id, request);
+    }
+
+    @PostMapping("/{id}/close")
+    public FeePeriodResponse close(@PathVariable long id) {
+        return service.close(id);
     }
 }

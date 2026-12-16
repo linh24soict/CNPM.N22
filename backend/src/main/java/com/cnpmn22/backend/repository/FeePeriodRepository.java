@@ -98,4 +98,16 @@ public class FeePeriodRepository {
                 .addValue("dueDate", dueDate));
     }
 
+    public Optional<FeePeriodResponse> findByIdForUpdate(long id) {
+        return jdbc.query("SELECT id_ky_thu, ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai, chot_luc "
+                        + "FROM KY_THU WHERE id_ky_thu = :id FOR UPDATE",
+                new MapSqlParameterSource("id", id), rs -> rs.next()
+                        ? Optional.of(ROW_MAPPER.mapRow(rs, 0)) : Optional.empty());
+    }
+
+    public int close(long id) {
+        return jdbc.update("UPDATE KY_THU SET trang_thai = 'DA_CHOT', chot_luc = CURRENT_TIMESTAMP "
+                + "WHERE id_ky_thu = :id AND chot_luc IS NULL", new MapSqlParameterSource("id", id));
+    }
+
 }

@@ -76,6 +76,17 @@ public class FeePeriodService {
         return get(id);
     }
 
+    @Transactional
+    public FeePeriodResponse close(long id) {
+        FeePeriodResponse current = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy kỳ thu"));
+        if (current.closedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Kỳ thu đã được chốt");
+        }
+        repository.close(id);
+        return get(id);
+    }
+
     private void validateDates(FeePeriodRequest request) {
         if (request.startDate().getDayOfMonth() != 1
                 || !request.endDate().equals(request.startDate().plusMonths(1))) {
