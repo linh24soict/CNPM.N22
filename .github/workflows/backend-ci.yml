@@ -1,0 +1,56 @@
+name: Backend CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4
+        command: --log-bin-trust-function-creators=1
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_DATABASE: bluemoon
+          MYSQL_USER: bluemoon_test
+          MYSQL_PASSWORD: ci-test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Build and test against MySQL
+        working-directory: backend
+        env:
+          RUN_MYSQL_TESTS: 'true'
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/bluemoon?allowPublicKeyRetrieval=true&sslMode=DISABLED
+          SPRING_DATASOURCE_USERNAME: bluemoon_test
+          SPRING_DATASOURCE_PASSWORD: ci-test-password
+          SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+        run: mvn -B -ntp verify
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: backend/target/surefire-reports/
