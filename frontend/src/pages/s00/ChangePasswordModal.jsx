@@ -1,18 +1,21 @@
 import React from 'react';
 import { Modal, Form, Input, message } from 'antd';
 
+import { api } from '../../api';
+
 export default function ChangePasswordModal({ open, onClose, onSuccess }) {
   const [form] = Form.useForm();
 
-  const handleFinish = (values) => {
-    if (values.oldPassword === values.newPassword) {
-      message.error('Mật khẩu mới không được trùng với mật khẩu hiện tại!');
-      return;
+  const handleFinish = async (values) => {
+    try {
+      await api('PUT', '/users/change-password', values);
+      message.success('Đổi mật khẩu thành công! Vui lòng đăng nhập lại.');
+      form.resetFields();
+      onClose();
+      if (onSuccess) onSuccess();
+    } catch (e) {
+      message.error(e.message);
     }
-    message.success('Đổi mật khẩu thành công! Vui lòng đăng nhập lại.');
-    form.resetFields();
-    onClose();
-    if (onSuccess) onSuccess();
   };
 
   return (

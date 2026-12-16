@@ -2,32 +2,22 @@ import React, { useState } from 'react';
 import { Card, Form, Input, Button, Typography, Modal, Alert, Space } from 'antd';
 import { UserOutlined, LockOutlined, BankOutlined } from '@ant-design/icons';
 
-const { Title, Text, Link } = Typography;
+import { login, clearSession } from '../../api';
 
-const MOCK_USERS = {
-  admin: { username: 'admin', fullName: 'Admin Hệ thống', role: 'ADMIN' },
-  manager: { username: 'manager', fullName: 'Trưởng Ban Quản Lý', role: 'MANAGER' },
-  accountant: { username: 'accountant', fullName: 'Kế toán Thu phí', role: 'ACCOUNTANT' },
-  resident: { username: 'resident', fullName: 'Cư dân Căn hộ A-101', role: 'RESIDENT' },
-};
+const { Title, Text, Link } = Typography;
 
 export default function LoginPage({ onLoginSuccess }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
 
-  const handleLogin = (values) => {
-    const key = values.username.trim().toLowerCase();
-    const matchedUser = MOCK_USERS[key];
-
-    if (!matchedUser || !values.password) {
-      setErrorMsg('Tên đăng nhập hoặc mật khẩu không chính xác!');
-      return;
-    }
-
+  const handleLogin = async (values) => {
     setErrorMsg('');
-    localStorage.setItem('bm_token', 'mock-jwt-token-' + matchedUser.role);
-    localStorage.setItem('bm_user', JSON.stringify(matchedUser));
-    onLoginSuccess(matchedUser);
+    try {
+      onLoginSuccess(await login(values.username.trim(), values.password));
+    } catch (e) {
+      clearSession();
+      setErrorMsg(e.message);
+    }
   };
 
   return (
@@ -62,7 +52,7 @@ export default function LoginPage({ onLoginSuccess }) {
           >
             <Input
               prefix={<UserOutlined />}
-              placeholder="Thử: admin, manager, accountant, resident"
+              placeholder="Tên đăng nhập"
               size="large"
             />
           </Form.Item>
@@ -72,7 +62,7 @@ export default function LoginPage({ onLoginSuccess }) {
             label="Mật khẩu"
             rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
           >
-            <Input.Password prefix={<LockOutlined />} placeholder="Nhập mật khẩu bất kỳ" size="large" />
+            <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" size="large" />
           </Form.Item>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
@@ -91,12 +81,6 @@ export default function LoginPage({ onLoginSuccess }) {
             Đăng nhập
           </Button>
         </Form>
-
-        <div style={{ marginTop: 16, padding: 10, background: '#f6ffed', borderRadius: 6 }}>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            Tài khoản test phân quyền: <b>admin</b> | <b>manager</b> | <b>accountant</b> | <b>resident</b>
-          </Text>
-        </div>
       </Card>
 
       <Modal
