@@ -16,15 +16,17 @@ data.items and data.pagination (page, size, totalItems, totalPages).
 
 Building bodies use buildingCode, name, address, totalFloors and description.
 Building responses also include status. POST and PUT accept CHUA_HOAT_DONG,
-DANG_HOAT_DONG, TAM_NGUNG or NGUNG_HOAT_DONG. Omitting status on POST defaults
-to DANG_HOAT_DONG. Omitting it on PUT keeps the existing status. Creating an
-apartment or transferring it to another building requires the destination to
-be DANG_HOAT_DONG. Other statuses return HTTP 409 for those operations.
-Building status changes preserve existing apartment occupancy, and apartments
-in that building remain readable and editable in place.
+DANG_HOAT_DONG, TAM_NGUNG or NGUNG_HOAT_DONG. POST defaults to CHUA_HOAT_DONG.
+PUT keeps the existing status if omitted. Occupied apartments require an
+operating building. Vacant and maintenance apartments can be saved in a
+building that has not opened or is temporarily paused. A stopped building
+blocks apartment creation, updates and deletion. Its apartments remain
+readable. A building with occupied apartments cannot transition to
+CHUA_HOAT_DONG or NGUNG_HOAT_DONG.
 
-A building update may omit buildingCode to keep it. The UI needs a totalFloors
-input. Lists accept keyword, page and size. Apartment lists also accept
+A building update may omit buildingCode or totalFloors to keep the existing
+value. On creation, omit totalFloors if the building limit is unknown.
+Lists accept keyword, page and size. Apartment lists also accept
 buildingId, floor and status. Page defaults to 1 and size defaults to 20, with
 a maximum size of 100.
 
