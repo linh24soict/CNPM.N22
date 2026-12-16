@@ -3,6 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import App from '../App';
 
+global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query) => ({
@@ -20,6 +22,15 @@ Object.defineProperty(window, 'matchMedia', {
 describe('Luồng S00 - Đăng nhập & Phân quyền RBAC', () => {
   beforeEach(() => {
     localStorage.clear();
+    global.fetch = vi.fn(async (url) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: url.endsWith('/auth/login')
+          ? { accessToken: 'a', refreshToken: 'r' }
+          : { fullName: 'Cư dân A', role: 'RESIDENT' },
+      }),
+    }));
   });
 
   it('hiển thị màn hình Đăng nhập khi chưa có phiên làm việc', () => {
@@ -30,10 +41,10 @@ describe('Luồng S00 - Đăng nhập & Phân quyền RBAC', () => {
 
   it('đăng nhập bằng tài khoản RESIDENT chỉ hiển thị nhóm menu CƯ DÂN', async () => {
     render(<App />);
-    fireEvent.change(screen.getByPlaceholderText(/Thử: admin/i), {
+    fireEvent.change(screen.getByPlaceholderText('Tên đăng nhập'), {
       target: { value: 'resident' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/Nhập mật khẩu bất kỳ/i), {
+    fireEvent.change(screen.getByPlaceholderText('Mật khẩu'), {
       target: { value: '123456' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Đăng nhập/i }));
