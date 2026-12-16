@@ -6,6 +6,8 @@ import java.util.List;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import com.cnpmn22.backend.dto.AreaFeeLine;
@@ -66,13 +68,32 @@ public class AreaFeeRepository {
                                 rs.getBigDecimal("den_muc"), rs.getBigDecimal("don_gia")));
     }
 
-    private Long findExistingPayable(long applicationId, long periodId) {
+    private ExistingPayable findExistingPayable(long applicationId, long periodId) {
         return jdbc.query("""
-                SELECT k.id_khoan_nop FROM KHOAN_PHAI_NOP k
-                JOIN KY_THU y ON y.id_ky_thu = k.id_ky_thu
-                WHERE k.id_ap_dung = :applicationId AND y.id_ky_thu = :periodId
+                SELECT k.id_khoan_nop, k.so_luong_chot, k.don_gia_chot, k.so_tien
+                FROM KHOAN_PHAI_NOP k WHERE k.id_ap_dung = :applicationId AND k.id_ky_thu = :periodId
                 """, new MapSqlParameterSource().addValue("applicationId", applicationId)
-                .addValue("periodId", periodId), rs -> rs.next() ? rs.getLong(1) : null);
+                .addValue("periodId", periodId), rs -> rs.next()
+                        ? new ExistingPayable(rs.getLong("id_khoan_nop"), rs.getBigDecimal("so_luong_chot"),
+                                rs.getBigDecimal("don_gia_chot"), rs.getBigDecimal("so_tien"))
+                        : null);
+    }
+
+    public Long insertPayable(Candidate candidate, Period period, BigDecimal unitPrice,
+            BigDecimal amount, String snapshot) {
+        var parameters = new MapSqlParameterSource().addValue("applicationId", candidate.applicationId())
+                .addValue("periodId", period.id()).addValue("area", candidate.area())
+                .addValue("unitPrice", unitPrice).addValue("amount", amount)
+                .addValue("feeGroup", candidate.feeGroup()).addValue("snapshot", snapshot);
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbc.update("""
+                INSERT INTO KHOAN_PHAI_NOP
+                  (id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien, nhom_thu_chot, can_cu_tinh_chot)
+                VALUES (:applicationId, :periodId, :area, :unitPrice, :amount, :feeGroup, :snapshot)
+                """, parameters, keyHolder, new String[] { "id_khoan_nop" });
+        Number key = keyHolder.getKey();
+        if (key == null) throw new IllegalStateException("Không lấy được mã khoản phải nộp vừa tạo");
+        return key.longValue();
     }
 
     public record Period(long id, String code, LocalDate start, LocalDate end, boolean closed) {
@@ -80,9 +101,12 @@ public class AreaFeeRepository {
 
     public record Candidate(long applicationId, long apartmentId, String apartmentCode, String feeCode,
             long configurationId, String method, String tierMode, BigDecimal unitPrice, String roundingRule,
-            String feeGroup, BigDecimal area, List<Tier> tiers, Long existingPayableId) {
+            String feeGroup, BigDecimal area, List<Tier> tiers, ExistingPayable existingPayable) {
     }
 
     public record Tier(int order, BigDecimal from, BigDecimal to, BigDecimal unitPrice) {
+    }
+
+    public record ExistingPayable(long id, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) {
     }
 }

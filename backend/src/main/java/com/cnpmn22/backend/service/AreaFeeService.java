@@ -3,14 +3,19 @@ package com.cnpmn22.backend.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.cnpmn22.backend.dto.AreaFeeLine;
+import com.cnpmn22.backend.dto.AreaFeeGenerationResponse;
 import com.cnpmn22.backend.dto.AreaFeePreviewResponse;
 import com.cnpmn22.backend.dto.AreaFeeTierCalculation;
 import com.cnpmn22.backend.repository.AreaFeeRepository;
@@ -21,9 +26,11 @@ import com.cnpmn22.backend.repository.AreaFeeRepository.Tier;
 @Service
 public class AreaFeeService {
     private final AreaFeeRepository repository;
+    private final ObjectMapper objectMapper;
 
-    public AreaFeeService(AreaFeeRepository repository) {
+    public AreaFeeService(AreaFeeRepository repository, ObjectMapper objectMapper) {
         this.repository = repository;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -33,6 +40,37 @@ public class AreaFeeService {
         List<AreaFeeLine> fees = repository.findCandidates(period.id(), period.start()).stream()
                 .map(this::calculate).toList();
         return new AreaFeePreviewResponse(period.id(), period.code(), period.start(),
+                sum(fees), fees);
+    }
+
+    @Transactional
+    public AreaFeeGenerationResponse generate(long periodId) {
+        Period period = requirePeriod(periodId, true);
+        validateMonthlyPeriod(period);
+        if (period.closed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Không thể lập phí cho kỳ đã chốt");
+        }
+        List<AreaFeeLine> fees = new ArrayList<>();
+        int created = 0;
+        int skipped = 0;
+        for (Candidate candidate : repository.findCandidates(period.id(), period.start())) {
+            if (candidate.existingPayable() != null) {
+                var previous = candidate.existingPayable();
+                fees.add(new AreaFeeLine(candidate.applicationId(), candidate.apartmentId(), candidate.apartmentCode(),
+                        candidate.feeCode(), candidate.configurationId(), previous.quantity(), previous.unitPrice(),
+                        previous.amount(), previous.id(), List.of()));
+                skipped++;
+                continue;
+            }
+            AreaFeeLine calculated = calculate(candidate);
+            Long payableId = repository.insertPayable(candidate, period, calculated.unitPrice(), calculated.amount(),
+                    snapshot(candidate, calculated, period));
+            fees.add(new AreaFeeLine(calculated.applicationId(), calculated.apartmentId(), calculated.apartmentCode(),
+                    calculated.feeCode(), calculated.configurationId(), calculated.area(), calculated.unitPrice(),
+                    calculated.amount(), payableId, calculated.tierBreakdown()));
+            created++;
+        }
+        return new AreaFeeGenerationResponse(period.id(), period.code(), period.start(), created, skipped,
                 sum(fees), fees);
     }
 
@@ -99,7 +137,7 @@ public class AreaFeeService {
             List<AreaFeeTierCalculation> breakdown) {
         return new AreaFeeLine(candidate.applicationId(), candidate.apartmentId(), candidate.apartmentCode(),
                 candidate.feeCode(), candidate.configurationId(), candidate.area(), unitPrice, amount,
-                candidate.existingPayableId(), breakdown);
+                candidate.existingPayable() == null ? null : candidate.existingPayable().id(), breakdown);
     }
 
     private BigDecimal round(BigDecimal amount, String roundingRule) {
@@ -110,6 +148,25 @@ public class AreaFeeService {
 
     private BigDecimal sum(List<AreaFeeLine> fees) {
         return fees.stream().map(AreaFeeLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private String snapshot(Candidate candidate, AreaFeeLine line, Period period) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("nguon", "DIEN_TICH");
+        data.put("id_ky_thu", period.id());
+        data.put("ngay_tinh", period.start());
+        data.put("id_can_ho", candidate.apartmentId());
+        data.put("dien_tich", candidate.area());
+        data.put("id_cau_hinh", candidate.configurationId());
+        data.put("cach_tinh", candidate.method());
+        data.put("che_do_bac_thang", candidate.tierMode());
+        data.put("quy_tac_lam_tron", candidate.roundingRule());
+        data.put("cac_bac_ap_dung", line.tierBreakdown());
+        try {
+            return objectMapper.writeValueAsString(data);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Không thể tạo căn cứ tính phí", exception);
+        }
     }
 
 }

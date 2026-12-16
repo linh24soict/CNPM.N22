@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.cnpmn22.backend.dto.AreaFeeGenerationResponse;
 import com.cnpmn22.backend.dto.AreaFeePreviewResponse;
 import com.cnpmn22.backend.service.AreaFeeService;
 
@@ -20,6 +21,11 @@ public class AreaFeeController {
     @PostMapping("/preview")
     public AreaFeePreviewResponse preview(@PathVariable long periodId) {
         return service.preview(periodId);
+    }
+
+    @PostMapping
+    public AreaFeeGenerationResponse generate(@PathVariable long periodId) {
+        return service.generate(periodId);
     }
 
 }
