@@ -48,10 +48,9 @@ public class FeeCategoryService {
 
     @Transactional
     public FeeCategoryResponse update(long id, FeeCategoryUpdateRequest request) {
-        if (repository.update(id, request.name().trim(), request.group().trim().toUpperCase(),
-                request.description() == null ? null : request.description().trim()) == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu");
-        }
+        get(id);
+        repository.update(id, request.name().trim(), request.group().trim().toUpperCase(),
+                request.description() == null ? null : request.description().trim());
         return get(id);
     }
 
