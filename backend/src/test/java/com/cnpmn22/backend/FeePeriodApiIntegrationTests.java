@@ -1,0 +1,78 @@
+package com.cnpmn22.backend;
+
+import java.time.YearMonth;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import tools.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@EnabledIfEnvironmentVariable(named = "RUN_MYSQL_TESTS", matches = "true")
+class FeePeriodApiIntegrationTests {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    ObjectMapper objectMapper;
+
+    @Test
+    void createsPreviewsGeneratesAndClosesAreaFeePeriod() throws Exception {
+        YearMonth period = YearMonth.now().plusYears(50)
+                .plusMonths(ThreadLocalRandom.current().nextInt(120));
+        String code = "API-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        String request = """
+                {"code":"%s","name":"API integration period","startDate":"%s-01",
+                 "endDate":"%s-01","dueDate":"%s-15"}
+                """.formatted(code, period, period.plusMonths(1), period.plusMonths(1));
+
+        String response = mvc.perform(post("/api/fee-periods")
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(code))
+                .andReturn().getResponse().getContentAsString();
+        long periodId = objectMapper.readTree(response).get("id").asLong();
+
+        mvc.perform(get("/api/fee-periods/{id}", periodId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DANG_LAP"));
+
+        mvc.perform(post("/api/fee-periods/{id}/area-fees/preview", periodId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fees.length()").isNumber());
+
+        String generated = mvc.perform(post("/api/fee-periods/{id}/area-fees", periodId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.createdCount").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        int createdCount = objectMapper.readTree(generated).get("createdCount").asInt();
+
+        mvc.perform(post("/api/fee-periods/{id}/area-fees", periodId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.createdCount").value(0))
+                .andExpect(jsonPath("$.skippedCount").value(createdCount));
+
+        mvc.perform(post("/api/fee-periods/{id}/close", periodId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DA_CHOT"));
+
+        mvc.perform(post("/api/fee-periods/{id}/area-fees", periodId))
+                .andExpect(status().isConflict());
+    }
+}
