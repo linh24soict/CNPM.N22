@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
-import java.util.Locale;
 
 import com.cnpmn22.backend.repository.AccountRepository;
 import com.cnpmn22.backend.repository.SessionRepository;
@@ -30,7 +29,8 @@ public class AccountManagementService {
         }
     }
 
-    public record CreatedAccount(String userId, String username, Role role, String status, Instant createdAt) {}
+    public record CreatedAccount(String userId, String username, Role role, String status, Instant createdAt,
+            String temporaryPassword) {}
     public record PasswordChange(Instant passwordChangedAt) {}
 
     public record AccountRow(String id, String username, String personId, String personName, String role,
@@ -51,29 +51,21 @@ public class AccountManagementService {
     }
 
     @Transactional
-    public CreatedAccount create(String username, String password, String fullName, String email, String phone,
-            Role role, String residentId) {
-        validateNewPassword(password);
-        Long personId = parseResidentId(role, residentId);
-        long roleId = accounts.roleId(role.name(), role.seedCode)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Role seed is unavailable"));
-        String normalizedEmail = email.toLowerCase(Locale.ROOT);
-        String hash = passwords.encode(password);
+    public CreatedAccount create(String username, String password, Long personId, Role role, Set<Long> apartmentIds) {
+        String temporaryPassword = password == null ? generateTemporaryPassword() : null;
+        String initialPassword = password == null ? temporaryPassword : password;
+        validateNewPassword(initialPassword);
+        validateAssignment(personId, role, apartmentIds);
+        long roleId = findRoleId(role);
+        String hash = passwords.encode(initialPassword);
         Instant now = Instant.now();
         try {
-            if (personId == null) {
-                personId = accounts.createContact(fullName, normalizedEmail, phone);
-            } else {
-                if (!accounts.lockPerson(personId)) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resident profile was not found");
-                }
-                accounts.updateContact(personId, fullName, normalizedEmail, phone);
-            }
             long accountId = accounts.createAccount(personId, username, hash, now);
             accounts.assignRole(accountId, roleId);
-            return new CreatedAccount(Long.toString(accountId), username, role, "ACTIVE", now);
+            accounts.replaceApartmentAccess(accountId, apartmentIds, now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+            return new CreatedAccount(Long.toString(accountId), username, role, "ACTIVE", now, temporaryPassword);
         } catch (DuplicateKeyException ex) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username, email or resident is already registered");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username or person already has an account");
         }
     }
 
@@ -116,18 +108,8 @@ public class AccountManagementService {
         if (actorId == accountId && role != Role.ADMIN) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot remove your own administrator role");
         }
-        if ((role == Role.RESIDENT && personId == null) || (role != Role.RESIDENT && !apartmentIds.isEmpty())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A resident needs a linked person. Apartment access is only supported for residents");
-        }
-        if (personId != null && !accounts.lockPerson(personId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Person was not found");
-        }
-        if (apartmentIds.stream().anyMatch(id -> !accounts.apartmentExists(id))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Apartment was not found");
-        }
-        long roleId = accounts.roleId(role.name(), role.seedCode)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Role seed is unavailable"));
+        validateAssignment(personId, role, apartmentIds);
+        long roleId = findRoleId(role);
         try {
             accounts.linkPerson(accountId, personId);
         } catch (DuplicateKeyException ex) {
@@ -164,9 +146,7 @@ public class AccountManagementService {
         if (actorId == accountId) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Use change-password for your own account");
         }
-        byte[] entropy = new byte[24];
-        random.nextBytes(entropy);
-        String password = "Aa1-" + Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
+        String password = generateTemporaryPassword();
         Instant now = Instant.now();
         accounts.changePassword(accountId, passwords.encode(password));
         sessions.revokeAllForAccount(accountId, now);
@@ -199,20 +179,27 @@ public class AccountManagementService {
         }
     }
 
-    private static Long parseResidentId(Role role, String value) {
-        if (role != Role.RESIDENT && value == null) {
-            return null;
+    private String generateTemporaryPassword() {
+        byte[] entropy = new byte[24];
+        random.nextBytes(entropy);
+        return "Aa1-" + Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
+    }
+
+    private void validateAssignment(Long personId, Role role, Set<Long> apartmentIds) {
+        if ((role == Role.RESIDENT && personId == null) || (role != Role.RESIDENT && !apartmentIds.isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A resident needs a linked person. Apartment access is only supported for residents");
         }
-        if (role == Role.RESIDENT && value != null) {
-            try {
-                long id = Long.parseLong(value);
-                if (id > 0) {
-                    return id;
-                }
-            } catch (NumberFormatException ignored) {
-                // Return the same validation error for invalid IDs.
-            }
+        if (personId != null && !accounts.lockPerson(personId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Person was not found");
         }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid residentId is required only for RESIDENT");
+        if (apartmentIds.stream().anyMatch(id -> !accounts.apartmentExists(id))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Apartment was not found");
+        }
+    }
+
+    private long findRoleId(Role role) {
+        return accounts.roleId(role.name(), role.seedCode)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Role seed is unavailable"));
     }
 }
