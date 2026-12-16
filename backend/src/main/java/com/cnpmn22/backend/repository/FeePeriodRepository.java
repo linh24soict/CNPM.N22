@@ -2,10 +2,13 @@ package com.cnpmn22.backend.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import com.cnpmn22.backend.dto.FeePeriodResponse;
@@ -35,5 +38,32 @@ public class FeePeriodRepository {
                         + "FROM KY_THU WHERE id_ky_thu = :id",
                 new MapSqlParameterSource("id", id), rs -> rs.next()
                         ? Optional.of(ROW_MAPPER.mapRow(rs, 0)) : Optional.empty());
+    }
+
+    public boolean existsByCode(String code) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM KY_THU WHERE ma_ky = :code",
+                new MapSqlParameterSource("code", code), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public boolean overlaps(LocalDate startDate, LocalDate endDate) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM KY_THU "
+                        + "WHERE tu_ngay < :endDate AND :startDate < den_ngay",
+                new MapSqlParameterSource().addValue("startDate", startDate).addValue("endDate", endDate),
+                Integer.class);
+        return count != null && count > 0;
+    }
+
+    public long insert(String code, String name, LocalDate startDate, LocalDate endDate, LocalDate dueDate) {
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbc.update("""
+                INSERT INTO KY_THU(ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai)
+                VALUES (:code, :name, :startDate, :endDate, :dueDate, 'DANG_LAP')
+                """, new MapSqlParameterSource().addValue("code", code).addValue("name", name)
+                .addValue("startDate", startDate).addValue("endDate", endDate).addValue("dueDate", dueDate),
+                keyHolder, new String[] { "id_ky_thu" });
+        Number key = keyHolder.getKey();
+        if (key == null) throw new IllegalStateException("Không lấy được mã kỳ thu vừa tạo");
+        return key.longValue();
     }
 }

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.cnpmn22.backend.dto.FeePeriodResponse;
+import com.cnpmn22.backend.dto.FeePeriodRequest;
 import com.cnpmn22.backend.repository.FeePeriodRepository;
 
 @Service
@@ -27,5 +28,27 @@ public class FeePeriodService {
     public FeePeriodResponse get(long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy kỳ thu"));
+    }
+
+    @Transactional
+    public FeePeriodResponse create(FeePeriodRequest request) {
+        if (request.startDate().getDayOfMonth() != 1
+                || !request.endDate().equals(request.startDate().plusMonths(1))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Kỳ thu phí định kỳ phải là một tháng, từ ngày 1 đến ngày 1 tháng kế tiếp");
+        }
+        if (request.dueDate().isBefore(request.startDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hạn nộp phải từ ngày bắt đầu kỳ trở đi");
+        }
+        String code = request.code().trim().toUpperCase();
+        if (repository.existsByCode(code)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Mã kỳ thu đã tồn tại");
+        }
+        if (repository.overlaps(request.startDate(), request.endDate())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoảng thời gian kỳ thu bị chồng lấn");
+        }
+        long id = repository.insert(code, request.name().trim(), request.startDate(),
+                request.endDate(), request.dueDate());
+        return get(id);
     }
 }
