@@ -2,6 +2,7 @@ package com.cnpmn22.backend;
 
 import java.time.YearMonth;
 import java.util.UUID;
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,8 @@ class FeePeriodApiIntegrationTests {
     void createsPreviewsGeneratesAndClosesAreaFeePeriod() throws Exception {
         YearMonth period = YearMonth.now().plusYears(50)
                 .plusMonths(ThreadLocalRandom.current().nextInt(120));
-        String code = "API-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        String code = "API-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20)
+                .toUpperCase(Locale.ROOT);
         String request = """
                 {"code":"%s","name":"API integration period","startDate":"%s-01",
                  "endDate":"%s-01","dueDate":"%s-15"}
