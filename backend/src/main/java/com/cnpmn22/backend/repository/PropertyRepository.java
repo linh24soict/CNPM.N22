@@ -16,7 +16,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class PropertyRepository {
-    public record Building(String buildingId, String buildingCode, String name, String address, Integer totalFloors,
+    public record Building(String buildingId, String buildingCode, String name, String address, Integer totalFloors, String status,
             long totalApartments, long occupiedApartments, long vacantApartments, String description,
             Instant createdAt, Instant updatedAt) {}
     public record Apartment(String apartmentId, String buildingId, String buildingCode, String apartmentCode,
@@ -51,7 +51,7 @@ public class PropertyRepository {
             """;
     private static final RowMapper<Building> BUILDING = (rs, row) -> new Building(
             rs.getString("id_toa"), rs.getString("ma_toa"), rs.getString("ten_toa"), rs.getString("dia_chi"),
-            rs.getObject("tong_so_tang", Integer.class), rs.getLong("total"), rs.getLong("occupied"),
+            rs.getObject("tong_so_tang", Integer.class), rs.getString("trang_thai"), rs.getLong("total"), rs.getLong("occupied"),
             rs.getLong("vacant"), rs.getString("mo_ta"), instant(rs.getTimestamp("tao_luc")),
             instant(rs.getTimestamp("cap_nhat_luc")));
     private static final RowMapper<Apartment> APARTMENT = (rs, row) -> new Apartment(
@@ -95,18 +95,18 @@ public class PropertyRepository {
                 "SELECT COALESCE(MAX(so_tang),0) FROM CAN_HO WHERE id_toa=?", Integer.class, id));
     }
 
-    public long createBuilding(String code, String name, String address, int floors, String description) {
+    public long createBuilding(String code, String name, String address, int floors, String description, String status) {
         return insert("""
-                INSERT INTO TOA_NHA (ma_toa,ten_toa,dia_chi,tong_so_tang,mo_ta,tao_luc,cap_nhat_luc)
-                VALUES (?,?,?,?,?,CURRENT_TIMESTAMP(6),CURRENT_TIMESTAMP(6))
-                """, code, name, address, floors, description);
+                INSERT INTO TOA_NHA (ma_toa,ten_toa,dia_chi,tong_so_tang,mo_ta,trang_thai,tao_luc,cap_nhat_luc)
+                VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP(6),CURRENT_TIMESTAMP(6))
+                """, code, name, address, floors, description, status);
     }
 
-    public void updateBuilding(long id, String code, String name, String address, int floors, String description) {
+    public void updateBuilding(long id, String code, String name, String address, int floors, String description, String status) {
         jdbc.update("""
-                UPDATE TOA_NHA SET ma_toa=?,ten_toa=?,dia_chi=?,tong_so_tang=?,mo_ta=?,cap_nhat_luc=CURRENT_TIMESTAMP(6)
+                UPDATE TOA_NHA SET ma_toa=?,ten_toa=?,dia_chi=?,tong_so_tang=?,mo_ta=?,trang_thai=?,cap_nhat_luc=CURRENT_TIMESTAMP(6)
                 WHERE id_toa=?
-                """, code, name, address, floors, description, id);
+                """, code, name, address, floors, description, status, id);
     }
 
     public int deleteBuilding(long id) {
