@@ -25,13 +25,13 @@ class MySqlConnectionTests {
                 "SELECT VERSION()", String.class
         )).startsWith("8.");
 
-        // Verify 26 application tables, excluding Flyway metadata
+        // Verify 27 application tables, excluding Flyway metadata
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*)
                 FROM information_schema.tables
                 WHERE table_schema = DATABASE()
                   AND table_name <> 'flyway_schema_history'
-                """, Integer.class)).isEqualTo(26);
+                """, Integer.class)).isEqualTo(27);
 
         // Verify triggers
         assertThat(jdbc.queryForObject("""
