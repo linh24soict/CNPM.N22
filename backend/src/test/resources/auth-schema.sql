@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS CA_NHAN (
 );
 CREATE TABLE IF NOT EXISTS CAN_HO (
   id_can_ho BIGINT PRIMARY KEY,
-  ma_can_ho VARCHAR(30) NOT NULL
+  ma_can_ho VARCHAR(30) NOT NULL,
+  dien_tich DECIMAL(12,3)
 );
 CREATE TABLE IF NOT EXISTS QUYEN_CAN_HO (
   id_tai_khoan BIGINT NOT NULL,
@@ -57,4 +58,55 @@ CREATE TABLE IF NOT EXISTS QUYEN_CAN_HO (
   cap_luc TIMESTAMP NOT NULL,
   thu_hoi_luc TIMESTAMP,
   PRIMARY KEY (id_tai_khoan, id_can_ho)
+);
+
+CREATE TABLE IF NOT EXISTS LOAI_KHOAN_THU (
+  id_loai_thu BIGINT PRIMARY KEY,
+  ma_loai VARCHAR(30) NOT NULL,
+  ten_loai VARCHAR(120) NOT NULL,
+  nhom_khoan_thu VARCHAR(30) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS CAU_HINH_PHI (
+  id_cau_hinh BIGINT PRIMARY KEY,
+  id_loai_thu BIGINT NOT NULL,
+  don_gia DECIMAL(14,2) NOT NULL,
+  cach_tinh VARCHAR(30) NOT NULL,
+  che_do_bac_thang VARCHAR(30),
+  quy_tac_lam_tron VARCHAR(30) NOT NULL,
+  tu_ngay DATE NOT NULL,
+  den_ngay DATE
+);
+CREATE TABLE IF NOT EXISTS CAU_HINH_PHI_BAC_THANG (
+  id_cau_hinh BIGINT NOT NULL,
+  thu_tu INT NOT NULL,
+  tu_muc DECIMAL(12,3) NOT NULL,
+  den_muc DECIMAL(12,3),
+  don_gia DECIMAL(14,2) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS AP_DUNG_PHI (
+  id_ap_dung BIGINT PRIMARY KEY,
+  id_cau_hinh BIGINT NOT NULL,
+  id_can_ho BIGINT NOT NULL,
+  tu_ngay DATE NOT NULL,
+  den_ngay DATE
+);
+CREATE TABLE IF NOT EXISTS KY_THU (
+  id_ky_thu BIGINT AUTO_INCREMENT PRIMARY KEY,
+  ma_ky VARCHAR(30) NOT NULL UNIQUE,
+  ten_ky VARCHAR(100) NOT NULL,
+  tu_ngay DATE NOT NULL,
+  den_ngay DATE NOT NULL,
+  han_nop DATE NOT NULL,
+  trang_thai VARCHAR(30) NOT NULL,
+  chot_luc TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS KHOAN_PHAI_NOP (
+  id_khoan_nop BIGINT PRIMARY KEY,
+  id_ap_dung BIGINT NOT NULL,
+  id_ky_thu BIGINT NOT NULL,
+  so_luong_chot DECIMAL(12,3) NOT NULL,
+  don_gia_chot DECIMAL(14,2) NOT NULL,
+  so_tien DECIMAL(14,2) NOT NULL,
+  nhom_thu_chot VARCHAR(30) NOT NULL,
+  can_cu_tinh_chot VARCHAR(4000) NOT NULL
 );

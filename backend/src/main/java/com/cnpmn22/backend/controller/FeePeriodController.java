@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 
 import com.cnpmn22.backend.dto.FeePeriodResponse;
@@ -20,6 +21,7 @@ import com.cnpmn22.backend.service.FeePeriodService;
 
 @RestController
 @RequestMapping("/api/fee-periods")
+@PreAuthorize("hasAnyRole('ACCOUNTANT', 'ADMIN')")
 public class FeePeriodController {
     private final FeePeriodService service;
 
