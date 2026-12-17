@@ -1,3 +1,6 @@
+
+import ResidentsResidencyPage from '../pages/ResidentsResidencyPage';
+import ResidentApartmentPage from '../pages/ResidentApartmentPage';
 import React, { useState } from 'react';
 import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge, Avatar, Dropdown } from 'antd';
 import {
@@ -188,16 +191,24 @@ export default function MainLayout({ user, onLogout, children }) {
           </Header>
 
           <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
-            {selectedKey === 'uc18-accounts' ? <UserManagementPage /> : children}
+            {selectedKey === 'uc18-accounts' ? (
+              <UserManagementPage />
+            ) : selectedKey === 'uc02-03-residents' ? (
+              <ResidentsResidencyPage currentUser={currentUser} />
+            ) : selectedKey === 'uc17-profile' ? (
+              <ResidentApartmentPage currentUser={currentUser} />
+            ) : (
+              children
+            )}
           </Content>
         </Layout>
-      </Layout>
 
-      <ChangePasswordModal
-        open={changePwdOpen}
-        onClose={() => setChangePwdOpen(false)}
-        onSuccess={triggerLogout}
-      />
+        <ChangePasswordModal
+          open={changePwdOpen}
+          onClose={() => setChangePwdOpen(false)}
+        />
+      </Layout>
     </ConfigProvider>
   );
 }
+
