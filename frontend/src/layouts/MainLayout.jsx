@@ -1,5 +1,5 @@
-import React from 'react';
-import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge } from 'antd';
+import React, { useState } from 'react';
+import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge, Avatar, Dropdown } from 'antd';
 import {
   HomeOutlined,
   BankOutlined,
@@ -16,16 +16,22 @@ import {
   UploadOutlined,
   HistoryOutlined,
   ThunderboltOutlined,
+  KeyOutlined,
+  DownOutlined,
 } from '@ant-design/icons';
+import { logout } from '../api';
+import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
+import UserManagementPage from '../pages/s00/UserManagementPage';
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
-const menuItems = [
+const allMenuItems = [
   {
     key: 'group-admin',
     label: 'BAN QUẢN LÝ & KẾ TOÁN',
     type: 'group',
+    roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'],
     children: [
       { key: 'dashboard', icon: <HomeOutlined />, label: 'Tổng quan' },
       { key: 'uc01-buildings', icon: <BankOutlined />, label: 'Tòa nhà & Căn hộ' },
@@ -33,16 +39,17 @@ const menuItems = [
       { key: 'uc14-vehicles', icon: <CarOutlined />, label: 'Phương tiện & Phí gửi xe' },
       { key: 'uc04-06-fees', icon: <DollarCircleOutlined />, label: 'Khoản thu & Kỳ thu' },
       { key: 'uc15-utilities', icon: <ThunderboltOutlined />, label: 'Ghi nhận điện nước' },
-      { key: 'uc11-reconcile', icon: <CreditCardOutlined />, label: 'Đối soát thanh toán' },
+      { key: 'uc11-reconcile', icon: <CreditCardOutlined />, label: 'Đối soát thanh toán', roles: ['ADMIN', 'ACCOUNTANT'] },
       { key: 'uc08-notifications', icon: <BellOutlined />, label: 'Thông báo & Nhắc hạn' },
       { key: 'uc13-reports', icon: <BarChartOutlined />, label: 'Báo cáo thu phí & Công nợ' },
-      { key: 'uc18-accounts', icon: <UsergroupAddOutlined />, label: 'Tài khoản & Phân quyền' },
+      { key: 'uc18-accounts', icon: <UsergroupAddOutlined />, label: 'Tài khoản & Phân quyền', roles: ['ADMIN'] },
     ],
   },
   {
     key: 'group-resident',
     label: 'CƯ DÂN',
     type: 'group',
+    roles: ['RESIDENT'],
     children: [
       { key: 'uc07-09-my-fees', icon: <FileTextOutlined />, label: 'Khoản phải nộp & Công nợ' },
       { key: 'uc10-proof', icon: <UploadOutlined />, label: 'Gửi minh chứng thanh toán' },
@@ -53,10 +60,41 @@ const menuItems = [
   },
 ];
 
-export default function MainLayout({ children }) {
-  const handleLogout = () => {
-    console.log('Đăng xuất khỏi hệ thống');
+export default function MainLayout({ user, onLogout, children }) {
+  const [changePwdOpen, setChangePwdOpen] = useState(false);
+  const currentUser = user || { fullName: 'Admin Hệ thống', role: 'ADMIN' };
+  const [selectedKey, setSelectedKey] = useState(
+    currentUser.role === 'RESIDENT' ? 'uc07-09-my-fees' : 'dashboard'
+  );
+
+  const visibleMenu = allMenuItems
+    .filter((group) => !group.roles || group.roles.includes(currentUser.role))
+    .map((group) => ({
+      ...group,
+      children: group.children.filter((item) => !item.roles || item.roles.includes(currentUser.role)),
+    }));
+
+  const triggerLogout = async () => {
+    await logout();
+    if (onLogout) {
+      onLogout();
+    } else {
+      window.location.reload();
+    }
   };
+
+  const userDropdownItems = [
+    { key: 'change-pwd', icon: <KeyOutlined />, label: 'Đổi mật khẩu' },
+    { type: 'divider' },
+    { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', danger: true },
+  ];
+
+  const handleUserMenuClick = ({ key }) => {
+    if (key === 'change-pwd') setChangePwdOpen(true);
+    if (key === 'logout') triggerLogout();
+  };
+
+  const firstLetter = (currentUser.fullName || 'U').charAt(0).toUpperCase();
 
   return (
     <ConfigProvider
@@ -84,7 +122,6 @@ export default function MainLayout({ children }) {
               justifyContent: 'flex-start',
               gap: '12px',
               borderBottom: '1px solid #224740',
-              textAlign: 'left',
             }}
           >
             <BankOutlined style={{ fontSize: 28, color: '#a7f3d0' }} />
@@ -100,8 +137,9 @@ export default function MainLayout({ children }) {
             theme="dark"
             mode="inline"
             inlineIndent={16}
-            defaultSelectedKeys={['dashboard']}
-            items={menuItems}
+            selectedKeys={[selectedKey]}
+            onClick={({ key }) => setSelectedKey(key)}
+            items={visibleMenu}
             style={{ background: '#16332e', borderRight: 0, padding: '8px', textAlign: 'left' }}
           />
         </Sider>
@@ -120,22 +158,46 @@ export default function MainLayout({ children }) {
             <Text strong style={{ fontSize: 16 }}>
               Hệ thống Quản trị Chung cư BlueMoon
             </Text>
-            <Space size="middle">
+
+            <Space size="large">
               <Badge count={2} size="small">
                 <Button type="text" icon={<BellOutlined style={{ fontSize: 18 }} />} />
               </Badge>
-              <Text type="secondary">Xin chào, Quản trị viên</Text>
-              <Button type="primary" danger icon={<LogoutOutlined />} onClick={handleLogout}>
-                Đăng xuất
-              </Button>
+
+              <Dropdown
+                menu={{ items: userDropdownItems, onClick: handleUserMenuClick }}
+                trigger={['click']}
+                placement="bottomRight"
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', lineHeight: 1.2 }}>
+                  <Avatar style={{ backgroundColor: '#e6f4ea', color: '#16332e', fontWeight: 'bold' }}>
+                    {firstLetter}
+                  </Avatar>
+                  <div style={{ textAlign: 'left' }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: '#111827' }}>
+                      {currentUser.fullName}
+                    </div>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: '#15803d', letterSpacing: 0.5 }}>
+                      {currentUser.role}
+                    </div>
+                  </div>
+                  <DownOutlined style={{ fontSize: 11, color: '#6b7280' }} />
+                </div>
+              </Dropdown>
             </Space>
           </Header>
 
           <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
-            {children || <div>Chào mừng đến với Hệ thống Quản trị Chung cư BlueMoon.</div>}
+            {selectedKey === 'uc18-accounts' ? <UserManagementPage /> : children}
           </Content>
         </Layout>
       </Layout>
+
+      <ChangePasswordModal
+        open={changePwdOpen}
+        onClose={() => setChangePwdOpen(false)}
+        onSuccess={triggerLogout}
+      />
     </ConfigProvider>
   );
 }

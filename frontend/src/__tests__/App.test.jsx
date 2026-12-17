@@ -1,7 +1,9 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import App from '../App';
+
+global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -18,11 +20,17 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 describe('App & MainLayout Render', () => {
-  it('hiển thị tên hệ thống, 2 nhóm phân quyền menu và nút Đăng xuất', () => {
+  beforeEach(() => {
+    localStorage.setItem(
+      'bm_user',
+      JSON.stringify({ username: 'admin', fullName: 'Admin Hệ thống', role: 'ADMIN' })
+    );
+  });
+
+  it('hiển thị tên hệ thống và menu quản lý khi đã đăng nhập ADMIN', () => {
     render(<App />);
     expect(screen.getByText('BlueMoon')).toBeTruthy();
     expect(screen.getByText('BAN QUẢN LÝ & KẾ TOÁN')).toBeTruthy();
-    expect(screen.getByText('CƯ DÂN')).toBeTruthy();
-    expect(screen.getByText('Đăng xuất')).toBeTruthy();
+    expect(screen.getByText('Admin Hệ thống')).toBeTruthy();
   });
 });
