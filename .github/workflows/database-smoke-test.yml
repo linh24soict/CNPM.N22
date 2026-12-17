@@ -1,0 +1,56 @@
+name: Database smoke test
+
+on:
+  push:
+    branches: ["develop"]
+  pull_request:
+    branches: ["develop", "main"]
+
+jobs:
+  mysql-schema-smoke-test:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: bluemoon
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import schema
+        run: |
+          docker run --rm --network host \
+            -e MYSQL_PWD=root \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            --entrypoint bash mysql:8.0 \
+            -lc 'mysql -h 127.0.0.1 -P 3306 -u root bluemoon < database/schema.sql'
+
+      - name: Verify imported tables
+        run: |
+          docker run --rm --network host \
+            -e MYSQL_PWD=root \
+            --entrypoint mysql mysql:8.0 \
+            -h 127.0.0.1 -P 3306 -u root \
+            -e "SHOW TABLES FROM bluemoon;"
+
+      - name: Run schema smoke test
+        run: |
+          docker run --rm --network host \
+            -e MYSQL_PWD=root \
+            -e DB_NAME=bluemoon \
+            -e DB_USER=root \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            --entrypoint bash mysql:8.0 \
+            tests/database/schema_smoke_test.sh

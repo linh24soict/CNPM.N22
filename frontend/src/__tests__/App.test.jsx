@@ -8,6 +8,8 @@ global.ResizeObserver = class {
   disconnect() {}
 };
 
+global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query) => ({

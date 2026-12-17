@@ -19,6 +19,7 @@ import {
   KeyOutlined,
   DownOutlined,
 } from '@ant-design/icons';
+import { logout } from '../api';
 import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
@@ -75,9 +76,8 @@ export default function MainLayout({ user, onLogout, children }) {
       children: group.children.filter((item) => !item.roles || item.roles.includes(currentUser.role)),
     }));
 
-  const triggerLogout = () => {
-    localStorage.removeItem('bm_token');
-    localStorage.removeItem('bm_user');
+  const triggerLogout = async () => {
+    await logout();
     if (onLogout) {
       onLogout();
     } else {

@@ -298,3 +298,52 @@ WHERE NOT EXISTS (
     WHERE id_phuong_tien = @id_xe
       AND tu_ngay = '2026-01-01'
 );
+
+-- =====================================================
+-- 11. SAMPLE ACCOUNTS BY ROLE
+-- Demo password for all accounts: Demo@123
+-- Password hashing: BCrypt
+-- =====================================================
+
+INSERT INTO TAI_KHOAN (
+    id_ca_nhan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc
+)
+SELECT NULL, accounts.username, accounts.password_hash,
+       'HOAT_DONG', CURRENT_TIMESTAMP
+FROM (
+    SELECT 'admin.demo' AS username,
+           '$2y$12$6LXpar1zuYrdFVZ4sdbYN.FdcdSoiDltEbXgSFd/8j0Pw3HO3jewO' AS password_hash
+    UNION ALL
+    SELECT 'manager.demo',
+           '$2y$12$6LXpar1zuYrdFVZ4sdbYN.FdcdSoiDltEbXgSFd/8j0Pw3HO3jewO'
+    UNION ALL
+    SELECT 'accountant.demo',
+           '$2y$12$6LXpar1zuYrdFVZ4sdbYN.FdcdSoiDltEbXgSFd/8j0Pw3HO3jewO'
+    UNION ALL
+    SELECT 'resident.demo',
+           '$2y$12$6LXpar1zuYrdFVZ4sdbYN.FdcdSoiDltEbXgSFd/8j0Pw3HO3jewO'
+) AS accounts
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM TAI_KHOAN tk
+    WHERE tk.ten_dang_nhap = accounts.username
+);
+
+INSERT INTO TAI_KHOAN_VAI_TRO (id_tai_khoan, id_vai_tro)
+SELECT tk.id_tai_khoan, vt.id_vai_tro
+FROM (
+    SELECT 'admin.demo' AS username, 'ADMIN' AS role_code
+    UNION ALL SELECT 'manager.demo', 'QUAN_LY'
+    UNION ALL SELECT 'accountant.demo', 'KE_TOAN'
+    UNION ALL SELECT 'resident.demo', 'CU_DAN'
+) AS accounts
+JOIN TAI_KHOAN tk
+    ON tk.ten_dang_nhap = accounts.username
+JOIN VAI_TRO vt
+    ON vt.ma_vai_tro = accounts.role_code
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM TAI_KHOAN_VAI_TRO tkvt
+    WHERE tkvt.id_tai_khoan = tk.id_tai_khoan
+      AND tkvt.id_vai_tro = vt.id_vai_tro
+);

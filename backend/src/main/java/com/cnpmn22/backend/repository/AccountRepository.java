@@ -18,6 +18,7 @@ public class AccountRepository {
     public record DirectoryEntry(long id, String username, Long personId, String personName, String status) {}
 
     public record PersonOption(String id, String fullName) {}
+  public record ApartmentOption(String id, String code) {}
 
     public record Contact(Long personId, String fullName, String email, String phone) {}
     private final JdbcTemplate jdbc;
@@ -52,6 +53,11 @@ public class AccountRepository {
     public List<PersonOption> personOptions(int limit, int offset) {
         return jdbc.query("SELECT id_ca_nhan, ho_ten FROM CA_NHAN ORDER BY id_ca_nhan LIMIT ? OFFSET ?",
                 (rs, row) -> new PersonOption(rs.getString(1), rs.getString(2)), limit, offset);
+    }
+
+    public List<ApartmentOption> apartmentOptions() {
+        return jdbc.query("SELECT id_can_ho, ma_can_ho FROM CAN_HO ORDER BY id_can_ho",
+                (rs, row) -> new ApartmentOption(rs.getString(1), rs.getString(2)));
     }
 
     public List<DirectoryEntry> directory(int offset, int limit) {

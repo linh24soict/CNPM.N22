@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { clearSession } from './api';
 import MainLayout from './layouts/MainLayout';
 import LoginPage from './pages/s00/LoginPage';
 
@@ -8,9 +9,14 @@ function App() {
     return saved ? JSON.parse(saved) : null;
   });
 
+  useEffect(() => {
+    const out = () => setUser(null);
+    window.addEventListener('bm-logout', out);
+    return () => window.removeEventListener('bm-logout', out);
+  }, []);
+
   const handleLogout = () => {
-    localStorage.removeItem('bm_token');
-    localStorage.removeItem('bm_user');
+    clearSession();
     setUser(null);
   };
 
