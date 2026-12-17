@@ -3,14 +3,20 @@ package com.cnpmn22.backend;
 import java.time.YearMonth;
 import java.util.UUID;
 import java.util.Locale;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -32,6 +38,19 @@ class FeePeriodApiIntegrationTests {
 
     @Autowired
     ObjectMapper objectMapper;
+
+    @BeforeEach
+    void authenticateAsAccountant() {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken("test-accountant", "test",
+                List.of(new SimpleGrantedAuthority("ROLE_ACCOUNTANT"))));
+        SecurityContextHolder.setContext(context);
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void createsPreviewsGeneratesAndClosesAreaFeePeriod() throws Exception {
