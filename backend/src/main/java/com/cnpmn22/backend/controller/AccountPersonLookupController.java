@@ -27,4 +27,10 @@ public class AccountPersonLookupController {
             @RequestParam(defaultValue = "100") @Min(1) @Max(100) int size) {
         return ApiResponse.ok("Persons loaded", new PersonOptions(accounts.personOptions(size, (page - 1) * size)));
     }
+    @GetMapping("/api/v1/apartments")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<ApartmentOptions> apartments() {
+        return ApiResponse.ok("Apartments loaded", new ApartmentOptions(accounts.apartmentOptions()));
+    }
+
 }
