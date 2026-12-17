@@ -167,7 +167,7 @@ class PropertyIntegrationTests {
         String buildings = "/api/v1/buildings";
         String apartments = "/api/v1/apartments";
         String building = field(call("POST", buildings,
-                "{\"buildingCode\":\"GRANT\",\"name\":\"Grant\",\"totalFloors\":5}", admin), "buildingId");
+                "{\"buildingCode\":\"GRANT\",\"name\":\"Grant\",\"totalFloors\":5,\"status\":\"DANG_HOAT_DONG\"}", admin), "buildingId");
         String first = field(call("POST", apartments, apartmentBody(building, 1), admin), "apartmentId");
         String second = field(call("POST", apartments, apartmentBody(building, 1).replace("a-501", "a-502"), admin),
                 "apartmentId");
@@ -182,8 +182,13 @@ class PropertyIntegrationTests {
         var list = call("GET", apartments + "?buildingId=" + building, null, access);
         assertThat(list.statusCode()).isEqualTo(200);
         assertThat(list.body()).contains("\"totalItems\":1", "\"apartmentId\":\"" + first + "\"",
-                "\"id\":\"" + first + "\"", "\"code\":\"A-501\"").doesNotContain("\"apartmentId\":\"" + second + "\"");
-        assertThat(call("GET", apartments + "/" + first, null, access).statusCode()).isEqualTo(200);
+                "\"id\":\"" + first + "\"", "\"code\":\"A-501\"", "\"grantedAt\":\"",
+                "\"building\":{", "\"name\":\"Grant\"", "\"status\":\"DANG_HOAT_DONG\"").doesNotContain("\"apartmentId\":\"" + second + "\"");
+        var residentDetail = call("GET", apartments + "/" + first, null, access);
+        assertThat(residentDetail.statusCode()).isEqualTo(200);
+        assertThat(residentDetail.body()).contains("\"grantedAt\":\"", "\"building\":{");
+        assertThat(call("GET", apartments + "/" + first, null, admin).body())
+                .doesNotContain("\"grantedAt\":\"");
         assertThat(call("GET", apartments + "/" + second, null, access).statusCode()).isEqualTo(403);
 
         var update = call("PUT", "/api/v1/users/" + userId, """

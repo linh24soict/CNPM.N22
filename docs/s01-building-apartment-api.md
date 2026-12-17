@@ -27,7 +27,11 @@ CHUA_HOAT_DONG or NGUNG_HOAT_DONG.
 A building update may omit buildingCode or totalFloors to keep the existing
 value. On creation, omit totalFloors if the building limit is unknown.
 Lists accept keyword, page and size. Apartment lists also accept
-buildingId, floor and status. Page defaults to 1 and size defaults to 20, with
+buildingId, floor and status. For the resident view, apartment responses include
+building {id, code, name, address, status} from TOA_NHA. Resident list and detail
+also return grantedAt from the current QUYEN_CAN_HO.cap_luc of the signed-in
+account. Staff responses have no account-specific grant timestamp. Map those
+fields to the resident page before replacing its sample data. Page defaults to 1 and size defaults to 20, with
 a maximum size of 100.
 
 Apartment bodies use buildingId, apartmentCode, floor, area, apartmentType,

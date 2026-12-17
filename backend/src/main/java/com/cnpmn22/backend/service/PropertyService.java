@@ -128,10 +128,9 @@ public class PropertyService {
 
     @Transactional(readOnly = true)
     public ApartmentDetails apartmentDetails(long id, long accountId, boolean staff) {
-        if (!staff && !properties.hasApartmentAccess(accountId, id)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Apartment access denied");
-        }
-        return new ApartmentDetails(apartment(id), properties.residents(id));
+        Apartment visible = staff ? apartment(id) : properties.grantedApartment(id, accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Apartment access denied"));
+        return new ApartmentDetails(visible, properties.residents(id));
     }
 
     @Transactional

@@ -20,9 +20,10 @@ public class PropertyRepository {
     public record Building(String buildingId, String buildingCode, String name, String address, Integer totalFloors, String status,
             long totalApartments, long occupiedApartments, long vacantApartments, String description,
             Instant createdAt, Instant updatedAt) {}
+    public record BuildingSummary(String id, String code, String name, String address, String status) {}
     public record Apartment(String apartmentId, String buildingId, String buildingCode, String apartmentCode,
             int floor, BigDecimal area, String apartmentType, String status, String note, String ownerName,
-            Instant createdAt, Instant updatedAt) {
+            Instant createdAt, Instant updatedAt, BuildingSummary building, Instant grantedAt) {
         @JsonProperty("id")
         public String selectorId() { return apartmentId; }
 
@@ -39,7 +40,7 @@ public class PropertyRepository {
             FROM TOA_NHA t
             """;
     private static final String APARTMENTS = """
-            SELECT a.*, t.ma_toa,
+            SELECT a.*, t.ma_toa, t.ten_toa, t.dia_chi, t.trang_thai AS building_status,
                 CASE a.trang_thai WHEN 'DANG_SU_DUNG' THEN 'OCCUPIED' WHEN 'TRONG' THEN 'VACANT'
                     WHEN 'BAO_TRI' THEN 'MAINTENANCE' WHEN 'CHO_THUE' THEN 'OCCUPIED'
                     WHEN 'RENTED' THEN 'OCCUPIED'
@@ -50,11 +51,11 @@ public class PropertyRepository {
                  ORDER BY o.tu_ngay DESC, o.id_so_huu DESC LIMIT 1) AS owner_name
             FROM CAN_HO a JOIN TOA_NHA t ON t.id_toa=a.id_toa
             """;
-    private static final String ACTIVE_APARTMENT_GRANT = """
-            FROM QUYEN_CAN_HO g
-            WHERE g.cap_luc <= CURRENT_TIMESTAMP
+    private static final String ACTIVE_GRANT_CONDITION = """
+            g.cap_luc <= CURRENT_TIMESTAMP
               AND (g.thu_hoi_luc IS NULL OR g.thu_hoi_luc > CURRENT_TIMESTAMP)
             """;
+    private static final String ACTIVE_APARTMENT_GRANT = "FROM QUYEN_CAN_HO g WHERE " + ACTIVE_GRANT_CONDITION;
     private static final String RESIDENTS = """
             FROM HO_GIA_DINH h JOIN THANH_VIEN_HO m ON m.id_ho=h.id_ho
             JOIN CA_NHAN p ON p.id_ca_nhan=m.id_ca_nhan
@@ -70,7 +71,9 @@ public class PropertyRepository {
             rs.getString("id_can_ho"), rs.getString("id_toa"), rs.getString("ma_toa"), rs.getString("ma_can_ho"),
             rs.getInt("so_tang"), rs.getBigDecimal("dien_tich"), rs.getString("loai_can_ho"),
             rs.getString("api_status"), rs.getString("ghi_chu"), rs.getString("owner_name"),
-            instant(rs.getTimestamp("tao_luc")), instant(rs.getTimestamp("cap_nhat_luc")));
+            instant(rs.getTimestamp("tao_luc")), instant(rs.getTimestamp("cap_nhat_luc")),
+            new BuildingSummary(rs.getString("id_toa"), rs.getString("ma_toa"), rs.getString("ten_toa"),
+                    rs.getString("dia_chi"), rs.getString("building_status")), instant(rs.getTimestamp("granted_at")));
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
@@ -129,7 +132,11 @@ public class PropertyRepository {
         var params = new java.util.HashMap<>(filters);
         params.put("limit", limit);
         params.put("offset", offset);
-        return named.query("SELECT q.* FROM (" + APARTMENTS + ") q" + apartmentFilter(filters)
+        String grant = filters.containsKey("accountId")
+                ? "(SELECT g.cap_luc " + ACTIVE_APARTMENT_GRANT
+                    + " AND g.id_tai_khoan=:accountId AND g.id_can_ho=q.id_can_ho)"
+                : "NULL";
+        return named.query("SELECT q.*, " + grant + " AS granted_at FROM (" + APARTMENTS + ") q" + apartmentFilter(filters)
                 + " ORDER BY q.id_can_ho LIMIT :limit OFFSET :offset", params, APARTMENT);
     }
 
@@ -150,16 +157,21 @@ public class PropertyRepository {
     }
 
     public Optional<Apartment> apartment(long id) {
-        return jdbc.query(APARTMENTS + " WHERE a.id_can_ho=?", APARTMENT, id).stream().findFirst();
+        return jdbc.query("SELECT q.*, NULL AS granted_at FROM (" + APARTMENTS + " WHERE a.id_can_ho=?) q",
+                APARTMENT, id).stream().findFirst();
+    }
+
+    public Optional<Apartment> grantedApartment(long id, long accountId) {
+        return jdbc.query("""
+                SELECT q.*, g.cap_luc AS granted_at FROM (
+                """ + APARTMENTS + """
+                WHERE a.id_can_ho=?) q JOIN QUYEN_CAN_HO g ON g.id_can_ho=q.id_can_ho
+                WHERE g.id_tai_khoan=? AND
+                """ + ACTIVE_GRANT_CONDITION, APARTMENT, id, accountId).stream().findFirst();
     }
 
     public boolean lockApartment(long id) {
         return !jdbc.queryForList("SELECT id_can_ho FROM CAN_HO WHERE id_can_ho=? FOR UPDATE", Long.class, id).isEmpty();
-    }
-
-    public boolean hasApartmentAccess(long account, long apartment) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*)>0 " + ACTIVE_APARTMENT_GRANT
-                + " AND g.id_tai_khoan=? AND g.id_can_ho=?", Boolean.class, account, apartment));
     }
 
     public List<Resident> residents(long id) {
