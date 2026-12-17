@@ -2,6 +2,7 @@ package com.cnpmn22.backend.controller;
 
 import com.cnpmn22.backend.controller.AuthController.ApiResponse;
 import com.cnpmn22.backend.repository.AccountRepository;
+import com.cnpmn22.backend.repository.AccountRepository.ApartmentOption;
 import com.cnpmn22.backend.repository.AccountRepository.PersonOption;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AccountPersonLookupController {
     public record PersonOptions(List<PersonOption> items) {}
-
+    public record ApartmentOptions(List<ApartmentOption> items) {} 
     private final AccountRepository accounts;
 
     public AccountPersonLookupController(AccountRepository accounts) {
