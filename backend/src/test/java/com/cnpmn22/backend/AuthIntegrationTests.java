@@ -55,6 +55,12 @@ class AuthIntegrationTests {
 
     @BeforeEach
     void accounts() {
+        jdbc.update("DELETE FROM KHOAN_PHAI_NOP");
+        jdbc.update("DELETE FROM AP_DUNG_PHI");
+        jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
+        jdbc.update("DELETE FROM CAU_HINH_PHI");
+        jdbc.update("DELETE FROM LOAI_KHOAN_THU");
+        jdbc.update("DELETE FROM KY_THU");
         jdbc.update("DELETE FROM TOKEN_LAM_MOI");
         jdbc.update("DELETE FROM PHIEN_DANG_NHAP");
         jdbc.update("DELETE FROM TAI_KHOAN_VAI_TRO");
@@ -228,6 +234,19 @@ class AuthIntegrationTests {
         return token();
     }
 
+    private String accountantToken() throws Exception {
+        jdbc.update("INSERT INTO TAI_KHOAN "
+                        + "(id_tai_khoan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc) "
+                        + "VALUES (99999, 'accountant', ?, 'HOAT_DONG', CURRENT_TIMESTAMP)",
+                passwords.encode("correct-password"));
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (99999,2)");
+        var response = login("accountant", "correct-password");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var matcher = Pattern.compile("\"accessToken\":\"([^\"]+)\"").matcher(response.body());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
     private static String accountRequest(String username, String role, String personId, String apartmentIds) {
         return """
                 {"username":"%s","password":"InitPass123","role":"%s","personId":%s,"apartmentIds":%s}
@@ -244,6 +263,75 @@ class AuthIntegrationTests {
         var response = request("GET", "/api/v1/users/me", null, token());
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("resident", "RESIDENT").doesNotContain("mat_khau", "passwordHash");
+    }
+
+    @Test void feeManagementEndpointsAreForAccountants() throws Exception {
+        String periodRequest = """
+                {"code":"SECURITY-TEST","name":"Security test period",
+                 "startDate":"2050-01-01","endDate":"2050-02-01","dueDate":"2050-01-15"}
+                """;
+        String resident = token();
+        assertThat(request("POST", "/api/fee-periods", periodRequest, resident).statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/fee-periods/1/area-fees", null, resident).statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/fee-periods/1/area-fees/preview", null, resident)
+                .statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/fee-categories",
+                "{\"code\":\"TEST\",\"name\":\"Test\",\"group\":\"QUAN_LY\"}", resident)
+                .statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/fee-configurations/1/applications",
+                "{\"apartmentIds\":[1],\"validFrom\":\"2050-01-01\"}", resident)
+                .statusCode()).isEqualTo(403);
+
+        String accountant = accountantToken();
+        var created = request("POST", "/api/fee-periods", periodRequest, accountant);
+        assertThat(created.statusCode()).isEqualTo(201);
+        var matcher = Pattern.compile("\"id\":(\\d+)").matcher(created.body());
+        assertThat(matcher.find()).isTrue();
+        String periodId = matcher.group(1);
+        assertThat(request("POST", "/api/fee-periods/" + periodId + "/area-fees/preview", null, token())
+                .statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/fee-periods/" + periodId + "/area-fees/preview", null, accountant)
+                .statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/api/fee-periods/" + periodId + "/area-fees", null, accountant)
+                .statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/api/v1/me/payables", null, accountant).statusCode()).isEqualTo(403);
+    }
+
+    @Test void residentPayablesAreLimitedToCurrentlyAssignedApartmentsAndIncludeCalculationDetails()
+            throws Exception {
+        jdbc.update("INSERT INTO CAN_HO (id_can_ho, ma_can_ho, dien_tich) VALUES "
+                + "(5, 'A-105', 75.000), (6, 'A-206', 65.000)");
+        jdbc.update("INSERT INTO QUYEN_CAN_HO (id_tai_khoan, id_can_ho, cap_luc) "
+                + "VALUES (1, 5, CURRENT_TIMESTAMP)");
+        jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) VALUES "
+                + "(1, 'AREA', 'Phí quản lý', 'QUAN_LY'), (2, 'PARK', 'Phí gửi xe', 'DICH_VU')");
+        jdbc.update("INSERT INTO CAU_HINH_PHI "
+                + "(id_cau_hinh, id_loai_thu, don_gia, cach_tinh, che_do_bac_thang, quy_tac_lam_tron, tu_ngay) VALUES "
+                + "(1, 1, 1.00, 'DIEN_TICH', NULL, 'LAM_TRON_DONG', '2025-01-01'), "
+                + "(2, 2, 25.00, 'DIEN_TICH_BAC_THANG', 'CHON_BAC', 'LAM_TRON_2_SO', '2025-01-01')");
+        jdbc.update("INSERT INTO AP_DUNG_PHI (id_ap_dung, id_cau_hinh, id_can_ho, tu_ngay) VALUES "
+                + "(1, 1, 5, '2025-01-01'), (2, 2, 5, '2025-01-01'), (3, 1, 6, '2025-01-01')");
+        jdbc.update("INSERT INTO KY_THU "
+                + "(id_ky_thu, ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai) "
+                + "VALUES (20, '2026-01', 'Tháng 01/2026', '2026-01-01', '2026-02-01', '2026-01-15', 'DA_CHOT')");
+        String flatBasis = "{\"cach_tinh\":\"DIEN_TICH\",\"quy_tac_lam_tron\":\"LAM_TRON_DONG\",\"cac_bac_ap_dung\":[]}";
+        String tieredBasis = "{\"cach_tinh\":\"DIEN_TICH_BAC_THANG\",\"che_do_bac_thang\":\"CHON_BAC\","
+                + "\"quy_tac_lam_tron\":\"LAM_TRON_2_SO\",\"cac_bac_ap_dung\":[{\"order\":1,"
+                + "\"from\":0,\"to\":null,\"quantity\":75,\"unitPrice\":25,\"amount\":1875}]}";
+        jdbc.update("INSERT INTO KHOAN_PHAI_NOP "
+                        + "(id_khoan_nop, id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien, "
+                        + "nhom_thu_chot, can_cu_tinh_chot) VALUES "
+                        + "(1, 1, 20, 75, 1, 75, 'QUAN_LY', ?), (2, 2, 20, 75, 25, 1875, 'DICH_VU', ?), "
+                        + "(3, 3, 20, 65, 1, 65, 'QUAN_LY', ?)",
+                flatBasis, tieredBasis, flatBasis);
+
+        var response = request("GET", "/api/v1/me/payables?periodId=20", null, token());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("\"totalAmount\":1950", "\"apartmentCode\":\"A-105\"",
+                "\"dueDate\":\"2026-01-15\"", "\"feeCode\":\"AREA\"", "\"feeCode\":\"PARK\"",
+                "\"cach_tinh\":\"DIEN_TICH_BAC_THANG\"", "\"quy_tac_lam_tron\":\"LAM_TRON_2_SO\"")
+                .doesNotContain("A-206");
     }
 
     @Test void wrongPasswordAndUnknownUserHaveSameError() throws Exception {
