@@ -24,14 +24,6 @@ const ROLE_COLORS = {
   RESIDENT: 'default',
 };
 
-function generateTempPassword() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  let rand = '';
-  for (let i = 0; i < 6; i++) {
-    rand += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return `Bm@${rand}`;
-}
 
 export default function UserManagementPage() {
   const [users, setUsers] = useState([]);
@@ -73,10 +65,11 @@ export default function UserManagementPage() {
         setTotal(typeof userRes?.total === 'number' ? userRes.total : userItems.length);
 
         const personItems = Array.isArray(personRes?.items) ? personRes.items : Array.isArray(personRes) ? personRes : [];
-        setPersons(
+             setPersons(
           personItems.map((p) => ({
             id: String(p.id),
             label: p.idNumber ? `${p.fullName} - ${p.idNumber}` : p.fullName || `ID: ${p.id}`,
+            hasAccount: Boolean(p.hasAccount),
             defaultAptIds: Array.isArray(p.apartmentIds) ? p.apartmentIds.map(String) : [],
           }))
         );
@@ -138,18 +131,20 @@ export default function UserManagementPage() {
         message.success(`Đã cập nhật phân quyền & căn hộ cho ${editingUser.username}`);
       } else {
         const username = values.username.trim();
-        const generatedPassword = generateTempPassword();
         const created = await api('POST', '/users', {
           username,
-          password: generatedPassword,
           personId,
           role: values.role,
           apartmentIds,
         });
-        const tempPwd = created?.temporaryPassword || generatedPassword;
         Modal.success({
           title: `Đã tạo tài khoản ${username} — Mật khẩu tạm thời`,
-          content: <Text copyable>{tempPwd}</Text>,
+          content: (
+            <div>
+              <p>Vui lòng sao chép và gửi cho người dùng (chỉ hiển thị 1 lần):</p>
+              <Text copyable strong>{created?.temporaryPassword}</Text>
+            </div>
+          ),
         });
       }
       setModalOpen(false);
@@ -187,10 +182,10 @@ export default function UserManagementPage() {
 
   // Danh sách cá nhân chưa có tài khoản (chống trùng khóa UQ id_ca_nhan)
   const availablePersons = persons.map((p) => {
-    const isTaken = users.some((u) => u.personId === p.id && (!editingUser || u.id !== editingUser.id));
+    const isTaken = (p.hasAccount && (!editingUser || editingUser.personId !== p.id)) ||
+      users.some((u) => u.personId === p.id && (!editingUser || u.id !== editingUser.id));
     return { value: p.id, label: isTaken ? `${p.label} [Đã có TK]` : p.label, disabled: isTaken };
   });
-
   const columns = [
     { title: 'Tên đăng nhập', dataIndex: 'username', key: 'username', render: (text) => <b>{text}</b> },
     {
@@ -308,11 +303,14 @@ export default function UserManagementPage() {
         okButtonProps={{ style: { background: '#16332e', borderColor: '#16332e' } }}
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
-          {!editingUser && (
+                   {!editingUser && (
             <Form.Item
               name="username"
               label="Tên đăng nhập"
-              rules={[{ required: true, message: 'Vui lòng nhập tên đăng nhập' }]}
+              rules={[
+                { required: true, message: 'Vui lòng nhập tên đăng nhập' },
+                { pattern: /^[A-Za-z0-9_]{3,50}$/, message: 'Từ 3–50 ký tự, chỉ gồm chữ cái, số và dấu gạch dưới (_)' },
+              ]}
             >
               <Input placeholder="VD: cudan_a102" />
             </Form.Item>
