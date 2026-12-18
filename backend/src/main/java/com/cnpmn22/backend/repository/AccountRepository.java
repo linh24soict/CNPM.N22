@@ -72,6 +72,27 @@ public class AccountRepository {
     public long accountCount() {
         return java.util.Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM TAI_KHOAN", Long.class));
     }
+        public List<DirectoryEntry> directory(int offset, int limit, Boolean active) {
+        return jdbc.query("""
+                SELECT t.id_tai_khoan, t.ten_dang_nhap, t.id_ca_nhan, c.ho_ten, t.trang_thai
+                FROM TAI_KHOAN t LEFT JOIN CA_NHAN c ON c.id_ca_nhan = t.id_ca_nhan
+                """ + statusClause(active) + """
+                ORDER BY t.id_tai_khoan LIMIT ? OFFSET ?
+                """, (rs, row) -> new DirectoryEntry(rs.getLong(1), rs.getString(2),
+                        rs.getObject(3, Long.class), rs.getString(4), rs.getString(5)), limit, offset);
+    }
+
+    public long accountCount(Boolean active) {
+        return java.util.Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM TAI_KHOAN t " + statusClause(active), Long.class));
+    }
+
+    private static String statusClause(Boolean active) {
+        if (active == null) {
+            return "";
+        }
+        return active ? "WHERE t.trang_thai = 'HOAT_DONG'\n" : "WHERE t.trang_thai <> 'HOAT_DONG'\n";
+    }
 
     public void lockAdminRole() {
         jdbc.queryForList("SELECT id_vai_tro FROM VAI_TRO WHERE ma_vai_tro = 'ADMIN' FOR UPDATE", Long.class);

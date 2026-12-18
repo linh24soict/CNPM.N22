@@ -62,10 +62,12 @@ public class AccountManagementController {
     }
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ApiResponse<AccountManagementService.AccountPage> list(
+        public ApiResponse<AccountManagementService.AccountPage> list(
             @RequestParam(defaultValue = "1") @Min(1) @Max(1000000) int page,
-            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
-        return ApiResponse.ok("Accounts loaded", accounts.list(page, size));
+            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) @Pattern(regexp = "(?i)ACTIVE|INACTIVE") String status) {
+        Boolean active = status == null ? null : "ACTIVE".equalsIgnoreCase(status);
+        return ApiResponse.ok("Accounts loaded", accounts.list(page, size, active));
     }
 
     @PutMapping("/{accountId}")
