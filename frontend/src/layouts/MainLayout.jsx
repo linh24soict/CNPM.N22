@@ -1,3 +1,5 @@
+import FeeBillingPage from '../pages/FeeBillingPage';
+import ResidentFeesPage from '../pages/ResidentFeesPage';
 import React, { useState } from 'react';
 import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge, Avatar, Dropdown } from 'antd';
 import {
@@ -187,8 +189,16 @@ export default function MainLayout({ user, onLogout, children }) {
             </Space>
           </Header>
 
-          <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
-            {selectedKey === 'uc18-accounts' ? <UserManagementPage /> : children}
+                    <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
+            {selectedKey === 'uc18-accounts' ? (
+              <UserManagementPage />
+            ) : selectedKey === 'uc04-06-fees' ? (
+              <FeeBillingPage />
+            ) : selectedKey === 'uc07-09-my-fees' ? (
+              <ResidentFeesPage />
+            ) : (
+              children
+            )}
           </Content>
         </Layout>
       </Layout>
