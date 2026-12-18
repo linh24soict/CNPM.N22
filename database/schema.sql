@@ -309,6 +309,7 @@ CREATE TABLE GUI_THONG_BAO (
 
 
 -- ---------- Chi muc cho khoang hieu luc va doi soat ----------
+CREATE INDEX ix_bd_hieu_luc ON BIEN_DONG_CU_TRU (ngay_hieu_luc, id_bien_dong);
 CREATE INDEX ix_tv_ca_nhan_ngay ON THANH_VIEN_HO (id_ca_nhan, tu_ngay, den_ngay);
 CREATE INDEX ix_tv_chu_ho_ngay ON THANH_VIEN_HO (id_ho, la_chu_ho, tu_ngay, den_ngay);
 CREATE INDEX ix_ap_dung_can_ho_ngay ON AP_DUNG_PHI (id_can_ho, tu_ngay, den_ngay);

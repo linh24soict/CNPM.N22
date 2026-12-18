@@ -44,3 +44,17 @@ Ownership intervals include the start date and exclude the end date. Apartment a
 The ownership feature uses the five existing ERD fields without adding a migration. V6 only adds the optional gender and archive timestamp of the underlying CA_NHAN profile. Those two fields extend the original ERD.
 
 Temporary residence and absence are deferred from S03 acceptance until the team confirms the rules. Compatibility handlers remain in the local backend.
+
+## EP01 query performance
+
+Measured on local MySQL 8.4 with 1,000 synthetic apartments and resident memberships, 30,000 synthetic residency events and a page size of 20. Times below are median MySQL execution times from seven runs with warm data. They exclude HTTP and browser time.
+
+| Query | Before | After |
+| --- | ---: | ---: |
+| Apartments in one building | 0.454 ms | 0.465 ms |
+| Resident list | 514.408 ms | 9.547 ms |
+| Global residency history | 50.981 ms | 0.331 ms |
+| Global residency history filtered by recent date | 5.924 ms | 0.374 ms |
+| History for one resident | 0.347 ms | 0.345 ms |
+
+Resident list pagination now happens before the JSON-based residency status lookup. Global history uses the V7 effective-date index for its date filter and ordering. History scoped to a resident, household, apartment or type can still use its own join plan. V7 changes no ERD fields or relationships.

@@ -96,6 +96,15 @@ class ResidencyIntegrationTests {
                  "relationship":"CHILD","moveInDate":"%s"}
                 """.formatted(apartment, household, runId, today.minusDays(4)), admin);
         String secondId = field(second, "residentId");
+        String activeProfiles = "/residents?apartmentId=" + apartment + "&status=ACTIVE&size=1";
+        assertThat(call(200, "GET", activeProfiles, null, admin))
+                .contains("Former Head", "\"totalItems\":2", "THUONG_TRU").doesNotContain("New Head");
+        assertThat(call(200, "GET", activeProfiles + "&page=2", null, admin))
+                .contains("New Head", "\"totalItems\":2", "THUONG_TRU").doesNotContain("Former Head");
+        assertThat(call(200, "GET", "/households/" + household, null, admin))
+                .contains("Former Head", "New Head", "THUONG_TRU");
+        assertThat(call(200, "GET", "/residency-changes?from=" + today.minusDays(10) + "&size=1", null, admin))
+                .contains("\"changeId\"");
         call(201, "POST", "/residency-changes", """
                 {"residentId":%s,"apartmentId":%s,"changeType":"CHANGE_HEAD","effectiveDate":"%s",
                  "relationship":"SELF","previousHeadRelationship":"PARENT"}

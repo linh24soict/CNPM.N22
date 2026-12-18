@@ -30,19 +30,19 @@ public class ResidencyRepository {
             String previousRelationship, String relationship, Boolean previousHead, Boolean head) {}
 
     private static final String RESIDENCY_STATUS = """
-            CASE WHEN m.id_thanh_vien IS NULL OR m.tu_ngay>CURRENT_DATE
-                   OR (m.den_ngay IS NOT NULL AND m.den_ngay<=CURRENT_DATE) THEN 'DA_CHUYEN_DI'
+            CASE WHEN q.id_thanh_vien IS NULL OR q.tu_ngay>CURRENT_DATE
+                   OR (q.den_ngay IS NOT NULL AND q.den_ngay<=CURRENT_DATE) THEN 'DA_CHUYEN_DI'
                  ELSE COALESCE((
                      SELECT JSON_UNQUOTE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.residencyStatus'))
                      FROM BIEN_DONG_CU_TRU e JOIN THANH_VIEN_HO segment ON segment.id_thanh_vien=e.id_thanh_vien
-                     WHERE segment.id_ca_nhan=m.id_ca_nhan AND segment.id_ho=m.id_ho
+                     WHERE segment.id_ca_nhan=q.id_ca_nhan AND segment.id_ho=q.id_ho
                        AND e.ngay_hieu_luc>=COALESCE((
                            SELECT MAX(start_event.ngay_hieu_luc)
                            FROM BIEN_DONG_CU_TRU start_event
                            JOIN THANH_VIEN_HO start_segment ON start_segment.id_thanh_vien=start_event.id_thanh_vien
-                           WHERE start_segment.id_ca_nhan=m.id_ca_nhan AND start_segment.id_ho=m.id_ho
-                             AND start_event.loai_bien_dong='MOVE_IN' AND start_event.ngay_hieu_luc<=m.tu_ngay
-                       ), m.tu_ngay)
+                           WHERE start_segment.id_ca_nhan=q.id_ca_nhan AND start_segment.id_ho=q.id_ho
+                             AND start_event.loai_bien_dong='MOVE_IN' AND start_event.ngay_hieu_luc<=q.tu_ngay
+                       ), q.tu_ngay)
                        AND e.ngay_hieu_luc<CURRENT_DATE + INTERVAL 1 DAY
                        AND JSON_TYPE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.residencyStatus'))='STRING'
                        AND (JSON_TYPE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.endDate')) IS NULL
@@ -52,11 +52,10 @@ public class ResidencyRepository {
                  ),'THUONG_TRU') END AS residency_status
             """;
     private static final String PROFILE = """
-            SELECT p.*, m.id_ho, m.quan_he_voi_chu_ho, m.la_chu_ho, m.tu_ngay, m.den_ngay,
+            SELECT p.*, m.id_thanh_vien, m.id_ho, m.quan_he_voi_chu_ho, m.la_chu_ho, m.tu_ngay, m.den_ngay,
                    a.id_can_ho, a.ma_can_ho, a.id_toa,
                    CASE WHEN m.tu_ngay<=CURRENT_DATE AND (m.den_ngay IS NULL OR m.den_ngay>CURRENT_DATE)
-                        THEN 'ACTIVE' ELSE 'INACTIVE' END AS api_status,
-            """ + RESIDENCY_STATUS + """
+                        THEN 'ACTIVE' ELSE 'INACTIVE' END AS api_status
             FROM CA_NHAN p
             LEFT JOIN THANH_VIEN_HO m ON m.id_thanh_vien=(
                 SELECT m2.id_thanh_vien FROM THANH_VIEN_HO m2 WHERE m2.id_ca_nhan=p.id_ca_nhan
@@ -100,8 +99,9 @@ public class ResidencyRepository {
     }
 
     public List<Profile> profiles(Map<String,Object> filters) {
-        return named.query("SELECT q.* FROM (" + PROFILE + ") q " + profileFilter(filters)
-                + " ORDER BY q.id_ca_nhan LIMIT :size OFFSET :offset", filters, PROFILE_ROW);
+        String page = "SELECT q.* FROM (" + PROFILE + ") q " + profileFilter(filters)
+                + " ORDER BY q.id_ca_nhan LIMIT :size OFFSET :offset";
+        return named.query(withResidencyStatus(page) + " ORDER BY q.id_ca_nhan", filters, PROFILE_ROW);
     }
 
     public long profileCount(Map<String,Object> filters) {
@@ -121,7 +121,8 @@ public class ResidencyRepository {
     }
 
     public Optional<Profile> profile(long id) {
-        return jdbc.query(PROFILE + " AND p.id_ca_nhan=?", PROFILE_ROW, id).stream().findFirst();
+        return jdbc.query(withResidencyStatus(PROFILE + " AND p.id_ca_nhan=?"), PROFILE_ROW, id)
+                .stream().findFirst();
     }
 
     public List<Household> households(Long apartmentId, int size, int offset) {
@@ -137,16 +138,20 @@ public class ResidencyRepository {
     }
 
     public List<Profile> householdMembers(long id) {
-        return jdbc.query("""
-                SELECT p.*, m.id_ho,m.quan_he_voi_chu_ho,m.la_chu_ho,m.tu_ngay,m.den_ngay,
+        String members = """
+                SELECT p.*, m.id_thanh_vien,m.id_ho,m.quan_he_voi_chu_ho,m.la_chu_ho,m.tu_ngay,m.den_ngay,
                        a.id_can_ho,a.ma_can_ho,
                        CASE WHEN m.tu_ngay<=CURRENT_DATE AND (m.den_ngay IS NULL OR m.den_ngay>CURRENT_DATE)
-                            THEN 'ACTIVE' ELSE 'INACTIVE' END AS api_status,
-                """ + RESIDENCY_STATUS + """
+                            THEN 'ACTIVE' ELSE 'INACTIVE' END AS api_status
                 FROM THANH_VIEN_HO m JOIN CA_NHAN p ON p.id_ca_nhan=m.id_ca_nhan
                 JOIN HO_GIA_DINH h ON h.id_ho=m.id_ho JOIN CAN_HO a ON a.id_can_ho=h.id_can_ho
-                WHERE m.id_ho=? AND p.xoa_luc IS NULL ORDER BY m.tu_ngay,m.id_thanh_vien
-                """, PROFILE_ROW, id);
+                WHERE m.id_ho=? AND p.xoa_luc IS NULL
+                """;
+        return jdbc.query(withResidencyStatus(members) + " ORDER BY q.tu_ngay,q.id_thanh_vien", PROFILE_ROW, id);
+    }
+
+    private static String withResidencyStatus(String profiles) {
+        return "SELECT q.*, " + RESIDENCY_STATUS + " FROM (" + profiles + ") q";
     }
 
     public List<Ownership> owners(long apartment, LocalDate asOf) {
@@ -373,8 +378,12 @@ public class ResidencyRepository {
     }
 
     public List<Event> events(Map<String,Object> filters) {
-        String sql = """
-                SELECT e.id_bien_dong,p.id_ca_nhan,h.id_ho,a.id_can_ho,a.ma_can_ho,p.ho_ten,
+        boolean allMembers = !filters.containsKey("residentId") && !filters.containsKey("householdId")
+                && !filters.containsKey("apartmentId") && !filters.containsKey("type");
+        // Start with the ordered event index for global history, and let scoped filters choose a join order.
+        String select = allMembers ? "SELECT /*+ JOIN_PREFIX(e) */ " : "SELECT ";
+        String sql = select + """
+                e.id_bien_dong,p.id_ca_nhan,h.id_ho,a.id_can_ho,a.ma_can_ho,p.ho_ten,
                        e.loai_bien_dong,e.ngay_hieu_luc,e.ghi_nhan_luc,t.ten_dang_nhap,
                        CASE WHEN JSON_TYPE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.reason'))='STRING' THEN JSON_UNQUOTE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.reason')) END AS event_reason,
                        CASE WHEN JSON_TYPE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.residencyStatus'))='STRING' THEN JSON_UNQUOTE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.residencyStatus')) END AS event_status,
