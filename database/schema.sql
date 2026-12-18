@@ -50,6 +50,8 @@ CREATE TABLE CA_NHAN (
   so_dinh_danh  VARCHAR(25) NULL UNIQUE,
   dien_thoai    VARCHAR(20) NULL,
   email         VARCHAR(150) NULL,
+  gioi_tinh    VARCHAR(12) NULL,
+  xoa_luc      DATETIME(6) NULL,
   CONSTRAINT uq_ca_nhan_email UNIQUE (email)
 ) ENGINE=InnoDB;
 
