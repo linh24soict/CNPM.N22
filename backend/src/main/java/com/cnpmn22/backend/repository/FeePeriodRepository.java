@@ -48,7 +48,7 @@ public class FeePeriodRepository {
 
     public boolean overlaps(LocalDate startDate, LocalDate endDate) {
         Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM KY_THU "
-                        + "WHERE tu_ngay < :endDate AND :startDate < den_ngay",
+                        + "WHERE loai_ky = 'DINH_KY' AND tu_ngay < :endDate AND :startDate < den_ngay",
                 new MapSqlParameterSource().addValue("startDate", startDate).addValue("endDate", endDate),
                 Integer.class);
         return count != null && count > 0;
@@ -76,9 +76,17 @@ public class FeePeriodRepository {
 
     public boolean overlaps(LocalDate startDate, LocalDate endDate, long exceptId) {
         Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM KY_THU "
-                        + "WHERE id_ky_thu <> :exceptId AND tu_ngay < :endDate AND :startDate < den_ngay",
+                        + "WHERE loai_ky = 'DINH_KY' AND id_ky_thu <> :exceptId "
+                        + "AND tu_ngay < :endDate AND :startDate < den_ngay",
                 new MapSqlParameterSource().addValue("exceptId", exceptId)
                         .addValue("startDate", startDate).addValue("endDate", endDate), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public boolean isVoluntaryCampaignPeriod(long id) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM DOT_VAN_DONG_TU_NGUYEN WHERE id_ky_thu = :id
+                """, new MapSqlParameterSource("id", id), Integer.class);
         return count != null && count > 0;
     }
 

@@ -107,7 +107,8 @@ public class AreaFeeService {
     }
 
     private void validateMonthlyPeriod(Period period) {
-        if (period.start().getDayOfMonth() != 1 || !period.end().equals(period.start().plusMonths(1))) {
+        if (!"DINH_KY".equals(period.type()) || period.start().getDayOfMonth() != 1
+                || !period.end().equals(period.start().plusMonths(1))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Tính phí diện tích yêu cầu kỳ tháng [ngày 1, ngày 1 tháng kế tiếp)");
         }

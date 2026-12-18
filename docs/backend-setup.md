@@ -99,6 +99,8 @@ The fee endpoints use the `/api` prefix. All fee prices and periods are managed 
 | `POST` | `/api/v1/fee-periods/{periodId}/area-fees` | Generate charges for the period, optionally filtered by `buildingId` |
 
 Fee management responses use the common `{ success, message, data, timestamp }` envelope. Read-only fee endpoints allow `ADMIN`, `ACCOUNTANT`, and `MANAGER`; changes are limited to `ADMIN` and `ACCOUNTANT`.
+
+Voluntary fundraising uses `POST /api/v1/voluntary-campaigns` to create a one-off drive, `POST /api/v1/voluntary-campaigns/{campaignId}/contributions` for staff-recorded contributions, and `POST /api/v1/me/voluntary-campaigns/{campaignId}/contributions` for resident registration. A registration creates a payable only for that apartment and records the selected amount; the resulting payable uses the existing payment, evidence, and allocation flow. Unregistered apartments do not receive a payable. Staff can review contributions at `GET /api/v1/voluntary-campaigns/{campaignId}/contributions` and close the drive with `POST /api/v1/voluntary-campaigns/{campaignId}/close`.
 | `GET` | `/api/v1/me/payables` | List the signed-in resident's payables, optionally filtered by `periodId` |
 
 Fee category/configuration management, period management, fee application, and area-fee preview/generation require the `ACCOUNTANT` or `ADMIN` role. `GET /api/v1/me/payables` requires the `RESIDENT` role and scopes results to apartments currently granted to the signed-in account; it does not accept an apartment ID from the caller. Its response groups fee lines by apartment and period and includes each due date, the payable amount, the stored calculation basis, and totals. The optional `periodId` filters the result to one collection period.

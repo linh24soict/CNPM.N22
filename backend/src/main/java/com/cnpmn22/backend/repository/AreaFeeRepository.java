@@ -22,14 +22,14 @@ public class AreaFeeRepository {
     }
 
     public Period findPeriod(long id, boolean lock) {
-        String sql = "SELECT id_ky_thu, ma_ky, tu_ngay, den_ngay, chot_luc FROM KY_THU WHERE id_ky_thu = :id"
+        String sql = "SELECT id_ky_thu, ma_ky, tu_ngay, den_ngay, chot_luc, loai_ky FROM KY_THU WHERE id_ky_thu = :id"
                 + (lock ? " FOR UPDATE" : "");
         return jdbc.query(sql, new MapSqlParameterSource("id", id), rs -> {
             if (!rs.next()) return null;
             java.sql.Timestamp closedAt = rs.getTimestamp("chot_luc");
             return new Period(rs.getLong("id_ky_thu"), rs.getString("ma_ky"),
                     rs.getDate("tu_ngay").toLocalDate(), rs.getDate("den_ngay").toLocalDate(),
-                    closedAt != null);
+                    closedAt != null, rs.getString("loai_ky"));
         });
     }
 
@@ -103,7 +103,10 @@ public class AreaFeeRepository {
         return key.longValue();
     }
 
-    public record Period(long id, String code, LocalDate start, LocalDate end, boolean closed) {
+    public record Period(long id, String code, LocalDate start, LocalDate end, boolean closed, String type) {
+        public Period(long id, String code, LocalDate start, LocalDate end, boolean closed) {
+            this(id, code, start, end, closed, "DINH_KY");
+        }
     }
 
     public record Candidate(long applicationId, long apartmentId, String apartmentCode, String feeCode,

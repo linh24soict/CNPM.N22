@@ -55,6 +55,10 @@ public class FeePeriodService {
     @Transactional
     public FeePeriodResponse update(long id, FeePeriodRequest request) {
         FeePeriodResponse current = get(id);
+        if (repository.isVoluntaryCampaignPeriod(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Đợt vận động phải được quản lý qua API quỹ tự nguyện");
+        }
         if (current.closedAt() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Kỳ đã chốt không thể chỉnh sửa");
         }
@@ -80,6 +84,10 @@ public class FeePeriodService {
     public FeePeriodResponse close(long id) {
         FeePeriodResponse current = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy kỳ thu"));
+        if (repository.isVoluntaryCampaignPeriod(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Đợt vận động phải được quản lý qua API quỹ tự nguyện");
+        }
         if (current.closedAt() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Kỳ thu đã được chốt");
         }

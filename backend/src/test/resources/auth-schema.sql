@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS KY_THU (
   tu_ngay DATE NOT NULL,
   den_ngay DATE NOT NULL,
   han_nop DATE NOT NULL,
+  loai_ky VARCHAR(20) NOT NULL DEFAULT 'DINH_KY',
   trang_thai VARCHAR(30) NOT NULL,
   chot_luc TIMESTAMP
 );
