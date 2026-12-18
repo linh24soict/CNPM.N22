@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import ResidentsResidencyPage from '../pages/ResidentsResidencyPage';
 import ResidentApartmentPage from "../pages/resident/ResidentApartmentPage";
-
 // Mock matchMedia cho Ant Design v6 trên môi trường jsdom
 if (!window.matchMedia) {
   window.matchMedia = vi.fn().mockImplementation((query) => ({
