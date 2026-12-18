@@ -58,3 +58,11 @@ Measured on local MySQL 8.4 with 1,000 synthetic apartments and resident members
 | History for one resident | 0.347 ms | 0.345 ms |
 
 Resident list pagination now happens before the JSON-based residency status lookup. Global history uses the V7 effective-date index for its date filter and ordering. History scoped to a resident, household, apartment or type can still use its own join plan. V7 changes no ERD fields or relationships.
+
+## Household and history fields for the UI
+
+GET /households and the household object from GET /households/{id} include headPersonId, headFullName and memberCount. The head and member count use memberships effective today. An ended household has a null head and zero current members.
+
+Both residency history endpoints include householdCode and nationalId, alongside the existing fullName. The UI can use these fields for the household code and the affected person column. Staff access and resident self-access follow the same history permissions as before.
+
+Grant apartment access through the existing S00 account API by setting apartmentIds for the resident account. S01 apartment reads use active QUYEN_CAN_HO grants.

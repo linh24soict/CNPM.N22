@@ -19,7 +19,8 @@ public class ResidencyRepository {
             String fullName, String nationalId, LocalDate dateOfBirth, String gender, String phone, String email,
             String relationship, boolean isHead, LocalDate moveInDate, LocalDate moveOutDate, String status, String residencyStatus) {}
     public record Household(String id, String householdCode, String apartmentId, String apartmentCode,
-            String buildingName, LocalDate registrationDate, LocalDate endDate) {}
+            String buildingName, LocalDate registrationDate, LocalDate endDate,
+            String headPersonId, String headFullName, long memberCount) {}
     public record Ownership(String ownershipId, String apartmentId, String personId, String fullName,
             String nationalId, String phone, String email, LocalDate startDate, LocalDate endDate, String status) {}
     public record Membership(long id, long householdId, long personId, LocalDate start, LocalDate end, String relationship, boolean head) {}
@@ -27,7 +28,8 @@ public class ResidencyRepository {
     public record Event(String changeId, String residentId, String householdId, String apartmentId, String apartmentCode,
             String fullName, String changeType, LocalDateTime effectiveDate, LocalDateTime recordedAt,
             String reason, String residencyStatus, String endDate, String recordedBy,
-            String previousRelationship, String relationship, Boolean previousHead, Boolean head) {}
+            String previousRelationship, String relationship, Boolean previousHead, Boolean head,
+            String householdCode, String nationalId) {}
 
     private static final String RESIDENCY_STATUS = """
             CASE WHEN q.id_thanh_vien IS NULL OR q.tu_ngay>CURRENT_DATE
@@ -72,12 +74,21 @@ public class ResidencyRepository {
             rs.getString("quan_he_voi_chu_ho"), rs.getBoolean("la_chu_ho"), rs.getObject("tu_ngay", LocalDate.class),
             rs.getObject("den_ngay", LocalDate.class), rs.getString("api_status"), rs.getString("residency_status"));
     private static final String HOUSEHOLD = """
-            SELECT h.*, a.ma_can_ho, t.ten_toa FROM HO_GIA_DINH h
+            SELECT h.*, a.ma_can_ho, t.ten_toa, head.id_ca_nhan AS head_person_id, head.ho_ten AS head_name,
+                   (SELECT COUNT(*) FROM THANH_VIEN_HO m
+                    WHERE m.id_ho=h.id_ho AND m.tu_ngay<=CURRENT_DATE
+                      AND (m.den_ngay IS NULL OR m.den_ngay>CURRENT_DATE)) AS member_count
+            FROM HO_GIA_DINH h
             JOIN CAN_HO a ON a.id_can_ho=h.id_can_ho JOIN TOA_NHA t ON t.id_toa=a.id_toa
+            LEFT JOIN THANH_VIEN_HO head_member ON head_member.id_ho=h.id_ho AND head_member.la_chu_ho=1
+                     AND head_member.tu_ngay<=CURRENT_DATE
+                     AND (head_member.den_ngay IS NULL OR head_member.den_ngay>CURRENT_DATE)
+            LEFT JOIN CA_NHAN head ON head.id_ca_nhan=head_member.id_ca_nhan
             """;
     private static final RowMapper<Household> HOUSEHOLD_ROW = (rs, row) -> new Household(
             rs.getString("id_ho"), rs.getString("ma_ho"), rs.getString("id_can_ho"), rs.getString("ma_can_ho"),
-            rs.getString("ten_toa"), rs.getObject("tu_ngay", LocalDate.class), rs.getObject("den_ngay", LocalDate.class));
+            rs.getString("ten_toa"), rs.getObject("tu_ngay", LocalDate.class), rs.getObject("den_ngay", LocalDate.class),
+            rs.getString("head_person_id"), rs.getString("head_name"), rs.getLong("member_count"));
     private static final String OWNERSHIP = """
             SELECT o.id_so_huu, o.id_can_ho, o.id_ca_nhan, p.ho_ten, p.so_dinh_danh, p.dien_thoai, p.email,
                    o.tu_ngay, o.den_ngay,
@@ -391,7 +402,8 @@ public class ResidencyRepository {
                        JSON_UNQUOTE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.previousRelationship')) AS previous_relationship,
                        JSON_UNQUOTE(JSON_EXTRACT(e.noi_dung_thay_doi,'$.relationship')) AS relationship,
                        JSON_EXTRACT(e.noi_dung_thay_doi,'$.previousHead') + 0 AS previous_head,
-                       JSON_EXTRACT(e.noi_dung_thay_doi,'$.head') + 0 AS head
+                       JSON_EXTRACT(e.noi_dung_thay_doi,'$.head') + 0 AS head,
+                       h.ma_ho, p.so_dinh_danh
                 FROM BIEN_DONG_CU_TRU e JOIN THANH_VIEN_HO m ON m.id_thanh_vien=e.id_thanh_vien
                 JOIN CA_NHAN p ON p.id_ca_nhan=m.id_ca_nhan JOIN HO_GIA_DINH h ON h.id_ho=m.id_ho
                 JOIN CAN_HO a ON a.id_can_ho=h.id_can_ho JOIN TAI_KHOAN t ON t.id_tai_khoan=e.id_nguoi_ghi_nhan
@@ -407,7 +419,8 @@ public class ResidencyRepository {
                 filters,(rs,row)->new Event(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
                         rs.getString(5),rs.getString(6),rs.getString(7),rs.getObject(8,LocalDateTime.class),
                         rs.getObject(9,LocalDateTime.class),rs.getString(11),rs.getString(12),rs.getString(13),rs.getString(10),
-                        rs.getString(14),rs.getString(15),rs.getObject(16,Boolean.class),rs.getObject(17,Boolean.class)));
+                        rs.getString(14),rs.getString(15),rs.getObject(16,Boolean.class),rs.getObject(17,Boolean.class),
+                        rs.getString(18),rs.getString(19)));
     }
 
     private boolean exists(String sql,Object... args) {
