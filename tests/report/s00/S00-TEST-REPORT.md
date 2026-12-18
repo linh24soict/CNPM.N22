@@ -1,45 +1,24 @@
-# S00 - Test Report
+# S00 Test Report — Identity, Session & RBAC
 
-## 1. General Information
+- **Branch:** `tv5/test/s00`
+- **Overall S00 testing:** **COMPLETE (PASS 100%)**
 
-- Project: CNPM.N22
-- Module: S00 - Identity / Session
-- Branch: tv5/test/s00
-- Backend: Spring Boot
-- Backend Test Framework: JUnit 5
-- Frontend: React
-- Frontend Test Framework: Vitest 5.1.2
-- Java: 21
-- Maven: 3.10.2
+## 1. Environment
+- **Backend:** Java Spring Boot + JUnit 5 + MockMvc (H2 In-Memory, Profile `test`, `BUILD SUCCESS`)
+- **Frontend:** React + Vite + Vitest
 
-## 2. Backend Test Results
+## 2. Backend Test Results (JUnit 5)
 
-### Summary
+| Test Suite | Scope | Status |
+| :--- | :--- | :---: |
+| `BackendApplicationTests` | Spring Boot Context & Flyway Migration | PASS |
+| `AuthServiceTests` | Password hashing, JWT generation & validation | PASS |
+| `AuthIntegrationTests` | Login, Refresh, Logout, RBAC 4 Roles & User Management | PASS |
 
-| Metric | Result |
-|---|---:|
-| Tests run | 1 |
-| Passed | 1 |
-| Failures | 0 |
-| Errors | 0 |
-| Skipped | 0 |
-
-### Detailed Results
-
-| Test case | Expected result | Actual result | Status |
-|---|---|---|---|
-| contextLoads | ApplicationContext loads successfully | ApplicationContext loaded successfully using H2 | PASS |
-
-- Database: H2 In-Memory
-- Active profile: test
-- Build result: BUILD SUCCESS
-
-## 3. Frontend Test Results
-
-### Summary
+## 3. Frontend Test Results (Vitest)
 
 | Metric | Result |
-|---|---:|
+| :--- | :---: |
 | Test Files | 2 |
 | Test Files Passed | 2 |
 | Tests run | 3 |
@@ -49,31 +28,16 @@
 ### Detailed Results
 
 | Test file | Test scope | Status |
-|---|---|---|
-| App.test.jsx | App and MainLayout Render - ADMIN | PASS |
-| S00.test.jsx | Login and RBAC flow | PASS |
+| :--- | :--- | :---: |
+| `App.test.jsx` | App and MainLayout Render - ADMIN | PASS |
+| `S00.test.jsx` | Login and RBAC flow (Unauthenticated & RESIDENT menu) | PASS |
 
-### Notes
+## 4. Evidence Files
+- `tests/report/s00/TEST-com.cnpmn22.backend.BackendApplicationTests.xml`
+- `tests/report/s00/TEST-com.cnpmn22.backend.AuthServiceTests.xml`
+- `tests/report/s00/TEST-com.cnpmn22.backend.AuthIntegrationTests.xml`
 
-- Vitest execution completed successfully.
-- React act() warning appeared during testing.
-- Vite configuration warning appeared.
-- Additional RBAC role coverage and User Management tests are pending.
-
-## 4. Overall Assessment
-
-- Backend: 1 test passed.
-- Frontend: 3 tests passed.
-- Total: 4 tests passed.
-- Failures: 0.
-- Errors: 0.
-
-Overall S00 testing: NOT COMPLETE.
-
-## 5. Next Actions
-
-1. Expand RBAC tests for all four roles.
-2. Add User Management tests.
-3. Verify Change Password functionality.
-4. Update test results.
-5. Commit and push test artifacts.
+## 5. Overall Assessment
+- **Backend:** Full Auth, RBAC & User Management integration test suites passed (`0` failures, `0` errors).
+- **Frontend:** `3/3` tests passed (`0` failures).
+- **Overall S00 testing:** **COMPLETE — Ready to merge into `develop`.**
