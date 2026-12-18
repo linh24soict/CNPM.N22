@@ -63,37 +63,37 @@ class FeePeriodApiIntegrationTests {
                  "endDate":"%s-01","dueDate":"%s-15"}
                 """.formatted(code, period, period.plusMonths(1), period.plusMonths(1));
 
-        String response = mvc.perform(post("/api/fee-periods")
+        String response = mvc.perform(post("/api/v1/fee-periods")
                         .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.data.code").value(code))
                 .andReturn().getResponse().getContentAsString();
-        long periodId = objectMapper.readTree(response).get("id").asLong();
+        long periodId = objectMapper.readTree(response).get("data").get("id").asLong();
 
-        mvc.perform(get("/api/fee-periods/{id}", periodId))
+        mvc.perform(get("/api/v1/fee-periods/{id}", periodId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("DANG_LAP"));
+                .andExpect(jsonPath("$.data.status").value("DANG_LAP"));
 
-        mvc.perform(post("/api/fee-periods/{id}/area-fees/preview", periodId))
+        mvc.perform(post("/api/v1/fee-periods/{id}/area-fees/preview", periodId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fees.length()").isNumber());
+                .andExpect(jsonPath("$.data.fees.length()").isNumber());
 
-        String generated = mvc.perform(post("/api/fee-periods/{id}/area-fees", periodId))
+        String generated = mvc.perform(post("/api/v1/fee-periods/{id}/area-fees", periodId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.createdCount").isNumber())
+                .andExpect(jsonPath("$.data.createdCount").isNumber())
                 .andReturn().getResponse().getContentAsString();
-        int createdCount = objectMapper.readTree(generated).get("createdCount").asInt();
+        int createdCount = objectMapper.readTree(generated).get("data").get("createdCount").asInt();
 
-        mvc.perform(post("/api/fee-periods/{id}/area-fees", periodId))
+        mvc.perform(post("/api/v1/fee-periods/{id}/area-fees", periodId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.createdCount").value(0))
-                .andExpect(jsonPath("$.skippedCount").value(createdCount));
+                .andExpect(jsonPath("$.data.createdCount").value(0))
+                .andExpect(jsonPath("$.data.skippedCount").value(createdCount));
 
-        mvc.perform(post("/api/fee-periods/{id}/close", periodId))
+        mvc.perform(post("/api/v1/fee-periods/{id}/close", periodId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("DA_CHOT"));
+                .andExpect(jsonPath("$.data.status").value("DA_CHOT"));
 
-        mvc.perform(post("/api/fee-periods/{id}/area-fees", periodId))
+        mvc.perform(post("/api/v1/fee-periods/{id}/area-fees", periodId))
                 .andExpect(status().isConflict());
     }
 }

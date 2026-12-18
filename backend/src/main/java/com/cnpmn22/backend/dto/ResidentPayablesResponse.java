@@ -5,17 +5,19 @@ import java.time.LocalDate;
 import java.util.List;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.ser.std.ToStringSerializer;
 
 public record ResidentPayablesResponse(BigDecimal totalAmount, List<ApartmentPayables> apartments) {
     public record ApartmentPayables(
-            Long apartmentId,
+            @JsonSerialize(using = ToStringSerializer.class) Long apartmentId,
             String apartmentCode,
             BigDecimal totalAmount,
             List<PeriodPayables> periods) {
     }
 
     public record PeriodPayables(
-            Long periodId,
+            @JsonSerialize(using = ToStringSerializer.class) Long periodId,
             String periodCode,
             LocalDate periodStart,
             LocalDate dueDate,
@@ -24,7 +26,7 @@ public record ResidentPayablesResponse(BigDecimal totalAmount, List<ApartmentPay
     }
 
     public record FeePayable(
-            Long payableId,
+            @JsonSerialize(using = ToStringSerializer.class) Long payableId,
             String feeCode,
             String feeName,
             BigDecimal quantity,

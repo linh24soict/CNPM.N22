@@ -247,6 +247,19 @@ class AuthIntegrationTests {
         return matcher.group(1);
     }
 
+    private String managerToken() throws Exception {
+        jdbc.update("INSERT INTO TAI_KHOAN "
+                        + "(id_tai_khoan, ten_dang_nhap, mat_khau_bam, trang_thai, tao_luc) "
+                        + "VALUES (99998, 'manager', ?, 'HOAT_DONG', CURRENT_TIMESTAMP)",
+                passwords.encode("correct-password"));
+        jdbc.update("INSERT INTO TAI_KHOAN_VAI_TRO VALUES (99998,4)");
+        var response = login("manager", "correct-password");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var matcher = Pattern.compile("\"accessToken\":\"([^\"]+)\"").matcher(response.body());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
     private static String accountRequest(String username, String role, String personId, String apartmentIds) {
         return """
                 {"username":"%s","password":"InitPass123","role":"%s","personId":%s,"apartmentIds":%s}
@@ -271,28 +284,33 @@ class AuthIntegrationTests {
                  "startDate":"2050-01-01","endDate":"2050-02-01","dueDate":"2050-01-15"}
                 """;
         String resident = token();
-        assertThat(request("POST", "/api/fee-periods", periodRequest, resident).statusCode()).isEqualTo(403);
-        assertThat(request("POST", "/api/fee-periods/1/area-fees", null, resident).statusCode()).isEqualTo(403);
-        assertThat(request("POST", "/api/fee-periods/1/area-fees/preview", null, resident)
+        assertThat(request("POST", "/api/v1/fee-periods", periodRequest, resident).statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/v1/fee-periods/1/area-fees", null, resident).statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/v1/fee-periods/1/area-fees/preview", null, resident)
                 .statusCode()).isEqualTo(403);
-        assertThat(request("POST", "/api/fee-categories",
+        assertThat(request("POST", "/api/v1/fee-categories",
                 "{\"code\":\"TEST\",\"name\":\"Test\",\"group\":\"QUAN_LY\"}", resident)
                 .statusCode()).isEqualTo(403);
-        assertThat(request("POST", "/api/fee-configurations/1/applications",
+        assertThat(request("POST", "/api/v1/fee-configurations/1/applications",
                 "{\"apartmentIds\":[1],\"validFrom\":\"2050-01-01\"}", resident)
                 .statusCode()).isEqualTo(403);
 
+        String manager = managerToken();
+        assertThat(request("GET", "/api/v1/fee-periods", null, manager).statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/api/v1/fee-categories", null, manager).statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/api/v1/fee-periods", periodRequest, manager).statusCode()).isEqualTo(403);
+
         String accountant = accountantToken();
-        var created = request("POST", "/api/fee-periods", periodRequest, accountant);
+        var created = request("POST", "/api/v1/fee-periods", periodRequest, accountant);
         assertThat(created.statusCode()).isEqualTo(201);
-        var matcher = Pattern.compile("\"id\":(\\d+)").matcher(created.body());
+        var matcher = Pattern.compile("\"id\":\"(\\d+)\"").matcher(created.body());
         assertThat(matcher.find()).isTrue();
         String periodId = matcher.group(1);
-        assertThat(request("POST", "/api/fee-periods/" + periodId + "/area-fees/preview", null, token())
+        assertThat(request("POST", "/api/v1/fee-periods/" + periodId + "/area-fees/preview", null, token())
                 .statusCode()).isEqualTo(403);
-        assertThat(request("POST", "/api/fee-periods/" + periodId + "/area-fees/preview", null, accountant)
+        assertThat(request("POST", "/api/v1/fee-periods/" + periodId + "/area-fees/preview", null, accountant)
                 .statusCode()).isEqualTo(200);
-        assertThat(request("POST", "/api/fee-periods/" + periodId + "/area-fees", null, accountant)
+        assertThat(request("POST", "/api/v1/fee-periods/" + periodId + "/area-fees", null, accountant)
                 .statusCode()).isEqualTo(200);
         assertThat(request("GET", "/api/v1/me/payables", null, accountant).statusCode()).isEqualTo(403);
     }

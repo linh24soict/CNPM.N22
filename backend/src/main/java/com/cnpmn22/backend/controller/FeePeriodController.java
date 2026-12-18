@@ -6,7 +6,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,8 +19,7 @@ import com.cnpmn22.backend.dto.FeePeriodRequest;
 import com.cnpmn22.backend.service.FeePeriodService;
 
 @RestController
-@RequestMapping("/api/fee-periods")
-@PreAuthorize("hasAnyRole('ACCOUNTANT', 'ADMIN')")
+@RequestMapping("/api/v1/fee-periods")
 public class FeePeriodController {
     private final FeePeriodService service;
 
@@ -30,27 +28,35 @@ public class FeePeriodController {
     }
 
     @GetMapping
-    public List<FeePeriodResponse> list() {
-        return service.list();
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER')")
+    public AuthController.ApiResponse<List<FeePeriodResponse>> list() {
+        return AuthController.ApiResponse.ok("Fee periods loaded", service.list());
     }
 
     @GetMapping("/{id}")
-    public FeePeriodResponse get(@PathVariable long id) {
-        return service.get(id);
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER')")
+    public AuthController.ApiResponse<FeePeriodResponse> get(@PathVariable long id) {
+        return AuthController.ApiResponse.ok("Fee period loaded", service.get(id));
     }
 
     @PostMapping
-    public ResponseEntity<FeePeriodResponse> create(@Valid @RequestBody FeePeriodRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<AuthController.ApiResponse<FeePeriodResponse>> create(
+            @Valid @RequestBody FeePeriodRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(AuthController.ApiResponse.ok("Fee period created", service.create(request)));
     }
 
     @PutMapping("/{id}")
-    public FeePeriodResponse update(@PathVariable long id, @Valid @RequestBody FeePeriodRequest request) {
-        return service.update(id, request);
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
+    public AuthController.ApiResponse<FeePeriodResponse> update(@PathVariable long id,
+            @Valid @RequestBody FeePeriodRequest request) {
+        return AuthController.ApiResponse.ok("Fee period updated", service.update(id, request));
     }
 
     @PostMapping("/{id}/close")
-    public FeePeriodResponse close(@PathVariable long id) {
-        return service.close(id);
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
+    public AuthController.ApiResponse<FeePeriodResponse> close(@PathVariable long id) {
+        return AuthController.ApiResponse.ok("Fee period closed", service.close(id));
     }
 }
