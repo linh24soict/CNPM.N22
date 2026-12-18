@@ -10,7 +10,8 @@ and `data` after reading the profile.
 | GET /api/v1/users/me | Bearer access token | userId, username, fullName, email, phone, role, roles, residentId, apartments |
 | POST /api/v1/auth/refresh | JSON refreshToken | New access/refresh pair. Replace both tokens in the UI. |
 | POST /api/v1/auth/logout | Bearer access token and JSON refreshToken from the same session | loggedOut |
-| POST /api/v1/users | ADMIN Bearer token and JSON username, password, fullName, email, role, optional phone, residentId for RESIDENT | HTTP 201 with userId, username, role, status, createdAt |
+| POST /api/v1/users | ADMIN Bearer token and JSON username, optional password, personId, role and apartmentIds | HTTP 201 with userId, username, role, status, createdAt and a temporaryPassword only when generated |
+| GET /api/v1/persons | ADMIN Bearer token, optional page and size (maximum 100) | items with id and fullName for linking accounts |
 | GET /api/v1/users | ADMIN Bearer token, optional page (default 1) and size (default 50, maximum 100) | items, total, page, size |
 | PUT /api/v1/users/{id} | ADMIN Bearer token and JSON personId (nullable), role, apartmentIds (array) | Updated account row |
 | PATCH /api/v1/users/{id}/status | ADMIN Bearer token and JSON active (boolean) | active |
@@ -33,8 +34,15 @@ installed. Tests use isolated fixtures. A directory row contains id, username, p
 apartmentIds, and active. Account, person, and apartment IDs are decimal strings.
 Account edits replace the role and apartment access. An account with role
 RESIDENT requires an existing person and may have an empty apartment list.
-Other roles use an empty apartment list. To grant apartment access on a newly
-created resident account, call the update endpoint with its returned userId.
+Other roles use an empty apartment list. The create endpoint links an existing CA_NHAN row through personId and can
+grant apartments in the same transaction. For staff, personId may be null.
+The create endpoint leaves personal records intact.
+
+Omit password to let the server generate a strong temporary password. The
+create response returns it once with Cache-Control: no-store. A supplied
+password must meet the standard complexity policy, is hashed with BCrypt and
+is not returned. The UI should omit its client-generated password to use
+the server-generated value.
 
 Locking, admin resets, and account edits revoke existing sessions. Unlocking
 does not restore revoked sessions. An admin cannot lock or demote their own
