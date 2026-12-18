@@ -1,9 +1,8 @@
-
 name: Database smoke test
 
 on:
   push:
-    branches: ["tv5/chore/db-backup-test-setup"]
+    branches: ["develop"]
   pull_request:
     branches: ["develop", "main"]
 
@@ -35,7 +34,7 @@ jobs:
             -v "$PWD:/workspace" \
             -w /workspace \
             --entrypoint bash mysql:8.0 \
-            -lc 'mysql -h 127.0.0.1 -P 3306 -u root bluemoon < database/TV5-Ung-Piti-QA-DB-Test/TV5-UngPiti/database/schema.sql'
+            -lc 'mysql -h 127.0.0.1 -P 3306 -u root bluemoon < database/schema.sql'
 
       - name: Verify imported tables
         run: |
