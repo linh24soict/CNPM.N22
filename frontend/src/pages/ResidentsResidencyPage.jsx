@@ -18,6 +18,7 @@ import {
   Divider,
   Empty,
   Alert,
+  Popconfirm,
   message,
 } from 'antd';
 import {
@@ -44,6 +45,7 @@ const EVENT_TYPE_META = {
   CHUYEN_DEN: { label: 'Chuyển đến', color: 'green' },
   CHUYEN_DI: { label: 'Chuyển đi', color: 'gold' },
   CAP_NHAT_TRANG_THAI: { label: 'Cập nhật trạng thái cư trú', color: 'blue' },
+  DOI_CHU_HO: { label: 'Đổi chủ hộ', color: 'purple' },
 };
 
 const INITIAL_HOUSEHOLDS = [
@@ -660,42 +662,29 @@ export default function ResidentsResidencyPage({ currentUser }) {
     }
 
     // 3. Cập nhật trạng thái cư trú (Thường trú / Tạm trú / Tạm vắng + tùy chọn đặt làm Chủ hộ mới)
+    // 3. Cập nhật trạng thái cư trú (Chỉ cập nhật Thường trú / Tạm trú / Tạm vắng)
     if (values.changeType === 'CAP_NHAT_TRANG_THAI') {
       const target = selectedChangeHousehold.members.find((m) => m.id === values.targetMemberId);
       if (!target) return;
 
-      const setAsNewHead = values.headRoleOption === 'SET_NEW_HEAD';
       const validToStr =
         values.residencyStatus !== 'THUONG_TRU' && values.validTo
           ? values.validTo.format('YYYY-MM-DD')
           : null;
 
       setHouseholds((prev) =>
-        prev.map((h) => {
-          if (h.id !== selectedChangeHousehold.id) return h;
-          const updatedMembers = h.members.map((m) => {
-            if (m.id === target.id) {
-              return {
-                ...m,
-                residencyStatus: values.residencyStatus,
-                validFrom: eventDateStr,
-                validTo: validToStr,
-                isHead: setAsNewHead ? true : m.isHead,
-                relationshipToHead: setAsNewHead ? 'Chủ hộ' : m.relationshipToHead,
-              };
-            }
-            if (setAsNewHead && m.isHead) {
-              return { ...m, isHead: false, relationshipToHead: 'Thành viên' };
-            }
-            return m;
-          });
-          return {
-            ...h,
-            headPersonId: setAsNewHead ? target.personId : h.headPersonId,
-            headFullName: setAsNewHead ? target.fullName : h.headFullName,
-            members: updatedMembers,
-          };
-        })
+        prev.map((h) =>
+          h.id === selectedChangeHousehold.id
+            ? {
+                ...h,
+                members: h.members.map((m) =>
+                  m.id === target.id
+                    ? { ...m, residencyStatus: values.residencyStatus, validFrom: eventDateStr, validTo: validToStr }
+                    : m
+                ),
+              }
+            : h
+        )
       );
 
       setHistoryList((prev) => [
@@ -711,9 +700,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
           cccd: target.cccd,
           newStatus: values.residencyStatus,
           validTo: validToStr,
-          reason: setAsNewHead
-            ? `${values.reason.trim()} (Đặt làm Chủ hộ mới)`
-            : values.reason.trim(),
+          reason: values.reason.trim(),
           createdBy: actor,
         },
         ...prev,
@@ -721,8 +708,54 @@ export default function ResidentsResidencyPage({ currentUser }) {
 
       message.success(`Đã cập nhật trạng thái cư trú cho ${target.fullName}`);
       changeForm.resetFields();
+      return;
     }
-  };
+
+    // 4. Đổi chủ hộ (Khớp API CHANGE_HEAD của Backend)
+    if (values.changeType === 'DOI_CHU_HO') {
+      const target = selectedChangeHousehold.members.find((m) => m.id === values.targetMemberId);
+      if (!target) return;
+      const prevHeadRel = values.previousHeadRelationship?.trim() || 'Thành viên';
+
+      setHouseholds((prev) =>
+        prev.map((h) => {
+          if (h.id !== selectedChangeHousehold.id) return h;
+          return {
+            ...h,
+            headPersonId: target.personId,
+            headFullName: target.fullName,
+            members: h.members.map((m) => {
+              if (m.id === target.id) return { ...m, isHead: true, relationshipToHead: 'Chủ hộ' };
+              if (m.isHead) return { ...m, isHead: false, relationshipToHead: prevHeadRel };
+              return m;
+            }),
+          };
+        })
+      );
+
+      setHistoryList((prev) => [
+        {
+          id: String(Date.now() + 1),
+          eventDate: eventDateStr,
+          apartmentCode: selectedChangeHousehold.apartmentCode,
+          householdId: selectedChangeHousehold.id,
+          householdCode: selectedChangeHousehold.householdCode,
+          eventType: 'DOI_CHU_HO',
+          personId: target.personId,
+          personName: target.fullName,
+          cccd: target.cccd,
+          newStatus: target.residencyStatus,
+          validTo: null,
+          reason: `${values.reason.trim()} (Chủ hộ mới; chủ hộ cũ thành: ${prevHeadRel})`,
+          createdBy: actor,
+        },
+        ...prev,
+      ]);
+
+      message.success(`Đã chuyển quyền Chủ hộ sang ${target.fullName}`);
+      changeForm.resetFields();
+    }
+
 
   // Bảng trái Tab 1: Danh sách Hộ gia đình
   const householdColumns = [
@@ -808,9 +841,31 @@ export default function ResidentsResidencyPage({ currentUser }) {
             key: 'action',
             align: 'center',
             render: (_, record) => (
-              <Button size="small" onClick={() => openEditPersonModal(record)}>
-                Sửa
-              </Button>
+              <Space size="small">
+                <Button size="small" onClick={() => openEditPersonModal(record)}>
+                  Sửa
+                </Button>
+                <Popconfirm
+                  title="Xóa hồ sơ cá nhân này?"
+                  description="Dùng khi nhập sai thông tin (chỉ xóa được khi không còn cư trú hiệu lực, tài khoản hoặc sở hữu)."
+                  okText="Xóa"
+                  cancelText="Hủy"
+                  onConfirm={() => {
+                    setHouseholds((prev) =>
+                      prev.map((h) =>
+                        h.id === selectedHousehold.id
+                          ? { ...h, members: h.members.filter((m) => m.id !== record.id) }
+                          : h
+                      )
+                    );
+                    message.success(`Đã xóa hồ sơ ${record.fullName}`);
+                  }}
+                >
+                  <Button size="small" danger>
+                    Xóa
+                  </Button>
+                </Popconfirm>
+              </Space>
             ),
           },
         ]
