@@ -87,15 +87,18 @@ The fee endpoints use the `/api` prefix. All fee prices and periods are managed 
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` / `POST` | `/api/fee-categories` | List or create fee categories |
-| `GET` / `PUT` | `/api/fee-categories/{id}` | Read or update a category |
-| `GET` / `POST` | `/api/fee-categories/{id}/configurations` | List or add a versioned price configuration |
-| `POST` | `/api/fee-configurations/{configurationId}/applications` | Apply a configuration to apartment IDs |
-| `GET` / `POST` | `/api/fee-periods` | List or create collection periods |
-| `GET` / `PUT` | `/api/fee-periods/{id}` | Read or update an open period |
-| `POST` | `/api/fee-periods/{id}/close` | Close a collection period |
-| `POST` | `/api/fee-periods/{periodId}/area-fees/preview` | Preview recurring area charges |
-| `POST` | `/api/fee-periods/{periodId}/area-fees` | Generate charges for the period |
+| `GET` / `POST` | `/api/v1/fee-categories` | List or create fee categories |
+| `GET` / `PUT` | `/api/v1/fee-categories/{id}` | Read or update a category |
+| `GET` / `POST` | `/api/v1/fee-categories/{id}/configurations` | List or add a versioned price configuration |
+| `POST` | `/api/v1/fee-configurations/{configurationId}/applications` | Apply a configuration to apartment IDs |
+| `GET` / `POST` | `/api/v1/fee-periods` | List or create collection periods |
+| `GET` / `PUT` | `/api/v1/fee-periods/{id}` | Read or update an open period |
+| `POST` | `/api/v1/fee-periods/{id}/close` | Close a collection period |
+| `GET` | `/api/v1/fee-periods/{periodId}/obligations` | List generated obligations, optionally filtered by `buildingId` |
+| `POST` | `/api/v1/fee-periods/{periodId}/area-fees/preview` | Preview recurring area charges, optionally filtered by `buildingId` |
+| `POST` | `/api/v1/fee-periods/{periodId}/area-fees` | Generate charges for the period, optionally filtered by `buildingId` |
+
+Fee management responses use the common `{ success, message, data, timestamp }` envelope. Read-only fee endpoints allow `ADMIN`, `ACCOUNTANT`, and `MANAGER`; changes are limited to `ADMIN` and `ACCOUNTANT`.
 | `GET` | `/api/v1/me/payables` | List the signed-in resident's payables, optionally filtered by `periodId` |
 
 Fee category/configuration management, period management, fee application, and area-fee preview/generation require the `ACCOUNTANT` or `ADMIN` role. `GET /api/v1/me/payables` requires the `RESIDENT` role and scopes results to apartments currently granted to the signed-in account; it does not accept an apartment ID from the caller. Its response groups fee lines by apartment and period and includes each due date, the payable amount, the stored calculation basis, and totals. The optional `periodId` filters the result to one collection period.

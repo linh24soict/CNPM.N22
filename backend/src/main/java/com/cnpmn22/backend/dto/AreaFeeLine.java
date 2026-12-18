@@ -2,16 +2,18 @@ package com.cnpmn22.backend.dto;
 
 import java.math.BigDecimal;
 import java.util.List;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.ser.std.ToStringSerializer;
 
 public record AreaFeeLine(
-        Long applicationId,
-        Long apartmentId,
+        @JsonSerialize(using = ToStringSerializer.class) Long applicationId,
+        @JsonSerialize(using = ToStringSerializer.class) Long apartmentId,
         String apartmentCode,
         String feeCode,
-        Long configurationId,
+        @JsonSerialize(using = ToStringSerializer.class) Long configurationId,
         BigDecimal area,
         BigDecimal unitPrice,
         BigDecimal amount,
-        Long payableId,
+        @JsonSerialize(using = ToStringSerializer.class) Long payableId,
         List<AreaFeeTierCalculation> tierBreakdown) {
 }

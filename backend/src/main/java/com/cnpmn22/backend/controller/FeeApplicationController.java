@@ -15,7 +15,7 @@ import com.cnpmn22.backend.dto.FeeApplicationResponse;
 import com.cnpmn22.backend.service.FeeApplicationService;
 
 @RestController
-@RequestMapping("/api/fee-configurations/{configurationId}/applications")
+@RequestMapping("/api/v1/fee-configurations/{configurationId}/applications")
 @PreAuthorize("hasAnyRole('ACCOUNTANT', 'ADMIN')")
 public class FeeApplicationController {
     private final FeeApplicationService service;
@@ -25,8 +25,9 @@ public class FeeApplicationController {
     }
 
     @PostMapping
-    public ResponseEntity<FeeApplicationResponse> apply(@PathVariable long configurationId,
+    public ResponseEntity<AuthController.ApiResponse<FeeApplicationResponse>> apply(@PathVariable long configurationId,
             @Valid @RequestBody FeeApplicationRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.apply(configurationId, request));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(AuthController.ApiResponse.ok("Fee applied", service.apply(configurationId, request)));
     }
 }

@@ -1,4 +1,8 @@
 package com.cnpmn22.backend.dto;
 
-public record FeeCategoryResponse(Long id, String code, String name, String group, String description) {
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.ser.std.ToStringSerializer;
+
+public record FeeCategoryResponse(@JsonSerialize(using = ToStringSerializer.class) Long id,
+        String code, String name, String group, String description) {
 }

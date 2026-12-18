@@ -15,6 +15,7 @@ import com.cnpmn22.backend.service.AreaFeeService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AreaFeeServiceTests {
@@ -35,6 +36,18 @@ class AreaFeeServiceTests {
         assertRoundedAmounts("LAM_TRON_2_SO",
                 List.of("1.234", "1.235", "1.236"),
                 List.of("1.23", "1.24", "1.24"));
+    }
+
+    @Test
+    void previewsOnlyCandidatesFromSelectedBuilding() {
+        Period period = new Period(1, "TEST-2026-01", PERIOD_START, PERIOD_START.plusMonths(1), false);
+        when(repository.findPeriod(1, false)).thenReturn(period);
+        when(repository.findCandidates(1, PERIOD_START, 7L)).thenReturn(List.of());
+
+        var preview = service.preview(1, 7L);
+
+        assertThat(preview.fees()).isEmpty();
+        verify(repository).findCandidates(1, PERIOD_START, 7L);
     }
 
     private void assertRoundedAmounts(String roundingRule, List<String> rawAmounts, List<String> expectedAmounts) {

@@ -34,6 +34,11 @@ public class AreaFeeRepository {
     }
 
     public List<Candidate> findCandidates(long periodId, LocalDate periodStart) {
+        return findCandidates(periodId, periodStart, null);
+    }
+
+    public List<Candidate> findCandidates(long periodId, LocalDate periodStart, Long buildingId) {
+        String buildingFilter = buildingId == null ? "" : " AND h.id_toa = :buildingId";
         List<Candidate> candidates = jdbc.query("""
                 SELECT a.id_ap_dung, a.id_can_ho, h.ma_can_ho, l.ma_loai,
                        c.id_cau_hinh, c.cach_tinh, c.che_do_bac_thang, c.don_gia,
@@ -45,8 +50,10 @@ public class AreaFeeRepository {
                 WHERE a.tu_ngay <= :periodStart AND (a.den_ngay IS NULL OR a.den_ngay > :periodStart)
                   AND c.tu_ngay <= :periodStart AND (c.den_ngay IS NULL OR c.den_ngay > :periodStart)
                   AND c.cach_tinh IN ('DIEN_TICH', 'DIEN_TICH_BAC_THANG')
+                """ + buildingFilter + """
                 ORDER BY h.id_can_ho, l.id_loai_thu
-                """, new MapSqlParameterSource().addValue("periodStart", periodStart).addValue("periodId", periodId),
+                """, new MapSqlParameterSource().addValue("periodStart", periodStart).addValue("periodId", periodId)
+                        .addValue("buildingId", buildingId),
                 (rs, row) -> {
                     long applicationId = rs.getLong("id_ap_dung");
                     long configurationId = rs.getLong("id_cau_hinh");
