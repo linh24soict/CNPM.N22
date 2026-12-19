@@ -12,7 +12,7 @@ and `data` after reading the profile.
 | POST /api/v1/auth/logout | Bearer access token and JSON refreshToken from the same session | loggedOut |
 | POST /api/v1/users | ADMIN Bearer token and JSON username, optional password, personId, role and apartmentIds | HTTP 201 with userId, username, role, status, createdAt and a temporaryPassword only when generated |
 | GET /api/v1/persons | ADMIN Bearer token, optional page and size (maximum 100) | items with id and fullName for linking accounts |
-| GET /api/v1/users | ADMIN Bearer token, optional page (default 1) and size (default 50, maximum 100) | items, total, page, size |
+| GET /api/v1/users | ADMIN Bearer token, optional page (default 1), size (default 50, maximum 100) and status (ACTIVE or INACTIVE, case-insensitive) | items, total, page, size |
 | PUT /api/v1/users/{id} | ADMIN Bearer token and JSON personId (nullable), role, apartmentIds (array) | Updated account row |
 | PATCH /api/v1/users/{id}/status | ADMIN Bearer token and JSON active (boolean) | active |
 | POST /api/v1/users/{id}/reset-password | ADMIN Bearer token | temporaryPassword and passwordChangedAt |
