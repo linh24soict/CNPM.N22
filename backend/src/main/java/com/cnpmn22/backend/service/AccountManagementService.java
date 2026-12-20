@@ -92,14 +92,19 @@ public class AccountManagementService {
 
     @Transactional(readOnly = true)
     public AccountPage list(int page, int size) {
-        var rows = accounts.directory((page - 1) * size, size).stream().map(entry -> {
+        return list(page, size, null);
+    }
+
+    @Transactional(readOnly = true)
+    public AccountPage list(int page, int size, Boolean active) {
+        var rows = accounts.directory((page - 1) * size, size, active).stream().map(entry -> {
             var roles = accounts.roles(entry.id());
             String role = roles.isEmpty() ? null : AuthService.User.from(entry.id(), entry.username(), roles).role();
             return new AccountRow(Long.toString(entry.id()), entry.username(),
                     entry.personId() == null ? null : entry.personId().toString(), entry.personName(),
                     role, roles, apartments(entry.id()), "HOAT_DONG".equals(entry.status()));
         }).toList();
-        return new AccountPage(rows, accounts.accountCount(), page, size);
+        return new AccountPage(rows, accounts.accountCount(active), page, size);
     }
 
     @Transactional
