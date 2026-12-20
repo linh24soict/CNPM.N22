@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Card,
   Descriptions,
@@ -10,12 +10,15 @@ import {
   Alert,
   Row,
   Col,
+  Spin,
+  message,
 } from 'antd';
 import {
   HomeOutlined,
   BankOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
+import propertyApi from '../services/propertyApi';
 
 const { Title, Text } = Typography;
 
@@ -34,38 +37,55 @@ const BUILDING_STATUS_META = {
   NGUNG_HOAT_DONG: { label: 'Ngưng hoạt động', color: 'red' },
 };
 
-// Dữ liệu mẫu khớp QUYEN_CAN_HO + CAN_HO + TOA_NHA
-const MOCK_RESIDENT_APARTMENTS = [
-  {
-    idCanHo: '102',
-    maCanHo: 'A-1205',
-    soTang: 12,
-    dienTich: 85.5,
-    trangThaiCanHo: 'OCCUPIED',
-    capLuc: '16/04/2023',
-    toaNha: {
-      maToa: 'Tòa A',
-      tenToa: 'BlueMoon Tower 1',
-      diaChi: 'Khu đô thị BlueMoon, Hà Nội',
-      trangThai: 'DANG_HOAT_DONG',
-    },
-  },
-];
+const formatGrantedDate = (raw) => {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleDateString('vi-VN');
+};
 
 export default function ResidentApartmentPage() {
-  const [apartments] = useState(MOCK_RESIDENT_APARTMENTS);
-  const [selectedId, setSelectedId] = useState(
-    MOCK_RESIDENT_APARTMENTS[0]?.idCanHo || null
-  );
+  const [apartments, setApartments] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchMyApartments = async () => {
+      setLoading(true);
+      try {
+        const res = await propertyApi.getApartments({ page: 1, size: 100 });
+        const items = res?.data?.items || [];
+        if (!isMounted) return;
+        setApartments(items);
+        setSelectedId((prev) => prev || items[0]?.id || items[0]?.apartmentId || null);
+      } catch (err) {
+        if (isMounted) {
+          message.error(err?.message || 'Không tải được thông tin căn hộ của bạn');
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+    fetchMyApartments();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const currentApt = useMemo(
-    () => apartments.find((item) => item.idCanHo === selectedId) || null,
+    () =>
+      apartments.find((item) => (item.id || item.apartmentId) === selectedId) ||
+      apartments[0] ||
+      null,
     [apartments, selectedId]
   );
 
+  const aptCode = currentApt?.code || currentApt?.apartmentCode || '—';
+  const buildingInfo = currentApt?.building || {};
+
   return (
     <div>
-      {/* Header + Bộ chọn căn hộ nếu cư dân có nhiều căn được cấp quyền */}
       <div
         style={{
           display: 'flex',
@@ -89,19 +109,28 @@ export default function ResidentApartmentPage() {
           <Space>
             <Text strong>Chọn căn hộ:</Text>
             <Select
-              value={selectedId}
+              value={currentApt?.id || currentApt?.apartmentId}
               onChange={setSelectedId}
-              style={{ width: 250 }}
-              options={apartments.map((a) => ({
-                value: a.idCanHo,
-                label: `${a.maCanHo} — ${a.toaNha.maToa} (${a.dienTich} m²)`,
-              }))}
+              style={{ width: 260 }}
+              options={apartments.map((a) => {
+                const id = a.id || a.apartmentId;
+                const code = a.code || a.apartmentCode;
+                const bCode = a.building?.code || '';
+                return {
+                  value: id,
+                  label: `${code}${bCode ? ` — ${bCode}` : ''} (${Number(a.area || 0).toFixed(1)} m²)`,
+                };
+              })}
             />
           </Space>
         )}
       </div>
 
-      {!currentApt ? (
+      {loading ? (
+        <Card style={{ textAlign: 'center', padding: '40px 0' }}>
+          <Spin tip="Đang tải thông tin căn hộ..." />
+        </Card>
+      ) : !currentApt ? (
         <Card>
           <Empty description="Tài khoản của bạn hiện chưa được cấp quyền gắn với căn hộ nào. Vui lòng liên hệ Ban quản lý." />
         </Card>
@@ -111,19 +140,18 @@ export default function ResidentApartmentPage() {
             type="info"
             showIcon
             icon={<SafetyCertificateOutlined />}
-            message={`Căn hộ ${currentApt.maCanHo} được cấp quyền truy cập từ ngày ${currentApt.capLuc} (Chế độ chỉ xem)`}
+            message={`Căn hộ ${aptCode} được cấp quyền truy cập từ ngày ${formatGrantedDate(currentApt.grantedAt)} (Chế độ chỉ xem)`}
             style={{ marginBottom: 16 }}
           />
 
           <Row gutter={[16, 16]}>
-            {/* Card 1: Thông số Căn hộ (Bảng CAN_HO) */}
             <Col xs={24} lg={14}>
               <Card
                 size="small"
                 title={
                   <Space>
                     <HomeOutlined style={{ color: PRIMARY_GREEN }} />
-                    <span>Hồ sơ Căn hộ: {currentApt.maCanHo}</span>
+                    <span>Hồ sơ Căn hộ: {aptCode}</span>
                   </Space>
                 }
                 style={{ height: '100%' }}
@@ -135,27 +163,26 @@ export default function ResidentApartmentPage() {
                   labelStyle={{ width: 150, fontWeight: 500 }}
                 >
                   <Descriptions.Item label="Mã căn hộ">
-                    <b>{currentApt.maCanHo}</b>
+                    <b>{aptCode}</b>
                   </Descriptions.Item>
                   <Descriptions.Item label="Vị trí tầng">
-                    Tầng {currentApt.soTang}
+                    Tầng {currentApt.floor}
                   </Descriptions.Item>
                   <Descriptions.Item label="Diện tích thông thủy">
-                    {Number(currentApt.dienTich).toFixed(1)} m²
+                    {Number(currentApt.area || 0).toFixed(1)} m²
                   </Descriptions.Item>
                   <Descriptions.Item label="Trạng thái sử dụng">
-                    <Tag color={APT_STATUS_META[currentApt.trangThaiCanHo]?.color}>
-                      {APT_STATUS_META[currentApt.trangThaiCanHo]?.label}
+                    <Tag color={APT_STATUS_META[currentApt.status]?.color}>
+                      {APT_STATUS_META[currentApt.status]?.label || currentApt.status}
                     </Tag>
                   </Descriptions.Item>
                   <Descriptions.Item label="Ngày cấp quyền" span={2}>
-                    {currentApt.capLuc}
+                    {formatGrantedDate(currentApt.grantedAt)}
                   </Descriptions.Item>
                 </Descriptions>
               </Card>
             </Col>
 
-            {/* Card 2: Thông tin Tòa nhà trực thuộc (Bảng TOA_NHA) */}
             <Col xs={24} lg={10}>
               <Card
                 size="small"
@@ -174,17 +201,17 @@ export default function ResidentApartmentPage() {
                   labelStyle={{ width: 140, fontWeight: 500 }}
                 >
                   <Descriptions.Item label="Mã tòa nhà">
-                    <b>{currentApt.toaNha.maToa}</b>
+                    <b>{buildingInfo.code || '—'}</b>
                   </Descriptions.Item>
                   <Descriptions.Item label="Tên tòa nhà">
-                    {currentApt.toaNha.tenToa}
+                    {buildingInfo.name || '—'}
                   </Descriptions.Item>
                   <Descriptions.Item label="Địa chỉ">
-                    {currentApt.toaNha.diaChi || '—'}
+                    {buildingInfo.address || '—'}
                   </Descriptions.Item>
                   <Descriptions.Item label="Trạng thái tòa nhà">
-                    <Tag color={BUILDING_STATUS_META[currentApt.toaNha.trangThai]?.color}>
-                      {BUILDING_STATUS_META[currentApt.toaNha.trangThai]?.label}
+                    <Tag color={BUILDING_STATUS_META[buildingInfo.status]?.color}>
+                      {BUILDING_STATUS_META[buildingInfo.status]?.label || buildingInfo.status || '—'}
                     </Tag>
                   </Descriptions.Item>
                 </Descriptions>

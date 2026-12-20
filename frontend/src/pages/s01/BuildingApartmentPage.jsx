@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Row,
   Col,
@@ -25,6 +25,7 @@ import {
   DeleteOutlined,
   EditOutlined,
 } from '@ant-design/icons';
+import propertyApi from '../services/propertyApi';
 
 const { Title, Text } = Typography;
 
@@ -35,21 +36,6 @@ const BUILDING_STATUS_META = {
   NGUNG_HOAT_DONG: { label: 'Ngưng hoạt động', color: 'red' },
 };
 
-const INITIAL_BUILDINGS = [
-  { id: '1', code: 'Tòa A', name: 'BlueMoon Tower 1', address: 'Khu đô thị BlueMoon, Hà Nội', status: 'DANG_HOAT_DONG' },
-  { id: '2', code: 'Tòa B', name: 'BlueMoon Tower 2', address: 'Khu đô thị BlueMoon, Hà Nội', status: 'DANG_HOAT_DONG' },
-  { id: '3', code: 'Tòa C', name: 'BlueMoon Tower 3', address: 'Phân khu phía Nam - BlueMoon', status: 'CHUA_HOAT_DONG' },
-];
-
-const INITIAL_APARTMENTS = [
-  { id: '1', buildingId: '1', floor: 5, code: 'A-0502', area: 72.0, status: 'OCCUPIED' },
-  { id: '2', buildingId: '1', floor: 9, code: 'A-0903', area: 65.0, status: 'OCCUPIED' },
-  { id: '3', buildingId: '1', floor: 12, code: 'A-1201', area: 95.5, status: 'MAINTENANCE' },
-  { id: '4', buildingId: '2', floor: 12, code: 'B-1204', area: 88.0, status: 'VACANT' },
-  { id: '5', buildingId: '2', floor: 15, code: 'B-1501', area: 72.0, status: 'VACANT' },
-  { id: '6', buildingId: '2', floor: 18, code: 'B-1802', area: 88.0, status: 'OCCUPIED' },
-];
-
 const STATUS_META = {
   OCCUPIED: { label: 'Đang ở', color: 'green' },
   MAINTENANCE: { label: 'Đang sửa chữa', color: 'orange' },
@@ -59,26 +45,59 @@ const STATUS_META = {
 export default function BuildingApartmentPage({ currentUser }) {
   const role = currentUser?.role || JSON.parse(localStorage.getItem('bm_user') || '{}')?.role || 'ADMIN';
   const canEdit = role === 'ADMIN' || role === 'MANAGER';
-const canDelete = role === 'ADMIN';
-  const [buildings, setBuildings] = useState(INITIAL_BUILDINGS);
-  const [apartments, setApartments] = useState(INITIAL_APARTMENTS);
+  const canDelete = role === 'ADMIN';
 
-  // Bộ lọc
+  const [buildings, setBuildings] = useState([]);
+  const [apartments, setApartments] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
   const [searchText, setSearchText] = useState('');
   const [filterBuilding, setFilterBuilding] = useState('ALL');
   const [filterFloor, setFilterFloor] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
 
-  // Panel phải: 'EDIT' (Hồ sơ căn hộ) hoặc 'CREATE' (Thêm căn hộ mới)
   const [panelMode, setPanelMode] = useState('EDIT');
-  const [selectedAptId, setSelectedAptId] = useState(INITIAL_APARTMENTS[1]?.id || null);
+  const [selectedAptId, setSelectedAptId] = useState(null);
   const [aptForm] = Form.useForm();
 
-  // Modal Quản lý Tòa nhà
   const [buildingModalOpen, setBuildingModalOpen] = useState(false);
-  const [buildingMode, setBuildingMode] = useState('EDIT'); // 'EDIT' | 'CREATE'
-  const [selectedBldId, setSelectedBldId] = useState(INITIAL_BUILDINGS[0]?.id || null);
+  const [buildingMode, setBuildingMode] = useState('EDIT');
+  const [selectedBldId, setSelectedBldId] = useState(null);
   const [bldForm] = Form.useForm();
+
+  const fetchAllData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [bldRes, aptRes] = await Promise.all([
+        propertyApi.getBuildings({ page: 1, size: 100 }),
+        propertyApi.getApartments({ page: 1, size: 100 }),
+      ]);
+      const bldItems = (bldRes?.data?.items || []).map((b) => ({
+        ...b,
+        id: b.id || b.buildingId,
+        code: b.code || b.buildingCode,
+      }));
+      const aptItems = (aptRes?.data?.items || []).map((a) => ({
+        ...a,
+        id: a.id || a.apartmentId,
+        code: a.code || a.apartmentCode,
+        buildingId: a.buildingId || a.building?.id || a.building?.buildingId,
+      }));
+      setBuildings(bldItems);
+      setApartments(aptItems);
+      setSelectedBldId((prev) => (prev && bldItems.some((b) => b.id === prev) ? prev : bldItems[0]?.id || null));
+      setSelectedAptId((prev) => (prev && aptItems.some((a) => a.id === prev) ? prev : aptItems[0]?.id || null));
+    } catch (err) {
+      message.error(err?.message || 'Không tải được dữ liệu tòa nhà và căn hộ');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAllData();
+  }, [fetchAllData]);
 
   const selectedApt = useMemo(
     () => apartments.find((a) => a.id === selectedAptId) || null,
@@ -90,7 +109,6 @@ const canDelete = role === 'ADMIN';
     [buildings, selectedBldId]
   );
 
-  // Đồng bộ form căn hộ khi chọn dòng hoặc đổi chế độ
   React.useEffect(() => {
     if (panelMode === 'EDIT' && selectedApt) {
       aptForm.setFieldsValue(selectedApt);
@@ -100,7 +118,6 @@ const canDelete = role === 'ADMIN';
     }
   }, [panelMode, selectedApt, aptForm]);
 
-  // Đồng bộ form tòa nhà trong Modal
   React.useEffect(() => {
     if (!buildingModalOpen) return;
     if (buildingMode === 'EDIT' && selectedBld) {
@@ -121,7 +138,7 @@ const canDelete = role === 'ADMIN';
 
   const filteredApartments = useMemo(() => {
     return apartments.filter((apt) => {
-      const matchSearch = apt.code.toLowerCase().includes(searchText.trim().toLowerCase());
+      const matchSearch = (apt.code || '').toLowerCase().includes(searchText.trim().toLowerCase());
       const matchBld = filterBuilding === 'ALL' || apt.buildingId === filterBuilding;
       const matchFloor = filterFloor === 'ALL' || apt.floor === filterFloor;
       const matchStatus = filterStatus === 'ALL' || apt.status === filterStatus;
@@ -136,8 +153,7 @@ const canDelete = role === 'ADMIN';
     setFilterStatus('ALL');
   };
 
-  // Xử lý Lưu / Tạo Căn hộ (kèm ràng buộc với trạng thái tòa nhà)
-  const handleSaveApartment = (values) => {
+  const handleSaveApartment = async (values) => {
     const targetBld = buildings.find((b) => b.id === values.buildingId);
     if (!targetBld) {
       message.error('Tòa nhà được chọn không hợp lệ!');
@@ -160,36 +176,36 @@ const canDelete = role === 'ADMIN';
     }
 
     const normalizedCode = values.code.trim().toUpperCase();
-    const isDuplicate = apartments.some(
-      (a) =>
-        a.buildingId === values.buildingId &&
-        a.code.toUpperCase() === normalizedCode &&
-        (panelMode === 'CREATE' || a.id !== selectedAptId)
-    );
-    if (isDuplicate) {
-      message.error(`Mã căn hộ ${normalizedCode} đã tồn tại trong tòa nhà này!`);
-      return;
-    }
+    const payload = {
+      buildingId: values.buildingId,
+      apartmentCode: normalizedCode,
+      floor: Number(values.floor),
+      area: Number(values.area),
+      status: values.status,
+    };
 
-    if (panelMode === 'CREATE') {
-      const newApt = {
-        id: String(Date.now()),
-        ...values,
-        code: normalizedCode,
-      };
-      setApartments((prev) => [newApt, ...prev]);
-      setSelectedAptId(newApt.id);
-      setPanelMode('EDIT');
-      message.success(`Đã tạo căn hộ ${newApt.code}`);
-    } else if (selectedApt) {
-      setApartments((prev) =>
-        prev.map((a) => (a.id === selectedApt.id ? { ...a, ...values, code: normalizedCode } : a))
-      );
-      message.success(`Đã cập nhật hồ sơ căn hộ ${normalizedCode}`);
+    setSubmitting(true);
+    try {
+      if (panelMode === 'CREATE') {
+        const res = await propertyApi.createApartment(payload);
+        const createdId = res?.data?.id || res?.data?.apartmentId;
+        message.success(`Đã tạo căn hộ ${normalizedCode}`);
+        await fetchAllData();
+        if (createdId) setSelectedAptId(createdId);
+        setPanelMode('EDIT');
+      } else if (selectedApt) {
+        await propertyApi.updateApartment(selectedApt.id, payload);
+        message.success(`Đã cập nhật hồ sơ căn hộ ${normalizedCode}`);
+        await fetchAllData();
+      }
+    } catch (err) {
+      message.error(err?.message || 'Thao tác lưu căn hộ thất bại');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleDeleteApartment = () => {
+  const handleDeleteApartment = async () => {
     if (!selectedApt) return;
     const targetBld = buildings.find((b) => b.id === selectedApt.buildingId);
     if (targetBld?.status === 'NGUNG_HOAT_DONG') {
@@ -200,24 +216,22 @@ const canDelete = role === 'ADMIN';
       message.warning('Chỉ nên xóa căn hộ đang ở trạng thái Trống và chưa phát sinh hồ sơ/hóa đơn!');
       return;
     }
-    const remaining = apartments.filter((a) => a.id !== selectedApt.id);
-    setApartments(remaining);
-    setSelectedAptId(remaining[0]?.id || null);
-    message.success(`Đã xóa căn hộ ${selectedApt.code}`);
+
+    setSubmitting(true);
+    try {
+      await propertyApi.deleteApartment(selectedApt.id);
+      message.success(`Đã xóa căn hộ ${selectedApt.code}`);
+      setSelectedAptId(null);
+      await fetchAllData();
+    } catch (err) {
+      message.error(err?.message || 'Không thể xóa căn hộ này');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  // Xử lý Lưu / Tạo Tòa nhà trong Modal (kèm ràng buộc với căn hộ bên trong)
-  const handleSaveBuilding = (values) => {
+  const handleSaveBuilding = async (values) => {
     const normalizedCode = values.code.trim();
-    const isDup = buildings.some(
-      (b) =>
-        b.code.toLowerCase() === normalizedCode.toLowerCase() &&
-        (buildingMode === 'CREATE' || b.id !== selectedBldId)
-    );
-    if (isDup) {
-      message.error(`Mã tòa nhà "${normalizedCode}" đã tồn tại!`);
-      return;
-    }
 
     if (
       buildingMode === 'EDIT' &&
@@ -235,45 +249,53 @@ const canDelete = role === 'ADMIN';
       }
     }
 
-    if (buildingMode === 'CREATE') {
-      const newBld = {
-        id: String(Date.now()),
-        ...values,
-        code: normalizedCode,
-        status: values.status || 'CHUA_HOAT_DONG',
-      };
-      setBuildings((prev) => [...prev, newBld]);
-      setSelectedBldId(newBld.id);
-      setBuildingMode('EDIT');
-      message.success(`Đã thêm ${newBld.code}`);
-    } else if (selectedBld) {
-      setBuildings((prev) =>
-        prev.map((b) =>
-          b.id === selectedBld.id
-            ? {
-                ...b,
-                ...values,
-                code: normalizedCode,
-                status: values.status || b.status || 'DANG_HOAT_DONG',
-              }
-            : b
-        )
-      );
-      message.success(`Đã cập nhật thông tin ${normalizedCode}`);
+    const payload = {
+      buildingCode: normalizedCode,
+      name: values.name.trim(),
+      address: values.address?.trim() || '',
+      status: values.status || 'CHUA_HOAT_DONG',
+    };
+
+    setSubmitting(true);
+    try {
+      if (buildingMode === 'CREATE') {
+        const res = await propertyApi.createBuilding(payload);
+        const createdId = res?.data?.id || res?.data?.buildingId;
+        message.success(`Đã thêm ${normalizedCode}`);
+        await fetchAllData();
+        if (createdId) setSelectedBldId(createdId);
+        setBuildingMode('EDIT');
+      } else if (selectedBld) {
+        await propertyApi.updateBuilding(selectedBld.id, payload);
+        message.success(`Đã cập nhật thông tin ${normalizedCode}`);
+        await fetchAllData();
+      }
+    } catch (err) {
+      message.error(err?.message || 'Thao tác lưu tòa nhà thất bại');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleDeleteBuilding = () => {
+  const handleDeleteBuilding = async () => {
     if (!selectedBld) return;
     const count = apartments.filter((a) => a.buildingId === selectedBld.id).length;
     if (count > 0) {
       message.error(`Không thể xóa ${selectedBld.code} vì đang có ${count} căn hộ trực thuộc!`);
       return;
     }
-    const remaining = buildings.filter((b) => b.id !== selectedBld.id);
-    setBuildings(remaining);
-    setSelectedBldId(remaining[0]?.id || null);
-    message.success(`Đã xóa ${selectedBld.code}`);
+
+    setSubmitting(true);
+    try {
+      await propertyApi.deleteBuilding(selectedBld.id);
+      message.success(`Đã xóa ${selectedBld.code}`);
+      setSelectedBldId(null);
+      await fetchAllData();
+    } catch (err) {
+      message.error(err?.message || 'Không thể xóa tòa nhà này');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const aptColumns = [
@@ -287,7 +309,7 @@ const canDelete = role === 'ADMIN';
       title: 'Tòa nhà',
       dataIndex: 'buildingId',
       key: 'buildingId',
-      render: (bId) => buildings.find((b) => b.id === bId)?.code || '—',
+      render: (bId, record) => record.building?.code || buildings.find((b) => b.id === bId)?.code || '—',
     },
     {
       title: 'Tầng',
@@ -299,13 +321,13 @@ const canDelete = role === 'ADMIN';
       title: 'Diện tích',
       dataIndex: 'area',
       key: 'area',
-      render: (area) => `${Number(area).toFixed(1)} m²`,
+      render: (area) => `${Number(area || 0).toFixed(1)} m²`,
     },
     {
       title: 'Trạng thái sử dụng',
       dataIndex: 'status',
       key: 'status',
-      render: (st) => <Tag color={STATUS_META[st]?.color}>{STATUS_META[st]?.label}</Tag>,
+      render: (st) => <Tag color={STATUS_META[st]?.color}>{STATUS_META[st]?.label || st}</Tag>,
     },
     {
       title: 'Thao tác',
@@ -406,7 +428,24 @@ const canDelete = role === 'ADMIN';
       <Row gutter={16}>
         <Col xs={24} lg={15}>
           <Card title={`Danh sách căn hộ (${filteredApartments.length})`} size="small">
-            <Table rowKey="id" columns={aptColumns} dataSource={filteredApartments} pagination={{ pageSize: 6 }} size="middle" onRow={(r) => ({ onClick: () => { setSelectedAptId(r.id); setPanelMode('EDIT'); }, style: { cursor: 'pointer', background: r.id === selectedAptId && panelMode === 'EDIT' ? '#e6f4ea' : undefined } })} />
+            <Table
+              rowKey="id"
+              loading={loading}
+              columns={aptColumns}
+              dataSource={filteredApartments}
+              pagination={{ pageSize: 6 }}
+              size="middle"
+              onRow={(r) => ({
+                onClick: () => {
+                  setSelectedAptId(r.id);
+                  setPanelMode('EDIT');
+                },
+                style: {
+                  cursor: 'pointer',
+                  background: r.id === selectedAptId && panelMode === 'EDIT' ? '#e6f4ea' : undefined,
+                },
+              })}
+            />
           </Card>
         </Col>
 
@@ -416,7 +455,7 @@ const canDelete = role === 'ADMIN';
             title={panelMode === 'CREATE' ? 'Thêm căn hộ mới' : `Hồ sơ căn hộ: ${selectedApt?.code || ''}`}
           >
             {!canEdit && <Alert type="info" showIcon message="Chế độ chỉ xem (Read-only)" style={{ marginBottom: 12 }} />}
-            <Form form={aptForm} layout="vertical" onFinish={handleSaveApartment} disabled={!canEdit}>
+            <Form form={aptForm} layout="vertical" onFinish={handleSaveApartment} disabled={!canEdit || submitting}>
               <Form.Item name="buildingId" label="Tòa nhà trực thuộc" rules={[{ required: true, message: 'Vui lòng chọn tòa nhà' }]}>
                 <Select placeholder="Chọn tòa nhà" options={buildings.map((b) => ({ value: b.id, label: `${b.code} - ${b.name}` }))} />
               </Form.Item>
@@ -448,13 +487,13 @@ const canDelete = role === 'ADMIN';
               {canEdit && (
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   {canDelete && panelMode === 'EDIT' && selectedApt ? (
-  <Popconfirm title="Xóa căn hộ trống này?" onConfirm={handleDeleteApartment} okText="Xóa" cancelText="Hủy">
-    <Button danger icon={<DeleteOutlined />}>Xóa căn hộ</Button>
-  </Popconfirm>
-) : panelMode === 'CREATE' ? (
-  <Button onClick={() => setPanelMode('EDIT')}>Hủy tạo</Button>
-) : <span />}
-                  <Button type="primary" htmlType="submit" icon={<EditOutlined />} style={{ background: '#16332e', borderColor: '#16332e' }}>
+                    <Popconfirm title="Xóa căn hộ trống này?" onConfirm={handleDeleteApartment} okText="Xóa" cancelText="Hủy">
+                      <Button danger loading={submitting} icon={<DeleteOutlined />}>Xóa căn hộ</Button>
+                    </Popconfirm>
+                  ) : panelMode === 'CREATE' ? (
+                    <Button onClick={() => setPanelMode('EDIT')}>Hủy tạo</Button>
+                  ) : <span />}
+                  <Button type="primary" htmlType="submit" loading={submitting} icon={<EditOutlined />} style={{ background: '#16332e', borderColor: '#16332e' }}>
                     {panelMode === 'CREATE' ? 'Tạo căn hộ' : 'Lưu cập nhật'}
                   </Button>
                 </Space>
@@ -481,11 +520,11 @@ const canDelete = role === 'ADMIN';
                 </Button>
               )}
             </div>
-            <Table rowKey="id" columns={bldColumns} dataSource={buildings} pagination={false} size="small" />
+            <Table rowKey="id" loading={loading} columns={bldColumns} dataSource={buildings} pagination={false} size="small" />
           </Col>
           <Col xs={24} md={10}>
             <Card size="small" title={buildingMode === 'CREATE' ? 'Thêm tòa nhà mới' : `Chi tiết: ${selectedBld?.code || ''}`}>
-              <Form form={bldForm} layout="vertical" onFinish={handleSaveBuilding} disabled={!canEdit}>
+              <Form form={bldForm} layout="vertical" onFinish={handleSaveBuilding} disabled={!canEdit || submitting}>
                 <Form.Item name="code" label="Mã tòa nhà" rules={[{ required: true, whitespace: true, message: 'Nhập mã tòa' }]}>
                   <Input placeholder="VD: Tòa D" maxLength={20} />
                 </Form.Item>
@@ -517,13 +556,13 @@ const canDelete = role === 'ADMIN';
                 {canEdit && (
                   <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                     {canDelete && buildingMode === 'EDIT' && selectedBld ? (
-  <Popconfirm title="Xóa tòa nhà này?" onConfirm={handleDeleteBuilding} okText="Xóa" cancelText="Hủy">
-    <Button danger size="small" icon={<DeleteOutlined />}>Xóa tòa</Button>
-  </Popconfirm>
-) : buildingMode === 'CREATE' ? (
-  <Button size="small" onClick={() => setBuildingMode('EDIT')}>Hủy</Button>
-) : <span />}
-                    <Button type="primary" size="small" htmlType="submit" style={{ background: '#16332e', borderColor: '#16332e' }}>
+                      <Popconfirm title="Xóa tòa nhà này?" onConfirm={handleDeleteBuilding} okText="Xóa" cancelText="Hủy">
+                        <Button danger size="small" loading={submitting} icon={<DeleteOutlined />}>Xóa tòa</Button>
+                      </Popconfirm>
+                    ) : buildingMode === 'CREATE' ? (
+                      <Button size="small" onClick={() => setBuildingMode('EDIT')}>Hủy</Button>
+                    ) : <span />}
+                    <Button type="primary" size="small" htmlType="submit" loading={submitting} style={{ background: '#16332e', borderColor: '#16332e' }}>
                       {buildingMode === 'CREATE' ? 'Tạo tòa nhà' : 'Lưu thay đổi'}
                     </Button>
                   </Space>
