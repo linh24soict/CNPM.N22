@@ -347,3 +347,29 @@ WHERE NOT EXISTS (
     WHERE tkvt.id_tai_khoan = tk.id_tai_khoan
       AND tkvt.id_vai_tro = vt.id_vai_tro
 );
+
+-- =============================================
+-- 12. SAMPLE FEE PERIOD AND RESIDENT APARTMENT ACCESS
+-- =============================================
+
+-- Keep one open sample period for the current month so preview/generation APIs
+-- can be exercised immediately after loading the seed.
+SET @ky_bat_dau = DATE_SUB(CURRENT_DATE, INTERVAL (DAYOFMONTH(CURRENT_DATE) - 1) DAY);
+SET @ky_ket_thuc = DATE_ADD(@ky_bat_dau, INTERVAL 1 MONTH);
+SET @ma_ky_mau = DATE_FORMAT(@ky_bat_dau, 'DEMO-%Y-%m');
+
+INSERT INTO KY_THU (ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai, chot_luc)
+SELECT @ma_ky_mau, CONCAT('Kỳ thu tháng ', DATE_FORMAT(@ky_bat_dau, '%m/%Y')),
+       @ky_bat_dau, @ky_ket_thuc, DATE_ADD(@ky_bat_dau, INTERVAL 14 DAY), 'DANG_LAP', NULL
+WHERE NOT EXISTS (SELECT 1 FROM KY_THU WHERE ma_ky = @ma_ky_mau);
+
+-- The demo resident must have active apartment scope to read A101's payables.
+INSERT INTO QUYEN_CAN_HO (id_tai_khoan, id_can_ho, cap_luc, thu_hoi_luc)
+SELECT tk.id_tai_khoan, @id_a101, CURRENT_TIMESTAMP, NULL
+FROM TAI_KHOAN tk
+WHERE tk.ten_dang_nhap = 'resident.demo'
+  AND NOT EXISTS (
+      SELECT 1 FROM QUYEN_CAN_HO q
+      WHERE q.id_tai_khoan = tk.id_tai_khoan
+        AND q.id_can_ho = @id_a101
+  );

@@ -49,5 +49,19 @@ class MySqlConnectionTests {
                   AND column_name = 'id_toa'
                   AND referenced_table_name = 'TOA_NHA'
                 """, Integer.class)).isEqualTo(1);
+
+        // Repeatable seed includes a current-month demo period and grants the demo resident access to A101.
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM KY_THU
+                WHERE ma_ky = CONCAT('DEMO-', DATE_FORMAT(CURRENT_DATE, '%Y-%m'))
+                """, Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM QUYEN_CAN_HO q
+                JOIN TAI_KHOAN tk ON tk.id_tai_khoan = q.id_tai_khoan
+                JOIN CAN_HO h ON h.id_can_ho = q.id_can_ho
+                WHERE tk.ten_dang_nhap = 'resident.demo' AND h.ma_can_ho = 'A101'
+                  AND q.cap_luc <= CURRENT_TIMESTAMP
+                  AND (q.thu_hoi_luc IS NULL OR q.thu_hoi_luc > CURRENT_TIMESTAMP)
+                """, Integer.class)).isEqualTo(1);
     }
 }

@@ -101,7 +101,22 @@ Period requests use `code`, `name`, `startDate`, `endDate`, and `dueDate`. S05 c
 
 Fee configuration requests use `unitPrice`, `calculationMethod`, `tierMode`, `cycle`, `roundingRule`, `validFrom`, optional `validTo`, and optional `tiers`. Use `DIEN_TICH` for a flat price per square meter, or `DIEN_TICH_BAC_THANG` with `LUY_TIEN` or `CHON_BAC`. Tier bounds are contiguous `[from, to)` ranges; the final tier has `to: null`. Supported rounding values are `LAM_TRON_DONG` and `LAM_TRON_2_SO`.
 
+Voluntary fees are regular `LOAI_KHOAN_THU` rows with `group: "TU_NGUYEN"`; they do not use a separate campaign table. Configure `calculationMethod` as `SO_TIEN_TU_NGUYEN` with `unitPrice: 0` for resident-entered amounts, or `SO_TIEN_CO_DINH` with a positive `unitPrice` for a secretary-fixed amount. Neither mode is automatically applied to all apartments. A resident registers an apartment, configuration, and collection period through `POST /api/fee-categories/{categoryId}/registrations`:
+
+```json
+{
+  "configurationId": 42,
+  "periodId": 8,
+  "apartmentId": 101,
+  "amount": 25000
+}
+```
+
+For `SO_TIEN_CO_DINH`, omit `amount`; the configured price is used. Registration creates the apartment fee application and its `KHOAN_PHAI_NOP` row, so payment and reconciliation use the existing payable flow. The endpoint requires a resident JWT with active access to the apartment and rejects duplicate registrations or closed/expired periods.
+
 Creating a new price version carries forward the apartments already assigned to the prior version starting on the new effective date. A newly created category with no prior applications must be explicitly assigned using the applications endpoint. Generated rows snapshot area, rate, rounding, and tier breakdown in `KHOAN_PHAI_NOP`; repeating generation skips existing rows.
+
+Area fee calculation accepts only `LAM_TRON_DONG` (half-up to a whole dong) and `LAM_TRON_2_SO` (half-up to two decimal places). An unsupported rounding value returns a conflict instead of silently using the two-decimal rule. The repeatable seed also inserts one open period for the current month (`DEMO-YYYY-MM`) and gives `resident.demo` active access to apartment A101 so the demo payables can be read.
 
 ## Kiểm thử
 

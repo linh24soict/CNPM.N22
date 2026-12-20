@@ -141,9 +141,13 @@ public class AreaFeeService {
     }
 
     private BigDecimal round(BigDecimal amount, String roundingRule) {
-        return "LAM_TRON_DONG".equals(roundingRule)
-                ? amount.setScale(0, RoundingMode.HALF_UP)
-                : amount.setScale(2, RoundingMode.HALF_UP);
+        if ("LAM_TRON_DONG".equals(roundingRule)) {
+            return amount.setScale(0, RoundingMode.HALF_UP);
+        }
+        if ("LAM_TRON_2_SO".equals(roundingRule)) {
+            return amount.setScale(2, RoundingMode.HALF_UP);
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Quy tắc làm tròn không hợp lệ");
     }
 
     private BigDecimal sum(List<AreaFeeLine> fees) {
