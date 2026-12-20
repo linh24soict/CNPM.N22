@@ -124,6 +124,8 @@ Creating a new price version carries forward the apartments already assigned to 
 
 S11 payment reconciliation is documented in [`s11-payment-reconciliation.md`](s11-payment-reconciliation.md). It accepts one transaction evidence and allocates the confirmed amount across multiple payables in the same apartment.
 
+S13 fee collection and debt reporting is documented in [`s13-collection-report.md`](s13-collection-report.md). `GET /api/v1/accounting/collection-reports` summarizes payable amounts, confirmed allocations, and outstanding debt, optionally filtered by `periodId` and `buildingId`.
+
 Area fee calculation accepts only `LAM_TRON_DONG` (half-up to a whole dong) and `LAM_TRON_2_SO` (half-up to two decimal places). An unsupported rounding value returns a conflict instead of silently using the two-decimal rule. The repeatable seed also inserts one open period for the current month (`DEMO-YYYY-MM`) and gives `resident.demo` active access to apartment A101 so the demo payables can be read.
 
 ## Kiểm thử
