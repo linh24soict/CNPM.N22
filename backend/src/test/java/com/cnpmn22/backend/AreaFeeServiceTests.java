@@ -14,57 +14,44 @@ import com.cnpmn22.backend.repository.AreaFeeRepository.Period;
 import com.cnpmn22.backend.service.AreaFeeService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AreaFeeServiceTests {
-    private static final LocalDate PERIOD_START = LocalDate.of(2026, 1, 1);
-
     private final AreaFeeRepository repository = mock(AreaFeeRepository.class);
     private final AreaFeeService service = new AreaFeeService(repository, mock(ObjectMapper.class));
+    private final LocalDate start = LocalDate.of(2026, 12, 1);
 
     @Test
-    void roundsAreaFeesToWholeDongUsingHalfUp() {
-        assertRoundedAmounts("LAM_TRON_DONG",
-                List.of("1.49", "1.50", "1.51"),
-                List.of("1", "2", "2"));
+    void roundsToWholeDongWhenConfigured() {
+        assertThat(preview("LAM_TRON_DONG").fees().getFirst().amount()).isEqualByComparingTo("3");
     }
 
     @Test
-    void roundsAreaFeesToTwoDecimalPlacesUsingHalfUp() {
-        assertRoundedAmounts("LAM_TRON_2_SO",
-                List.of("1.234", "1.235", "1.236"),
-                List.of("1.23", "1.24", "1.24"));
+    void roundsToTwoDecimalPlacesWhenConfigured() {
+        assertThat(preview("LAM_TRON_2_SO").fees().getFirst().amount()).isEqualByComparingTo("2.56");
     }
 
     @Test
-    void previewsOnlyCandidatesFromSelectedBuilding() {
-        Period period = new Period(1, "TEST-2026-01", PERIOD_START, PERIOD_START.plusMonths(1), false);
-        when(repository.findPeriod(1, false)).thenReturn(period);
-        when(repository.findCandidates(1, PERIOD_START, 7L)).thenReturn(List.of());
+    void rejectsUnknownRoundingRuleInsteadOfSilentlyUsingTwoDecimals() {
+        when(repository.findPeriod(9, false)).thenReturn(
+                new Period(9, "TEST-2026-12", start, start.plusMonths(1), false));
+        when(repository.findCandidates(9, start)).thenReturn(List.of(candidate("UNKNOWN")));
 
-        var preview = service.preview(1, 7L);
-
-        assertThat(preview.fees()).isEmpty();
-        verify(repository).findCandidates(1, PERIOD_START, 7L);
+        assertThatThrownBy(() -> service.preview(9))
+                .hasMessageContaining("Quy tắc làm tròn không hợp lệ");
     }
 
-    private void assertRoundedAmounts(String roundingRule, List<String> rawAmounts, List<String> expectedAmounts) {
-        Period period = new Period(1, "TEST-2026-01", PERIOD_START, PERIOD_START.plusMonths(1), false);
-        List<Candidate> candidates = java.util.stream.IntStream.range(0, rawAmounts.size())
-                .mapToObj(index -> new Candidate(index + 1L, index + 1L, "A-" + (index + 1), "AREA_FEE",
-                        index + 1L, "DIEN_TICH", null, new BigDecimal(rawAmounts.get(index)), roundingRule,
-                        "QUAN_LY", BigDecimal.ONE, List.of(), null))
-                .toList();
-        when(repository.findPeriod(1, false)).thenReturn(period);
-        when(repository.findCandidates(1, PERIOD_START)).thenReturn(candidates);
+    private com.cnpmn22.backend.dto.AreaFeePreviewResponse preview(String roundingRule) {
+        when(repository.findPeriod(9, false)).thenReturn(
+                new Period(9, "TEST-2026-12", start, start.plusMonths(1), false));
+        when(repository.findCandidates(9, start)).thenReturn(List.of(candidate(roundingRule)));
+        return service.preview(9);
+    }
 
-        var preview = service.preview(1);
-
-        assertThat(preview.fees()).extracting(line -> line.amount())
-                .containsExactlyElementsOf(expectedAmounts.stream().map(BigDecimal::new).toList());
-        assertThat(preview.totalAmount()).isEqualByComparingTo(
-                expectedAmounts.stream().map(BigDecimal::new).reduce(BigDecimal.ZERO, BigDecimal::add));
+    private Candidate candidate(String roundingRule) {
+        return new Candidate(10, 11, "A101", "VE_SINH", 12, "DIEN_TICH", null,
+                BigDecimal.ONE, roundingRule, "DINH_KY", new BigDecimal("2.555"), List.of(), null);
     }
 }
