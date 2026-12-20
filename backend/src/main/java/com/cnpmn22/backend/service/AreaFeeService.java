@@ -35,9 +35,15 @@ public class AreaFeeService {
 
     @Transactional(readOnly = true)
     public AreaFeePreviewResponse preview(long periodId) {
+        return preview(periodId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public AreaFeePreviewResponse preview(long periodId, Long buildingId) {
+        validateBuildingId(buildingId);
         Period period = requirePeriod(periodId, false);
         validateMonthlyPeriod(period);
-        List<AreaFeeLine> fees = repository.findCandidates(period.id(), period.start()).stream()
+        List<AreaFeeLine> fees = findCandidates(period, buildingId).stream()
                 .map(this::calculate).toList();
         return new AreaFeePreviewResponse(period.id(), period.code(), period.start(),
                 sum(fees), fees);
@@ -45,6 +51,12 @@ public class AreaFeeService {
 
     @Transactional
     public AreaFeeGenerationResponse generate(long periodId) {
+        return generate(periodId, null);
+    }
+
+    @Transactional
+    public AreaFeeGenerationResponse generate(long periodId, Long buildingId) {
+        validateBuildingId(buildingId);
         Period period = requirePeriod(periodId, true);
         validateMonthlyPeriod(period);
         if (period.closed()) {
@@ -53,7 +65,7 @@ public class AreaFeeService {
         List<AreaFeeLine> fees = new ArrayList<>();
         int created = 0;
         int skipped = 0;
-        for (Candidate candidate : repository.findCandidates(period.id(), period.start())) {
+        for (Candidate candidate : findCandidates(period, buildingId)) {
             if (candidate.existingPayable() != null) {
                 var previous = candidate.existingPayable();
                 fees.add(new AreaFeeLine(candidate.applicationId(), candidate.apartmentId(), candidate.apartmentCode(),
@@ -72,6 +84,18 @@ public class AreaFeeService {
         }
         return new AreaFeeGenerationResponse(period.id(), period.code(), period.start(), created, skipped,
                 sum(fees), fees);
+    }
+
+    private List<Candidate> findCandidates(Period period, Long buildingId) {
+        return buildingId == null
+                ? repository.findCandidates(period.id(), period.start())
+                : repository.findCandidates(period.id(), period.start(), buildingId);
+    }
+
+    private void validateBuildingId(Long buildingId) {
+        if (buildingId != null && buildingId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã tòa nhà không hợp lệ");
+        }
     }
 
     private Period requirePeriod(long periodId, boolean lock) {
