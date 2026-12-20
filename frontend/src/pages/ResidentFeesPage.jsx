@@ -394,7 +394,7 @@ export default function ResidentFeesPage({ currentUser }) {
       ),
     },
   ];
- if (!selectedApartment) {
+  if (!selectedApartment) {
     return (
       <Card style={{ marginTop: 16 }}>
         <Empty description="Tài khoản của bạn chưa được cấp quyền truy cập căn hộ nào (QUYEN_CAN_HO). Vui lòng liên hệ Ban Quản Lý." />
@@ -402,8 +402,6 @@ export default function ResidentFeesPage({ currentUser }) {
     );
   }
 
-  return (
-    <div style={{ padding: 0 }}>
   return (
     <div style={{ padding: 4 }}>
       <div
