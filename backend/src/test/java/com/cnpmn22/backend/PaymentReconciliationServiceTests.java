@@ -7,6 +7,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.cnpmn22.backend.dto.PaymentReconciliationRequest;
+import com.cnpmn22.backend.dto.PaymentEvidenceRequest;
+import com.cnpmn22.backend.dto.PaymentEvidenceResponse;
 import com.cnpmn22.backend.repository.PaymentReconciliationRepository;
 import com.cnpmn22.backend.repository.PaymentReconciliationRepository.Evidence;
 import com.cnpmn22.backend.repository.PaymentReconciliationRepository.OutstandingPayable;
@@ -17,12 +19,61 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PaymentReconciliationServiceTests {
     private final PaymentReconciliationRepository repository = mock(PaymentReconciliationRepository.class);
     private final PaymentReconciliationService service = new PaymentReconciliationService(repository);
+
+    @Test
+    void submitsEvidenceForAnApartmentTheResidentCanAccess() {
+        var request = new PaymentEvidenceRequest(10L, "CHUYEN_KHOAN", "BANK-1001",
+                new BigDecimal("150.00"), "Chuyển khoản phí tháng 12", "/uploads/proof.png");
+        when(repository.apartmentExists(10)).thenReturn(true);
+        when(repository.residentCanAccess(60, 10)).thenReturn(true);
+        when(repository.pendingExternalReferenceExists("CHUYEN_KHOAN", "BANK-1001")).thenReturn(false);
+        when(repository.paymentAlreadyExists("CHUYEN_KHOAN", "BANK-1001")).thenReturn(false);
+        when(repository.insertEvidence(10, 60, "CHUYEN_KHOAN", "BANK-1001", new BigDecimal("150.00"),
+                "Chuyển khoản phí tháng 12", "/uploads/proof.png")).thenReturn(7L);
+        when(repository.findPending()).thenReturn(List.of(new PaymentEvidenceResponse(7L, 10L, "A101",
+                "CHUYEN_KHOAN", "BANK-1001", new BigDecimal("150.00"), "Chuyển khoản phí tháng 12",
+                "/uploads/proof.png", "CHO_DOI_SOAT", null, LocalDateTime.now())));
+
+        var result = service.submit(request, 60);
+
+        assertThat(result.evidenceId()).isEqualTo(7L);
+        assertThat(result.status()).isEqualTo("CHO_DOI_SOAT");
+    }
+
+    @Test
+    void requiresExternalReferenceForBankTransferEvidence() {
+        var request = new PaymentEvidenceRequest(10L, "CHUYEN_KHOAN", null,
+                new BigDecimal("150.00"), "Nội dung", null);
+
+        assertThatThrownBy(() -> service.submit(request, 60))
+                .hasMessageContaining("cần mã giao dịch ngoài");
+        verify(repository, never()).insertEvidence(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void rejectsEvidenceFromResidentWithoutApartmentAccess() {
+        var request = new PaymentEvidenceRequest(10L, "TIEN_MAT", null,
+                new BigDecimal("150.00"), "Thu tiền mặt", null);
+        when(repository.apartmentExists(10)).thenReturn(true);
+        when(repository.residentCanAccess(60, 10)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.submit(request, 60))
+                .hasMessageContaining("không có quyền với căn hộ");
+        verify(repository, never()).insertEvidence(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
 
     @Test
     void confirmsOneTransferAllocatedAcrossMultiplePayablesAndIssuesReceipt() {
@@ -79,6 +130,47 @@ class PaymentReconciliationServiceTests {
         verify(repository, never()).insertPayment(org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void rejectsDuplicatePayablesInAllocationRequest() {
+        var request = new PaymentReconciliationRequest(new BigDecimal("100.00"),
+                LocalDateTime.now().minusMinutes(1), List.of(
+                        new PaymentReconciliationRequest.Allocation(21L, new BigDecimal("50.00")),
+                        new PaymentReconciliationRequest.Allocation(21L, new BigDecimal("50.00"))));
+        when(repository.findEvidenceForUpdate(7)).thenReturn(evidence());
+
+        assertThatThrownBy(() -> service.confirm(7, request, 50))
+                .hasMessageContaining("Không gửi trùng khoản phải nộp");
+        verify(repository, never()).lockOutstandingPayables(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyList());
+    }
+
+    @Test
+    void rejectsAlreadyProcessedEvidenceWithoutCreatingAnotherPayment() {
+        var processed = new Evidence(7, 10, 60, 90L, "CHUYEN_KHOAN", "BANK-1001",
+                new BigDecimal("150.00"), "DA_CHAP_NHAN", LocalDateTime.now().minusMinutes(5));
+        when(repository.findEvidenceForUpdate(7)).thenReturn(processed);
+        var request = new PaymentReconciliationRequest(new BigDecimal("150.00"),
+                LocalDateTime.now().minusMinutes(1),
+                List.of(new PaymentReconciliationRequest.Allocation(21L, new BigDecimal("150.00"))));
+
+        assertThatThrownBy(() -> service.confirm(7, request, 50))
+                .hasMessageContaining("đã được xử lý");
+        verify(repository, never()).insertPayment(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void rejectionStoresReasonAndAuditsAccountant() {
+        when(repository.findEvidenceForUpdate(7)).thenReturn(evidence());
+        when(repository.rejectEvidence(7, "Sai mã giao dịch")).thenReturn(true);
+
+        service.reject(7, " Sai mã giao dịch ", 50);
+
+        verify(repository).rejectEvidence(7, "Sai mã giao dịch");
+        verify(repository).logRejection(50, 7, "Sai mã giao dịch");
     }
 
     private Evidence evidence() {
