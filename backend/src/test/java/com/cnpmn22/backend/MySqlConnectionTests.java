@@ -50,6 +50,12 @@ class MySqlConnectionTests {
                   AND referenced_table_name = 'TOA_NHA'
                 """, Integer.class)).isEqualTo(1);
 
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'MINH_CHUNG'
+                  AND column_name IN ('id_can_ho', 'nguon_giao_dich', 'ma_giao_dich_ngoai', 'ly_do_tu_choi')
+                """, Integer.class)).isEqualTo(4);
+
         // Repeatable seed includes a current-month demo period and grants the demo resident access to A101.
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM KY_THU

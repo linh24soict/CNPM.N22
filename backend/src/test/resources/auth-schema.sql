@@ -111,3 +111,10 @@ CREATE TABLE IF NOT EXISTS KHOAN_PHAI_NOP (
   nhom_thu_chot VARCHAR(30) NOT NULL,
   can_cu_tinh_chot VARCHAR(4000) NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS PHAN_BO_THANH_TOAN (
+    id_thanh_toan BIGINT NOT NULL,
+    id_khoan_nop BIGINT NOT NULL,
+    so_tien_phan_bo DECIMAL(14,2) NOT NULL,
+    PRIMARY KEY (id_thanh_toan, id_khoan_nop)
+);
