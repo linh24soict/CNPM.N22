@@ -15,6 +15,7 @@ import {
   Divider,
   Alert,
   InputNumber,
+   Empty,
   message,
 } from 'antd';
 import {
@@ -194,7 +195,9 @@ export default function ResidentFeesPage({ currentUser }) {
     }
   }, [currentUser]);
 
-  const [selectedApartmentId, setSelectedApartmentId] = useState(RESIDENT_APARTMENTS[0].id);
+  const [selectedApartmentId, setSelectedApartmentId] = useState(
+    RESIDENT_APARTMENTS[0]?.id || ''
+  );
   const [selectedPeriodId, setSelectedPeriodId] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [feeList, setFeeList] = useState(INITIAL_RESIDENT_FEES);
@@ -202,10 +205,12 @@ export default function ResidentFeesPage({ currentUser }) {
   const [voluntaryAmount, setVoluntaryAmount] = useState(200000);
 
   const selectedApartment = useMemo(
-    () => RESIDENT_APARTMENTS.find((a) => a.id === selectedApartmentId) || RESIDENT_APARTMENTS[0],
+    () =>
+      RESIDENT_APARTMENTS.find((a) => a.id === selectedApartmentId) ||
+      RESIDENT_APARTMENTS[0] ||
+      null,
     [selectedApartmentId]
   );
-
   // Chỉ lọc dữ liệu thuộc căn hộ cư dân được cấp quyền (QUYEN_CAN_HO)
   const apartmentFees = useMemo(() => {
     return feeList.filter((item) => {
@@ -389,7 +394,16 @@ export default function ResidentFeesPage({ currentUser }) {
       ),
     },
   ];
+ if (!selectedApartment) {
+    return (
+      <Card style={{ marginTop: 16 }}>
+        <Empty description="Tài khoản của bạn chưa được cấp quyền truy cập căn hộ nào (QUYEN_CAN_HO). Vui lòng liên hệ Ban Quản Lý." />
+      </Card>
+    );
+  }
 
+  return (
+    <div style={{ padding: 0 }}>
   return (
     <div style={{ padding: 4 }}>
       <div
