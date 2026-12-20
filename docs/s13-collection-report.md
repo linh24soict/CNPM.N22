@@ -54,3 +54,5 @@ Ví dụ phản hồi:
 ```
 
 Đây là báo cáo trên các nghĩa vụ đã được tạo trong `KHOAN_PHAI_NOP`; nó không dự phóng khoản phí chưa phát sinh cho kỳ tương lai.
+
+Seed demo tạo nghĩa vụ phí quản lý cho A101, A102 và A201 trong kỳ hiện tại, cùng giao dịch chuyển khoản 500.000 đồng được phân bổ một phần cho A101. Báo cáo mẫu dự kiến có 3.450.000 đồng phải thu, 500.000 đồng đã thu và 2.950.000 đồng còn nợ. Seed dùng mã giao dịch cố định để không nhân bản giao dịch khi chạy lại.

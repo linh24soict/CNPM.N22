@@ -373,3 +373,135 @@ WHERE tk.ten_dang_nhap = 'resident.demo'
       WHERE q.id_tai_khoan = tk.id_tai_khoan
         AND q.id_can_ho = @id_a101
   );
+
+-- =====================================================
+-- 13. SAMPLE PAYABLES AND A CONFIRMED PARTIAL PAYMENT
+-- =====================================================
+
+-- Keep report numbers useful after a fresh seed: three apartments owe management
+-- fees, while A101 has one confirmed partial payment. The stable transaction
+-- reference makes this block safe when Flyway reruns the repeatable seed.
+SET @id_ky_mau = (SELECT id_ky_thu FROM KY_THU WHERE ma_ky = @ma_ky_mau);
+SET @id_tk_ke_toan = (SELECT id_tai_khoan FROM TAI_KHOAN WHERE ten_dang_nhap = 'accountant.demo');
+SET @id_tk_cu_dan = (SELECT id_tai_khoan FROM TAI_KHOAN WHERE ten_dang_nhap = 'resident.demo');
+
+SET @id_ap_a101_quan_ly = (
+    SELECT a.id_ap_dung FROM AP_DUNG_PHI a
+    JOIN CAU_HINH_PHI c ON c.id_cau_hinh = a.id_cau_hinh
+    JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = c.id_loai_thu
+    WHERE a.id_can_ho = @id_a101 AND l.ma_loai = 'PHI_QUAN_LY'
+    ORDER BY a.tu_ngay DESC LIMIT 1
+);
+SET @id_ap_a102_quan_ly = (
+    SELECT a.id_ap_dung FROM AP_DUNG_PHI a
+    JOIN CAU_HINH_PHI c ON c.id_cau_hinh = a.id_cau_hinh
+    JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = c.id_loai_thu
+    WHERE a.id_can_ho = @id_a102 AND l.ma_loai = 'PHI_QUAN_LY'
+    ORDER BY a.tu_ngay DESC LIMIT 1
+);
+SET @id_ap_a201_quan_ly = (
+    SELECT a.id_ap_dung FROM AP_DUNG_PHI a
+    JOIN CAU_HINH_PHI c ON c.id_cau_hinh = a.id_cau_hinh
+    JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = c.id_loai_thu
+    WHERE a.id_can_ho = @id_a201 AND l.ma_loai = 'PHI_QUAN_LY'
+    ORDER BY a.tu_ngay DESC LIMIT 1
+);
+
+INSERT INTO KHOAN_PHAI_NOP (
+    id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien,
+    nhom_thu_chot, can_cu_tinh_chot
+)
+SELECT @id_ap_a101_quan_ly, @id_ky_mau, 75.000, 15000.00, 1125000.00,
+       'DINH_KY', JSON_OBJECT('seed', TRUE, 'dienTich', 75, 'donGia', 15000)
+WHERE @id_ap_a101_quan_ly IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM KHOAN_PHAI_NOP k
+    WHERE k.id_ap_dung = @id_ap_a101_quan_ly AND k.id_ky_thu = @id_ky_mau
+);
+
+INSERT INTO KHOAN_PHAI_NOP (
+    id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien,
+    nhom_thu_chot, can_cu_tinh_chot
+)
+SELECT @id_ap_a102_quan_ly, @id_ky_mau, 65.000, 15000.00, 975000.00,
+       'DINH_KY', JSON_OBJECT('seed', TRUE, 'dienTich', 65, 'donGia', 15000)
+WHERE @id_ap_a102_quan_ly IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM KHOAN_PHAI_NOP k
+    WHERE k.id_ap_dung = @id_ap_a102_quan_ly AND k.id_ky_thu = @id_ky_mau
+);
+
+INSERT INTO KHOAN_PHAI_NOP (
+    id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien,
+    nhom_thu_chot, can_cu_tinh_chot
+)
+SELECT @id_ap_a201_quan_ly, @id_ky_mau, 90.000, 15000.00, 1350000.00,
+       'DINH_KY', JSON_OBJECT('seed', TRUE, 'dienTich', 90, 'donGia', 15000)
+WHERE @id_ap_a201_quan_ly IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM KHOAN_PHAI_NOP k
+    WHERE k.id_ap_dung = @id_ap_a201_quan_ly AND k.id_ky_thu = @id_ky_mau
+);
+
+SET @id_khoan_a101 = (
+    SELECT k.id_khoan_nop FROM KHOAN_PHAI_NOP k
+    JOIN AP_DUNG_PHI a ON a.id_ap_dung = k.id_ap_dung
+    JOIN CAU_HINH_PHI c ON c.id_cau_hinh = a.id_cau_hinh
+    JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = c.id_loai_thu
+    WHERE a.id_can_ho = @id_a101 AND k.id_ky_thu = @id_ky_mau
+      AND l.ma_loai = 'PHI_QUAN_LY'
+    LIMIT 1
+);
+
+INSERT INTO THANH_TOAN (
+    id_can_ho, id_nguoi_xac_nhan, nguon_giao_dich, ma_giao_dich_ngoai,
+    so_tien_thuc_nhan, nhan_luc, xac_nhan_luc
+)
+SELECT @id_a101, @id_tk_ke_toan, 'CHUYEN_KHOAN', 'DEMO-TT-A101-PARTIAL',
+       500000.00, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE @id_tk_ke_toan IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM THANH_TOAN
+    WHERE nguon_giao_dich = 'CHUYEN_KHOAN'
+      AND ma_giao_dich_ngoai = 'DEMO-TT-A101-PARTIAL'
+)
+AND EXISTS (
+    SELECT 1 FROM KHOAN_PHAI_NOP k
+    WHERE k.id_khoan_nop = @id_khoan_a101 AND k.so_tien >= 500000.00
+);
+
+SET @id_thanh_toan_mau = (
+    SELECT id_thanh_toan FROM THANH_TOAN
+    WHERE nguon_giao_dich = 'CHUYEN_KHOAN'
+      AND ma_giao_dich_ngoai = 'DEMO-TT-A101-PARTIAL'
+);
+
+INSERT INTO PHAN_BO_THANH_TOAN (id_thanh_toan, id_khoan_nop, so_tien_phan_bo)
+SELECT @id_thanh_toan_mau, @id_khoan_a101, 500000.00
+WHERE @id_thanh_toan_mau IS NOT NULL AND @id_khoan_a101 IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM PHAN_BO_THANH_TOAN
+      WHERE id_thanh_toan = @id_thanh_toan_mau
+        AND id_khoan_nop = @id_khoan_a101
+  );
+
+INSERT INTO MINH_CHUNG (
+    id_khoan_nop, id_can_ho, id_nguoi_gui, id_thanh_toan,
+    thong_tin_giao_dich, nguon_giao_dich, ma_giao_dich_ngoai,
+    so_tien_khai_bao, trang_thai, gui_luc
+)
+SELECT @id_khoan_a101, @id_a101, @id_tk_cu_dan, @id_thanh_toan_mau,
+       'Seed giao dịch chuyển khoản một phần phí quản lý', 'CHUYEN_KHOAN',
+       'DEMO-TT-A101-PARTIAL', 500000.00, 'DA_CHAP_NHAN', CURRENT_TIMESTAMP
+WHERE @id_tk_cu_dan IS NOT NULL AND @id_thanh_toan_mau IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM MINH_CHUNG WHERE id_thanh_toan = @id_thanh_toan_mau
+  )
+  AND EXISTS (
+      SELECT 1 FROM PHAN_BO_THANH_TOAN
+      WHERE id_thanh_toan = @id_thanh_toan_mau AND id_khoan_nop = @id_khoan_a101
+  );
+
+INSERT INTO BIEN_NHAN (id_thanh_toan, so_bien_nhan, duong_dan_tep, phat_hanh_luc)
+SELECT @id_thanh_toan_mau, 'DEMO-BN-A101-PARTIAL', '/receipts/DEMO-BN-A101-PARTIAL', CURRENT_TIMESTAMP
+WHERE @id_thanh_toan_mau IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM BIEN_NHAN WHERE id_thanh_toan = @id_thanh_toan_mau
+) AND EXISTS (
+    SELECT 1 FROM PHAN_BO_THANH_TOAN WHERE id_thanh_toan = @id_thanh_toan_mau
+);

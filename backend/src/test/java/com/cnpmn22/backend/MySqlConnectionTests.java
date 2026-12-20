@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import com.cnpmn22.backend.repository.CollectionReportRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,6 +18,9 @@ class MySqlConnectionTests {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    CollectionReportRepository collectionReports;
 
     @Test
     void connectsToMySqlWithFullSchema() {
@@ -68,6 +72,27 @@ class MySqlConnectionTests {
                 WHERE tk.ten_dang_nhap = 'resident.demo' AND h.ma_can_ho = 'A101'
                   AND q.cap_luc <= CURRENT_TIMESTAMP
                   AND (q.thu_hoi_luc IS NULL OR q.thu_hoi_luc > CURRENT_TIMESTAMP)
+                """, Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void seededTransactionProducesCorrectCollectionReportTotals() {
+        Long periodId = jdbc.queryForObject("""
+                SELECT id_ky_thu FROM KY_THU
+                WHERE ma_ky = CONCAT('DEMO-', DATE_FORMAT(CURRENT_DATE, '%Y-%m'))
+                """, Long.class);
+
+        var rows = collectionReports.summarize(periodId, null);
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst().receivableAmount()).isEqualByComparingTo("3450000.00");
+        assertThat(rows.getFirst().collectedAmount()).isEqualByComparingTo("500000.00");
+        assertThat(rows.getFirst().outstandingAmount()).isEqualByComparingTo("2950000.00");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM THANH_TOAN t
+                JOIN PHAN_BO_THANH_TOAN pb ON pb.id_thanh_toan = t.id_thanh_toan
+                WHERE t.ma_giao_dich_ngoai = 'DEMO-TT-A101-PARTIAL'
+                  AND pb.so_tien_phan_bo = 500000.00
                 """, Integer.class)).isEqualTo(1);
     }
 }
