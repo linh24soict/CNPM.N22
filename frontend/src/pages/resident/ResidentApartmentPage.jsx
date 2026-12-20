@@ -18,8 +18,7 @@ import {
   BankOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import propertyApi from '../services/propertyApi';
-
+import propertyApi from '../../api/propertyApi';
 const { Title, Text } = Typography;
 
 const PRIMARY_GREEN = '#16332e';

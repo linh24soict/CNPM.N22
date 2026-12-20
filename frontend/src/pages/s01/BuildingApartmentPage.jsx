@@ -25,7 +25,7 @@ import {
   DeleteOutlined,
   EditOutlined,
 } from '@ant-design/icons';
-import propertyApi from '../services/propertyApi';
+import propertyApi from '../../api/propertyApi';
 
 const { Title, Text } = Typography;
 
