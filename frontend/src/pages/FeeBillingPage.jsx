@@ -415,6 +415,7 @@ export default function FeeBillingPage({ currentUser }) {
       tuNgay: values.tuNgay.format('YYYY-MM-DD'),
       denNgay: values.denNgay ? values.denNgay.format('YYYY-MM-DD') : null,
       phamViApDung: values.phamViApDung,
+      canHoIds: values.phamViApDung === 'TUY_CHON' ? values.canHoIds || [] : [],
       soCanHoApDung: values.phamViApDung === 'TOAN_BO' ? APARTMENTS_LIST.length : values.canHoIds?.length || 0,
       trangThai: 'DANG_HIEU_LUC',
     };
@@ -536,6 +537,19 @@ export default function FeeBillingPage({ currentUser }) {
     periodForm.resetFields();
     message.success(`Đã lập ${newPeriod.tenKy}`);
   };
+    const handleClosePeriod = (periodId) => {
+    const target = billingPeriods.find((p) => p.id === periodId);
+    if (!target || target.trangThai === 'DA_CHOT') return;
+    setBillingPeriods((prev) =>
+      prev.map((p) =>
+        p.id === periodId
+          ? { ...p, trangThai: 'DA_CHOT', chotLuc: dayjs().format('YYYY-MM-DD HH:mm') }
+          : p
+      )
+    );
+    message.success(`Đã đóng/chốt ${target.tenKy}`);
+  };
+
 
   // Tab 3: Ghi nhận khoản đóng góp tự nguyện theo hộ gia đình
   const handleAddVoluntaryContribution = (values) => {
@@ -587,17 +601,22 @@ export default function FeeBillingPage({ currentUser }) {
     });
   }, [obligations, selectedPeriodFilter, obligationStatusFilter, obligationKeyword]);
 
-  const billingSummary = useMemo(() => {
+    const billingSummary = useMemo(() => {
     let tongPhaiThuBatBuoc = 0;
     let daThuBatBuoc = 0;
     let tongDongGopTuNguyen = 0;
+    const paidApartmentSet = new Set();
+    const totalApartmentSet = new Set();
 
     filteredObligations.forEach((item) => {
+      totalApartmentSet.add(item.canHoId);
       if (item.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP') {
         tongDongGopTuNguyen += item.daNop;
+        if (item.daNop > 0) paidApartmentSet.add(item.canHoId);
       } else {
         tongPhaiThuBatBuoc += item.thanhTien;
         daThuBatBuoc += item.daNop;
+        if (item.trangThai === 'DA_NOP_DU') paidApartmentSet.add(item.canHoId);
       }
     });
 
@@ -606,8 +625,11 @@ export default function FeeBillingPage({ currentUser }) {
       daThuBatBuoc,
       conNoBatBuoc: Math.max(0, tongPhaiThuBatBuoc - daThuBatBuoc),
       tongDongGopTuNguyen,
+      soHoDaNop: paidApartmentSet.size,
+      tongSoHo: totalApartmentSet.size,
     };
   }, [filteredObligations]);
+
 
   // TAB 1: Danh mục & Cấu hình khoản thu
   const renderTabConfigs = () => (
@@ -966,7 +988,7 @@ export default function FeeBillingPage({ currentUser }) {
             <Statistic
               title="Quỹ đóng góp tự nguyện đã vận động"
               value={billingSummary.tongDongGopTuNguyen}
-              suffix="đ"
+              suffix={`đ (${billingSummary.soHoDaNop}/${billingSummary.tongSoHo} hộ đã nộp)`}
               prefix={<TeamOutlined />}
               valueStyle={{ color: '#0958d9' }}
             />
@@ -1005,8 +1027,18 @@ export default function FeeBillingPage({ currentUser }) {
                   message.success('Đã gửi thông báo thu tiền tới các hộ có khoản chưa nộp')
                 }
               >
-                Gửi thông báo thu tiền
+                 Gửi thông báo thu tiền
               </Button>
+              {selectedPeriodFilter !== 'ALL' &&
+                billingPeriods.find((p) => p.id === selectedPeriodFilter)?.trangThai === 'DANG_MO' && (
+                  <Button
+                    danger
+                    icon={<CheckCircleOutlined />}
+                    onClick={() => handleClosePeriod(selectedPeriodFilter)}
+                  >
+                    Đóng kỳ thu
+                  </Button>
+                )}
             </Space>
           )
         }
@@ -1257,13 +1289,37 @@ export default function FeeBillingPage({ currentUser }) {
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item
+                            <Form.Item
                 name="donGia"
                 label="Đơn giá (VNĐ/m²/tháng)"
                 rules={[
                   {
                     required: selectedFeeType?.nhomKhoanThu !== 'TU_NGUYEN_DONG_GOP',
                     message: 'Nhập đơn giá',
+                  },
+                  {
+                    validator: (_, value) => {
+                      if (selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP' || value == null) {
+                        return Promise.resolve();
+                      }
+                      if (
+                        selectedFeeType?.nhomKhoanThu === 'BAT_BUOC_DICH_VU' &&
+                        (value < 2500 || value > 16500)
+                      ) {
+                        return Promise.reject(
+                          new Error('Phí dịch vụ phải nằm trong khoảng 2.500 – 16.500 đ/m²/tháng')
+                        );
+                      }
+                      if (
+                        selectedFeeType?.nhomKhoanThu === 'BAT_BUOC_QUAN_LY' &&
+                        value < 7000
+                      ) {
+                        return Promise.reject(
+                          new Error('Phí quản lý chung cư BlueMoon phải từ 7.000 đ/m²/tháng trở lên')
+                        );
+                      }
+                      return Promise.resolve();
+                    },
                   },
                 ]}
               >
@@ -1272,9 +1328,16 @@ export default function FeeBillingPage({ currentUser }) {
                   min={0}
                   step={500}
                   disabled={selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'}
-                  placeholder="VD: 10500"
+                  placeholder={
+                    selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
+                      ? 'Không cố định (Đóng góp tùy tâm)'
+                      : selectedFeeType?.nhomKhoanThu === 'BAT_BUOC_QUAN_LY'
+                      ? 'Từ 7.000 đ/m² trở lên'
+                      : '2.500 – 16.500 đ/m²'
+                  }
                 />
               </Form.Item>
+
             </Col>
           </Row>
 
@@ -1434,10 +1497,12 @@ export default function FeeBillingPage({ currentUser }) {
           >
             <Select
               placeholder="Chọn đợt đóng góp"
-              options={billingPeriods.map((p) => ({
-                label: `${p.tenKy} (${p.maKy})`,
-                value: p.id,
-              }))}
+              options={billingPeriods
+                .filter((p) => p.loaiKy === 'DONG_GOP_THEO_DOT')
+                .map((p) => ({
+                  label: `${p.tenKy} (${p.maKy})`,
+                  value: p.id,
+                }))}
             />
           </Form.Item>
           <Form.Item
