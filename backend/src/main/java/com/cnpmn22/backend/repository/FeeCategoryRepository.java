@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.ArrayList;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 
 import org.springframework.jdbc.core.RowCallbackHandler;
 
@@ -69,6 +70,72 @@ public class FeeCategoryRepository {
                 new MapSqlParameterSource().addValue("id", id).addValue("name", name)
                         .addValue("feeGroup", group).addValue("description", description));
     }
+
+    public RegistrationTarget registrationTarget(long categoryId, long configurationId, long periodId) {
+        return jdbc.query("""
+                SELECT l.nhom_khoan_thu, c.cach_tinh, c.don_gia, c.tu_ngay, c.den_ngay,
+                       k.tu_ngay AS period_start, k.den_ngay AS period_end, k.han_nop, k.chot_luc
+                FROM LOAI_KHOAN_THU l JOIN CAU_HINH_PHI c ON c.id_loai_thu = l.id_loai_thu
+                JOIN KY_THU k ON k.id_ky_thu = :periodId
+                WHERE l.id_loai_thu = :categoryId AND c.id_cau_hinh = :configurationId
+                """, new MapSqlParameterSource().addValue("categoryId", categoryId)
+                .addValue("configurationId", configurationId).addValue("periodId", periodId), rs -> {
+                    if (!rs.next()) return null;
+                    return new RegistrationTarget(rs.getString("nhom_khoan_thu"), rs.getString("cach_tinh"),
+                            rs.getBigDecimal("don_gia"), rs.getDate("tu_ngay").toLocalDate(),
+                            rs.getDate("den_ngay") == null ? null : rs.getDate("den_ngay").toLocalDate(),
+                            rs.getDate("period_start").toLocalDate(), rs.getDate("period_end").toLocalDate(),
+                            rs.getDate("han_nop").toLocalDate(), rs.getTimestamp("chot_luc") != null);
+                });
+    }
+
+    public boolean residentCanAccess(long accountId, long apartmentId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM QUYEN_CAN_HO WHERE id_tai_khoan = :accountId AND id_can_ho = :apartmentId
+                  AND cap_luc <= CURRENT_TIMESTAMP AND (thu_hoi_luc IS NULL OR thu_hoi_luc > CURRENT_TIMESTAMP)
+                """, new MapSqlParameterSource().addValue("accountId", accountId)
+                .addValue("apartmentId", apartmentId), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public long register(long categoryId, long configurationId, long periodId, long apartmentId,
+            BigDecimal amount, RegistrationTarget target) {
+        KeyHolder applicationKey = new GeneratedKeyHolder();
+        jdbc.update("""
+                INSERT INTO AP_DUNG_PHI(id_cau_hinh, id_can_ho, tu_ngay, den_ngay)
+                VALUES (:configurationId, :apartmentId, :startDate, :endDate)
+                """, new MapSqlParameterSource().addValue("configurationId", configurationId)
+                .addValue("apartmentId", apartmentId).addValue("startDate", target.periodStart())
+                .addValue("endDate", target.periodEnd()), applicationKey, new String[] { "id_ap_dung" });
+        Number applicationId = applicationKey.getKey();
+        if (applicationId == null) throw new IllegalStateException("Không tạo được đăng ký khoản thu");
+
+        KeyHolder payableKey = new GeneratedKeyHolder();
+        jdbc.update("""
+                INSERT INTO KHOAN_PHAI_NOP
+                  (id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien, nhom_thu_chot, can_cu_tinh_chot)
+                VALUES (:applicationId, :periodId, 1, :amount, :amount, 'TU_NGUYEN', :basis)
+                """, new MapSqlParameterSource().addValue("applicationId", applicationId.longValue())
+                .addValue("periodId", periodId).addValue("amount", amount)
+                .addValue("basis", "{\"loai\":\"TU_NGUYEN\",\"id_loai_thu\":" + categoryId
+                        + ",\"id_cau_hinh\":" + configurationId + "}"),
+                payableKey, new String[] { "id_khoan_nop" });
+        Number payableId = payableKey.getKey();
+        if (payableId == null) throw new IllegalStateException("Không tạo được khoản phải nộp");
+        return payableId.longValue();
+    }
+
+    public boolean hasRegistration(long configurationId, long periodId, long apartmentId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM KHOAN_PHAI_NOP k JOIN AP_DUNG_PHI a ON a.id_ap_dung = k.id_ap_dung
+                WHERE a.id_cau_hinh = :configurationId AND a.id_can_ho = :apartmentId AND k.id_ky_thu = :periodId
+                """, new MapSqlParameterSource().addValue("configurationId", configurationId)
+                .addValue("apartmentId", apartmentId).addValue("periodId", periodId), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public record RegistrationTarget(String feeGroup, String method, BigDecimal fixedAmount, LocalDate configStart,
+            LocalDate configEnd, LocalDate periodStart, LocalDate periodEnd, LocalDate dueDate, boolean closed) {}
 
     public List<FeeConfigurationResponse> findConfigurations(long categoryId) {
         List<FeeConfigurationResponse> configurations = jdbc.query("""
