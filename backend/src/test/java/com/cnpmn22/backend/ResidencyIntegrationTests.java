@@ -213,6 +213,89 @@ class ResidencyIntegrationTests {
                 """, Integer.class, apartment)).isZero();
     }
 
+    @Test
+    void listsAndDownloadsReceiptsOnlyForAuthorizedApartments() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String adminName = "receipt.admin." + suffix;
+        String admin = seedAndLogin(adminName, "ADMIN", null);
+        String residentName = "receipt.res." + suffix;
+        String resident = seedAndLogin(residentName, "CU_DAN", null);
+        long apartment = jdbc.queryForObject("SELECT MIN(id_can_ho) FROM CAN_HO", Long.class);
+        String number = "PT-TEST-" + suffix;
+        jdbc.update("""
+                INSERT INTO THANH_TOAN(id_can_ho,id_nguoi_xac_nhan,nguon_giao_dich,ma_giao_dich_ngoai,
+                                      so_tien_thuc_nhan,nhan_luc,xac_nhan_luc)
+                SELECT ?,id_tai_khoan,'TEST',?,100,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+                FROM TAI_KHOAN WHERE ten_dang_nhap=?
+                """, apartment, number, adminName);
+        long payment = jdbc.queryForObject("SELECT id_thanh_toan FROM THANH_TOAN WHERE ma_giao_dich_ngoai=?",
+                Long.class, number);
+        jdbc.update("""
+                INSERT INTO BIEN_NHAN(id_thanh_toan,so_bien_nhan,duong_dan_tep,phat_hanh_luc)
+                VALUES (?,?,?,CURRENT_TIMESTAMP)
+                """, payment, number, "/api/v1/receipts/" + number);
+        LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", LocalDate.class);
+        jdbc.update("""
+                INSERT INTO KY_THU(ma_ky,ten_ky,tu_ngay,den_ngay,han_nop,trang_thai)
+                VALUES (?, 'Receipt test period', ?, ?, ?, 'DANG_LAP')
+                """, number, today.minusDays(7), today.plusDays(1), today);
+        long period = jdbc.queryForObject("SELECT id_ky_thu FROM KY_THU WHERE ma_ky=?", Long.class, number);
+        String groupCode = jdbc.queryForObject(
+                "SELECT nhom_khoan_thu FROM LOAI_KHOAN_THU WHERE ma_loai='PHI_QUAN_LY'", String.class);
+        jdbc.update("INSERT INTO LOAI_KHOAN_THU(ma_loai,ten_loai,nhom_khoan_thu) VALUES (?,'Extra test fee',?)",
+                number, groupCode);
+        long fee = jdbc.queryForObject("SELECT id_loai_thu FROM LOAI_KHOAN_THU WHERE ma_loai=?", Long.class, number);
+        jdbc.update("""
+                INSERT INTO CAU_HINH_PHI(id_loai_thu,phien_ban,don_gia,cach_tinh,chu_ky,quy_tac_lam_tron,tu_ngay)
+                VALUES (?,1,50,'DIEN_TICH','THANG','LAM_TRON_2_SO',?)
+                """, fee, today.minusDays(7));
+        long configuration = jdbc.queryForObject("SELECT id_cau_hinh FROM CAU_HINH_PHI WHERE id_loai_thu=?", Long.class, fee);
+        jdbc.update("INSERT INTO AP_DUNG_PHI(id_cau_hinh,id_can_ho,tu_ngay) VALUES (?,?,?)",
+                configuration, apartment, today.minusDays(7));
+        var applications = jdbc.queryForList("""
+                SELECT a.id_ap_dung FROM AP_DUNG_PHI a JOIN CAU_HINH_PHI c ON c.id_cau_hinh=a.id_cau_hinh
+                JOIN LOAI_KHOAN_THU f ON f.id_loai_thu=c.id_loai_thu
+                WHERE a.id_can_ho=? AND f.ma_loai IN ('PHI_QUAN_LY',?) ORDER BY a.id_ap_dung
+                """, Long.class, apartment, number);
+        assertThat(applications).hasSize(2);
+        for (long application : applications) {
+            String group = jdbc.queryForObject("""
+                    SELECT f.nhom_khoan_thu FROM AP_DUNG_PHI a JOIN CAU_HINH_PHI c ON c.id_cau_hinh=a.id_cau_hinh
+                    JOIN LOAI_KHOAN_THU f ON f.id_loai_thu=c.id_loai_thu WHERE a.id_ap_dung=?
+                    """, String.class, application);
+            jdbc.update("""
+                    INSERT INTO KHOAN_PHAI_NOP(id_ap_dung,id_ky_thu,so_luong_chot,don_gia_chot,so_tien,
+                                              nhom_thu_chot,can_cu_tinh_chot)
+                    VALUES (?,?,1,50,50,?,JSON_OBJECT())
+                    """, application, period, group);
+            long payable = jdbc.queryForObject("SELECT id_khoan_nop FROM KHOAN_PHAI_NOP WHERE id_ap_dung=? AND id_ky_thu=?",
+                    Long.class, application, period);
+            jdbc.update("INSERT INTO PHAN_BO_THANH_TOAN VALUES (?,?,50)", payment, payable);
+        }
+        String path = "/receipts/" + number;
+        call(403, "GET", path + "/download", null, resident);
+        assertThat(call(200, "GET", "/receipts", null, resident)).doesNotContain(number);
+        assertThat(call(200, "GET", "/receipts?apartmentId=" + apartment, null, admin)).contains(number);
+        jdbc.update("""
+                INSERT INTO QUYEN_CAN_HO(id_tai_khoan,id_can_ho,cap_luc)
+                SELECT id_tai_khoan,?,CURRENT_TIMESTAMP FROM TAI_KHOAN WHERE ten_dang_nhap=?
+                """, apartment, residentName);
+        assertThat(call(200, "GET", path + "/details", null, resident)).contains(number, "\"receivedAmount\":100");
+        assertThat(call(200, "GET", "/receipts?periodId=" + period, null, resident))
+                .contains(number, "\"totalItems\":1");
+        assertThat(call(200, "GET", "/receipts?periodId=99999999", null, resident)).doesNotContain(number);
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path + "/download"))
+                .header("Authorization", "Bearer " + resident).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type")).contains("application/pdf");
+        assertThat(response.headers().firstValue("Content-Disposition").orElseThrow()).contains("attachment", ".pdf");
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.body())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("BlueMoon", number, "100.00 VND", "Biên nhận thanh toán", "50.00 VND");
+        }
+    }
+
     private String seedAndLogin(String username, String role, String personId) throws Exception {
         jdbc.update("""
                 INSERT INTO TAI_KHOAN(ten_dang_nhap,mat_khau_bam,trang_thai,id_ca_nhan,tao_luc)
