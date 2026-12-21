@@ -675,16 +675,13 @@ export default function FeeBillingPage({ currentUser }) {
                   size="small"
                   icon={<PlusOutlined />}
                   style={{ backgroundColor: PRIMARY_COLOR }}
-                  onClick={() => {
+                                    onClick={() => {
                     configForm.setFieldsValue({
                       cachTinh:
-  selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
-    ? 'SO_TIEN_TU_NGUYEN'
-    : 'DIEN_TICH',
-quyTacLamTron: 'LAM_TRON_NGHIN',
                         selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
-                          ? 'NONE'
-                          : 'ROUND_1000',
+                          ? 'SO_TIEN_TU_NGUYEN'
+                          : 'DIEN_TICH',
+                      quyTacLamTron: 'LAM_TRON_NGHIN',
                       phamViApDung: 'TOAN_BO',
                       tuNgay: dayjs(),
                     });
@@ -818,17 +815,15 @@ quyTacLamTron: 'LAM_TRON_NGHIN',
           </Col>
           <Col xs={24} md={8}>
             <Text strong>Phạm vi tòa nhà:</Text>
-            <Select
-              style={{ width: '100%', marginTop: 4 }}
-              value={calcBuildingFilter}
-              onChange={setCalcBuildingFilter}
-              options={[
-options={[
-  { label: 'Tất cả tòa nhà (BlueMoon)', value: 'ALL' },
-  ...buildings.map((b) => ({ label: `${b.code} - ${b.name}`, value: b.id })),
-]}
-              ]}
-            />
+                     <Select
+           style={{ width: '100%', marginTop: 4 }}
+           value={calcBuildingFilter}
+           onChange={setCalcBuildingFilter}
+           options={[
+             { label: 'Tất cả tòa nhà (BlueMoon)', value: 'ALL' },
+             ...buildings.map((b) => ({ label: `${b.code} - ${b.name}`, value: b.id })),
+           ]}
+         />
           </Col>
           <Col xs={24} md={8}>
             <Text strong>Đơn giá đang hiệu lực:</Text>
@@ -1314,7 +1309,7 @@ options={[
   { label: 'Cố định theo căn hộ', value: 'SO_TIEN_CO_DINH' },
   { label: 'Tự nguyện theo hộ đóng góp', value: 'SO_TIEN_TU_NGUYEN' },
 ]}
-                  ]}
+                  
                 />
               </Form.Item>
             </Col>

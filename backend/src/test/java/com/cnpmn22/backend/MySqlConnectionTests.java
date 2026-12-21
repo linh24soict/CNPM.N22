@@ -73,7 +73,8 @@ class MySqlConnectionTests {
                 .isEqualByComparingTo("456000.00");
         assertThat(jdbc.queryForObject("SELECT fn_tien_gui_xe(1, 456500, 'LAM_TRON_NGHIN')", BigDecimal.class))
                 .isEqualByComparingTo("457000.00");
-        assertThat(jdbc.queryForObject("SELECT fn_tien_gui_xe(1.001, 456.55, 'LAM_TRON_2_SO')", BigDecimal.class))
+               assertThat(jdbc.queryForObject("SELECT fn_tien_gui_xe(1.001, 456.55, 'LAM_TRON_2_SO')", BigDecimal.class))
                 .isEqualByComparingTo("457.01");
-    }}
+    }
+}
 
