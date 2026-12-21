@@ -165,11 +165,17 @@ public class AreaFeeService {
     }
 
     private BigDecimal round(BigDecimal amount, String roundingRule) {
-        if ("LAM_TRON_DONG".equals(roundingRule)) {
+        if ("LAM_TRON_DONG".equals(roundingRule) || "DONG".equals(roundingRule)) {
             return amount.setScale(0, RoundingMode.HALF_UP);
         }
-        if ("LAM_TRON_2_SO".equals(roundingRule)) {
+        // Continue calculating historical configurations while new configurations
+        // are restricted to whole-dong or thousand-dong rounding.
+        if ("LAM_TRON_2_SO".equals(roundingRule) || "HAI_SO_THAP_PHAN".equals(roundingRule)) {
             return amount.setScale(2, RoundingMode.HALF_UP);
+        }
+        if ("LAM_TRON_NGHIN".equals(roundingRule)) {
+            return amount.divide(BigDecimal.valueOf(1000), 0, RoundingMode.HALF_UP)
+                    .multiply(BigDecimal.valueOf(1000)).setScale(0, RoundingMode.UNNECESSARY);
         }
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Quy tắc làm tròn không hợp lệ");
     }
