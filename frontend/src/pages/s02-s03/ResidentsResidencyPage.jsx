@@ -28,9 +28,8 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import residencyApi from '../api/residencyApi';
-import propertyApi from '../api/propertyApi';
-
+import residencyApi from '../../api/residencyApi';
+import propertyApi from '../../api/propertyApi';
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
 

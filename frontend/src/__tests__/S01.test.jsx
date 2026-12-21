@@ -2,18 +2,25 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import BuildingApartmentPage from './BuildingApartmentPage';
-import ResidentApartmentPage from '../resident/ResidentApartmentPage';
-import propertyApi from '../../api/propertyApi';
-import residencyApi from '../../api/residencyApi';
+import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
+import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import propertyApi from '../api/propertyApi';
+import residencyApi from '../api/residencyApi';
 
-vi.mock('../../api/propertyApi', () => ({
+vi.mock('../api/propertyApi', () => ({
   default: {
     getBuildings: vi.fn(),
     getApartments: vi.fn(),
     getApartmentById: vi.fn(),
   },
 }));
+
+vi.mock('../api/residencyApi', () => ({
+  default: {
+    getResidentById: vi.fn(),
+  },
+}));
+
 
 vi.mock('../../api/residencyApi', () => ({
   default: {

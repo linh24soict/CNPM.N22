@@ -1,5 +1,3 @@
-import ResidentsResidencyPage from '../pages/ResidentsResidencyPage';
-
 import React, { useState } from 'react';
 import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge, Avatar, Dropdown } from 'antd';
 import {
@@ -26,6 +24,7 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 

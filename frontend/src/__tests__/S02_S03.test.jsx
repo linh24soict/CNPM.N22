@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import ResidentsResidencyPage from '../pages/ResidentsResidencyPage';
+import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
 import residencyApi from '../api/residencyApi';
 import propertyApi from '../api/propertyApi';
