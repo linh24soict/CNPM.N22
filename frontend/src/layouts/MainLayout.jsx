@@ -24,6 +24,8 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import PaymentHistoryPage from '../pages/resident/PaymentHistoryPage';
+import FeeReportsPage from '../pages/s13/FeeReportsPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -189,18 +191,21 @@ export default function MainLayout({ user, onLogout, children }) {
             </Space>
           </Header>
 
-<Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
-  {selectedKey === 'uc18-accounts' ? (
-    <UserManagementPage />
-  ) : selectedKey === 'uc01-buildings' ? (
-    <BuildingApartmentPage currentUser={currentUser} />
-  ) : selectedKey === 'uc17-profile' ? (
-    <ResidentApartmentPage />
-  ) : (
-    children
-  )}
-</Content>
-
+          <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
+            {selectedKey === 'uc18-accounts' ? (
+              <UserManagementPage />
+            ) : selectedKey === 'uc01-buildings' ? (
+              <BuildingApartmentPage currentUser={currentUser} />
+            ) : selectedKey === 'uc17-profile' ? (
+              <ResidentApartmentPage />
+            ) : selectedKey === 'uc12-history' ? (
+              <PaymentHistoryPage />
+            ) : selectedKey === 'uc13-reports' ? (
+              <FeeReportsPage currentUser={currentUser} />
+            ) : (
+              children
+            )}
+          </Content>
 
         </Layout>
       </Layout>
