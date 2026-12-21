@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Card,
   Descriptions,
@@ -11,6 +11,8 @@ import {
   Select,
   Alert,
   Empty,
+  Spin,
+  message,
 } from 'antd';
 import {
   UserOutlined,
@@ -20,6 +22,8 @@ import {
   InfoCircleOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import propertyApi from '../../api/propertyApi';
+import residencyApi from '../../api/residencyApi';
 
 const { Title, Text } = Typography;
 
@@ -47,160 +51,149 @@ const BUILDING_STATUS_META = {
   NGUNG_HOAT_DONG: { label: 'Ngưng hoạt động', color: 'red' },
 };
 
-const MOCK_RESIDENT_PERSON = {
-  id: '2001',
-  fullName: 'Nguyễn Văn An',
-  cccd: '001085012345',
-  dateOfBirth: '1985-05-12',
-  phone: '0901234567',
-  email: 'an.nv@gmail.com',
+const formatDate = (raw) => {
+  if (!raw) return '—';
+  const d = dayjs(raw);
+  return d.isValid() ? d.format('DD/MM/YYYY') : String(raw);
 };
-
-const MOCK_RESIDENT_APARTMENTS = [
-  {
-    quyenCanHoId: '9001',
-    ngayCapQuyen: '2023-04-16',
-    canHo: {
-      id: '1205',
-      maCanHo: 'A-1205',
-      tang: 12,
-      dienTich: 85.5,
-      trangThaiSuDung: 'OCCUPIED',
-    },
-    toaNha: {
-      id: '1',
-      maToaNha: 'Tòa A',
-      tenToaNha: 'BlueMoon Tower 1',
-      diaChi: 'Khu đô thị BlueMoon, Hà Nội',
-      trangThai: 'DANG_HOAT_DONG',
-    },
-    hoGiaDinh: {
-      id: '1042',
-      maHoGiaDinh: 'Hộ GĐ-042',
-      chuHoTen: 'Nguyễn Văn An',
-      ngayLapHo: '2023-04-16',
-      trangThaiHo: 'DANG_CU_TRU',
-      thanhVien: [
-        {
-          id: '3001',
-          caNhanId: '2001',
-          hoTen: 'Nguyễn Văn An',
-          cccd: '001085012345',
-          ngaySinh: '1985-05-12',
-          quanHeVoiChuHo: 'Chủ hộ',
-          laChuHo: true,
-          trangThaiCuTru: 'THUONG_TRU',
-          ngayBatDau: '2023-04-16',
-          ngayKetThuc: null,
-        },
-        {
-          id: '3002',
-          caNhanId: '2002',
-          hoTen: 'Trần Thị Bình',
-          cccd: '001188054321',
-          ngaySinh: '1988-08-20',
-          quanHeVoiChuHo: 'Vợ',
-          laChuHo: false,
-          trangThaiCuTru: 'THUONG_TRU',
-          ngayBatDau: '2023-04-16',
-          ngayKetThuc: null,
-        },
-        {
-          id: '3003',
-          caNhanId: '2003',
-          hoTen: 'Nguyễn Minh Khôi',
-          cccd: '001215009876',
-          ngaySinh: '2015-03-10',
-          quanHeVoiChuHo: 'Con',
-          laChuHo: false,
-          trangThaiCuTru: 'THUONG_TRU',
-          ngayBatDau: '2023-04-16',
-          ngayKetThuc: null,
-        },
-      ],
-    },
-  },
-];
 
 export default function ResidentApartmentPage({ currentUser }) {
   const user = useMemo(() => {
     if (currentUser) return currentUser;
     try {
       const saved = localStorage.getItem('bm_user');
-      return saved ? JSON.parse(saved) : { role: 'RESIDENT', username: 'resident.demo', fullName: 'Nguyễn Văn An' };
+      return saved ? JSON.parse(saved) : { role: 'RESIDENT' };
     } catch {
-      return { role: 'RESIDENT', username: 'resident.demo', fullName: 'Nguyễn Văn An' };
+      return { role: 'RESIDENT' };
     }
   }, [currentUser]);
 
-  const [selectedApartmentId, setSelectedApartmentId] = useState(
-    MOCK_RESIDENT_APARTMENTS[0]?.canHo.id || null
+  const [apartments, setApartments] = useState([]);
+  const [selectedApartmentId, setSelectedApartmentId] = useState(null);
+  const [apartmentDetail, setApartmentDetail] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchInitial = async () => {
+      setLoading(true);
+      try {
+        const aptPromise = propertyApi.getApartments({ page: 1, size: 100 });
+        const profilePromise = user?.personId
+          ? residencyApi.getResidentById(user.personId).catch(() => null)
+          : Promise.resolve(null);
+
+        const [aptRes, profileRes] = await Promise.all([aptPromise, profilePromise]);
+        if (!isMounted) return;
+
+        const items = (aptRes?.data?.items || []).map((a) => ({
+          ...a,
+          id: String(a.id || a.apartmentId),
+          code: a.code || a.apartmentCode,
+        }));
+        setApartments(items);
+        setSelectedApartmentId((prev) =>
+          prev && items.some((a) => a.id === prev) ? prev : items[0]?.id || null
+        );
+        if (profileRes?.data) {
+          setProfile(profileRes.data);
+        }
+      } catch (err) {
+        if (isMounted) {
+          message.error(err?.message || 'Không tải được thông tin căn hộ của bạn');
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+    fetchInitial();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.personId]);
+
+  useEffect(() => {
+    if (!selectedApartmentId) {
+      setApartmentDetail(null);
+      return;
+    }
+    let isMounted = true;
+    const fetchDetail = async () => {
+      setDetailLoading(true);
+      try {
+        const res = await propertyApi.getApartmentById(selectedApartmentId);
+        if (isMounted) {
+          setApartmentDetail(res?.data || null);
+        }
+      } catch {
+        if (isMounted) setApartmentDetail(null);
+      } finally {
+        if (isMounted) setDetailLoading(false);
+      }
+    };
+    fetchDetail();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedApartmentId]);
+
+  const currentApt = useMemo(
+    () =>
+      apartments.find((item) => item.id === selectedApartmentId) ||
+      apartments[0] ||
+      null,
+    [apartments, selectedApartmentId]
   );
 
-  const currentRecord = useMemo(
-    () =>
-      MOCK_RESIDENT_APARTMENTS.find((item) => item.canHo.id === selectedApartmentId) ||
-      MOCK_RESIDENT_APARTMENTS[0] ||
-      null,
-    [selectedApartmentId]
-  );
+  const residentsInApartment = useMemo(() => {
+    const list = apartmentDetail?.residents || [];
+    return list.map((r) => ({
+      id: String(r.residentId ?? r.id),
+      fullName: r.fullName || '—',
+      relationship: r.relationship || 'Thành viên',
+      phone: r.phone || '—',
+      isHead:
+        (r.relationship || '').toLowerCase() === 'chủ hộ' ||
+        (r.relationship || '').toUpperCase() === 'SELF',
+    }));
+  }, [apartmentDetail]);
 
   const memberColumns = [
     {
       title: 'Họ và tên',
-      dataIndex: 'hoTen',
-      key: 'hoTen',
+      dataIndex: 'fullName',
+      key: 'fullName',
       render: (text, record) => (
         <Space>
           <Text strong>{text}</Text>
-          {record.laChuHo && <Tag color="gold">Chủ hộ</Tag>}
+          {record.isHead && <Tag color="gold">Chủ hộ</Tag>}
         </Space>
       ),
     },
     {
-      title: 'Số CCCD',
-      dataIndex: 'cccd',
-      key: 'cccd',
-      render: (val) => val || '—',
-    },
-    {
-      title: 'Ngày sinh',
-      dataIndex: 'ngaySinh',
-      key: 'ngaySinh',
-      render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : '—'),
-    },
-    {
       title: 'Quan hệ với chủ hộ',
-      dataIndex: 'quanHeVoiChuHo',
-      key: 'quanHeVoiChuHo',
+      dataIndex: 'relationship',
+      key: 'relationship',
     },
     {
-      title: 'Trạng thái cư trú',
-      dataIndex: 'trangThaiCuTru',
-      key: 'trangThaiCuTru',
-      render: (st, record) => {
-        const meta = RESIDENCY_STATUS_META[st] || { label: st, color: 'default' };
-        return (
-          <Space direction="vertical" size={0}>
-            <Tag color={meta.color}>{meta.label}</Tag>
-            {record.ngayKetThuc && st !== 'THUONG_TRU' && (
-              <Text type="secondary" style={{ fontSize: 11 }}>
-                Đến: {dayjs(record.ngayKetThuc).format('DD/MM/YYYY')}
-              </Text>
-            )}
-          </Space>
-        );
-      },
-    },
-    {
-      title: 'Ngày bắt đầu',
-      dataIndex: 'ngayBatDau',
-      key: 'ngayBatDau',
-      render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : '—'),
+      title: 'Số điện thoại',
+      dataIndex: 'phone',
+      key: 'phone',
+      render: (val) => val || '—',
     },
   ];
 
-  if (!currentRecord) {
+  if (loading) {
+    return (
+      <Card style={{ textAlign: 'center', padding: '40px 0' }}>
+        <Spin size="large" />
+      </Card>
+    );
+  }
+
+  if (!currentApt) {
     return (
       <Card>
         <Empty description="Tài khoản của bạn hiện chưa được cấp quyền gắn với căn hộ nào. Vui lòng liên hệ Ban quản lý." />
@@ -208,8 +201,16 @@ export default function ResidentApartmentPage({ currentUser }) {
     );
   }
 
-  const aptMeta = APT_STATUS_META[currentRecord.canHo.trangThaiSuDung] || { label: 'Đang ở', color: 'green' };
-  const bldMeta = BUILDING_STATUS_META[currentRecord.toaNha.trangThai] || { label: 'Đang hoạt động', color: 'green' };
+  const aptCode = currentApt.code || currentApt.apartmentCode || '—';
+  const buildingInfo = currentApt.building || {};
+  const aptMeta = APT_STATUS_META[currentApt.status] || { label: currentApt.status || '—', color: 'default' };
+  const bldMeta = BUILDING_STATUS_META[buildingInfo.status] || {
+    label: buildingInfo.status || 'Đang hoạt động',
+    color: 'green',
+  };
+  const profileStatusMeta = profile?.residencyStatus
+    ? RESIDENCY_STATUS_META[profile.residencyStatus] || { label: profile.residencyStatus, color: 'default' }
+    : null;
 
   return (
     <div>
@@ -232,14 +233,14 @@ export default function ResidentApartmentPage({ currentUser }) {
           </Text>
         </div>
 
-        {MOCK_RESIDENT_APARTMENTS.length > 1 && (
+        {apartments.length > 1 && (
           <Select
-            style={{ width: 220 }}
-            value={selectedApartmentId}
+            style={{ width: 240 }}
+            value={currentApt.id}
             onChange={setSelectedApartmentId}
-            options={MOCK_RESIDENT_APARTMENTS.map((item) => ({
-              value: item.canHo.id,
-              label: `Căn hộ ${item.canHo.maCanHo} (${item.toaNha.maToaNha})`,
+            options={apartments.map((item) => ({
+              value: item.id,
+              label: `Căn hộ ${item.code}${item.building?.code ? ` (${item.building.code})` : ''}`,
             }))}
           />
         )}
@@ -250,9 +251,9 @@ export default function ResidentApartmentPage({ currentUser }) {
         showIcon
         icon={<InfoCircleOutlined />}
         style={{ marginBottom: 16 }}
-        message={`Căn hộ ${currentRecord.canHo.maCanHo} được cấp quyền truy cập từ ngày ${dayjs(
-          currentRecord.ngayCapQuyen
-        ).format('DD/MM/YYYY')} (Chế độ chỉ xem — Liên hệ Ban Quản Lý khi cần cập nhật biến động cư trú)`}
+        message={`Căn hộ ${aptCode} được cấp quyền truy cập từ ngày ${formatDate(
+          currentApt.grantedAt
+        )} (Chế độ chỉ xem — Liên hệ Ban Quản Lý khi cần cập nhật biến động cư trú)`}
       />
 
       <Card
@@ -266,19 +267,26 @@ export default function ResidentApartmentPage({ currentUser }) {
       >
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
           <Descriptions.Item label="Họ và tên">
-            <Text strong>{user?.fullName || MOCK_RESIDENT_PERSON.fullName}</Text>
+            <Text strong>{profile?.fullName || user?.fullName || '—'}</Text>
           </Descriptions.Item>
           <Descriptions.Item label="Số CCCD / Định danh">
-            {MOCK_RESIDENT_PERSON.cccd}
+            {profile?.nationalId || '—'}
           </Descriptions.Item>
           <Descriptions.Item label="Ngày sinh">
-            {dayjs(MOCK_RESIDENT_PERSON.dateOfBirth).format('DD/MM/YYYY')}
+            {formatDate(profile?.dateOfBirth)}
           </Descriptions.Item>
           <Descriptions.Item label="Số điện thoại">
-            {MOCK_RESIDENT_PERSON.phone}
+            {profile?.phone || user?.phone || '—'}
           </Descriptions.Item>
-          <Descriptions.Item label="Email" span={2}>
-            {MOCK_RESIDENT_PERSON.email}
+          <Descriptions.Item label="Email">
+            {profile?.email || user?.email || '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label="Trạng thái cư trú">
+            {profileStatusMeta ? (
+              <Tag color={profileStatusMeta.color}>{profileStatusMeta.label}</Tag>
+            ) : (
+              '—'
+            )}
           </Descriptions.Item>
         </Descriptions>
       </Card>
@@ -288,39 +296,26 @@ export default function ResidentApartmentPage({ currentUser }) {
         title={
           <Space>
             <TeamOutlined style={{ color: PRIMARY_COLOR }} />
-            <span>
-              Danh sách nhân khẩu trong hộ ({currentRecord.hoGiaDinh.maHoGiaDinh})
-            </span>
+            <span>Danh sách nhân khẩu trong hộ ({aptCode})</span>
           </Space>
         }
         extra={
           <Tag color="green">
-            Tổng nhân khẩu: {currentRecord.hoGiaDinh.thanhVien.length} người
+            Tổng nhân khẩu: {residentsInApartment.length} người
           </Tag>
         }
       >
-        <Descriptions bordered size="small" column={{ xs: 1, sm: 3 }} style={{ marginBottom: 16 }}>
-          <Descriptions.Item label="Mã hộ gia đình">
-            <Text strong>{currentRecord.hoGiaDinh.maHoGiaDinh}</Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="Chủ hộ">
-            <Text strong style={{ color: PRIMARY_COLOR }}>
-              {currentRecord.hoGiaDinh.chuHoTen}
-            </Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="Ngày lập hộ">
-            {dayjs(currentRecord.hoGiaDinh.ngayLapHo).format('DD/MM/YYYY')}
-          </Descriptions.Item>
-        </Descriptions>
-
-        <Table
-          rowKey="id"
-          size="small"
-          columns={memberColumns}
-          dataSource={currentRecord.hoGiaDinh.thanhVien}
-          pagination={false}
-          scroll={{ x: 680 }}
-        />
+        <Spin spinning={detailLoading}>
+          <Table
+            rowKey="id"
+            size="small"
+            columns={memberColumns}
+            dataSource={residentsInApartment}
+            pagination={false}
+            locale={{ emptyText: 'Chưa có dữ liệu nhân khẩu đang cư trú tại căn hộ này' }}
+            scroll={{ x: 520 }}
+          />
+        </Spin>
       </Card>
 
       <Row gutter={[16, 16]}>
@@ -329,25 +324,25 @@ export default function ResidentApartmentPage({ currentUser }) {
             title={
               <Space>
                 <HomeOutlined style={{ color: PRIMARY_COLOR }} />
-                <span>Hồ sơ Căn hộ: {currentRecord.canHo.maCanHo}</span>
+                <span>Hồ sơ Căn hộ: {aptCode}</span>
               </Space>
             }
           >
             <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
               <Descriptions.Item label="Mã căn hộ">
-                <Text strong>{currentRecord.canHo.maCanHo}</Text>
+                <Text strong>{aptCode}</Text>
               </Descriptions.Item>
               <Descriptions.Item label="Vị trí tầng">
-                Tầng {currentRecord.canHo.tang}
+                {currentApt.floor != null ? `Tầng ${currentApt.floor}` : '—'}
               </Descriptions.Item>
               <Descriptions.Item label="Diện tích thông thủy">
-                {Number(currentRecord.canHo.dienTich).toFixed(1)} m²
+                {currentApt.area != null ? `${Number(currentApt.area).toFixed(1)} m²` : '—'}
               </Descriptions.Item>
               <Descriptions.Item label="Trạng thái sử dụng">
                 <Tag color={aptMeta.color}>{aptMeta.label}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Ngày cấp quyền" span={2}>
-                {dayjs(currentRecord.ngayCapQuyen).format('DD/MM/YYYY')}
+                {formatDate(currentApt.grantedAt)}
               </Descriptions.Item>
             </Descriptions>
           </Card>
@@ -364,13 +359,13 @@ export default function ResidentApartmentPage({ currentUser }) {
           >
             <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
               <Descriptions.Item label="Mã tòa nhà">
-                <Text strong>{currentRecord.toaNha.maToaNha}</Text>
+                <Text strong>{buildingInfo.code || currentApt.buildingCode || '—'}</Text>
               </Descriptions.Item>
               <Descriptions.Item label="Tên tòa nhà">
-                {currentRecord.toaNha.tenToaNha}
+                {buildingInfo.name || '—'}
               </Descriptions.Item>
               <Descriptions.Item label="Địa chỉ" span={2}>
-                {currentRecord.toaNha.diaChi || '—'}
+                {buildingInfo.address || '—'}
               </Descriptions.Item>
               <Descriptions.Item label="Trạng thái tòa nhà" span={2}>
                 <Tag color={bldMeta.color}>{bldMeta.label}</Tag>

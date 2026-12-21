@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Tabs,
   Row,
@@ -19,15 +19,17 @@ import {
   Empty,
   Alert,
   Popconfirm,
+  Spin,
   message,
 } from 'antd';
 import {
   PlusOutlined,
   EyeOutlined,
-  EditOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import residencyApi from '../api/residencyApi';
+import propertyApi from '../api/propertyApi';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -42,215 +44,77 @@ const RESIDENCY_STATUS_META = {
 };
 
 const EVENT_TYPE_META = {
+  MOVE_IN: { label: 'Chuyển đến', color: 'green' },
   CHUYEN_DEN: { label: 'Chuyển đến', color: 'green' },
+  MOVE_OUT: { label: 'Chuyển đi', color: 'gold' },
   CHUYEN_DI: { label: 'Chuyển đi', color: 'gold' },
+  UPDATE_STATUS: { label: 'Cập nhật trạng thái cư trú', color: 'blue' },
   CAP_NHAT_TRANG_THAI: { label: 'Cập nhật trạng thái cư trú', color: 'blue' },
+  CHANGE_HEAD: { label: 'Đổi chủ hộ', color: 'purple' },
   DOI_CHU_HO: { label: 'Đổi chủ hộ', color: 'purple' },
+  UPDATE_MEMBER: { label: 'Cập nhật quan hệ hộ', color: 'cyan' },
+  TEMPORARY_RESIDENCE: { label: 'Đăng ký tạm trú', color: 'blue' },
+  TEMPORARY_ABSENCE: { label: 'Khai báo tạm vắng', color: 'orange' },
 };
 
-const INITIAL_HOUSEHOLDS = [
-  {
-    id: '1042',
-    householdCode: 'Hộ GĐ-042',
-    apartmentId: '903',
-    apartmentCode: 'A-0903',
-    buildingName: 'Tòa A',
-    headPersonId: '2001',
-    headFullName: 'Nguyễn Văn An',
-    registrationDate: '2023-03-01',
-    status: 'DANG_CU_TRU',
-    note: 'Hộ gia đình sinh sống ổn định',
-    members: [
-      {
-        id: '3001',
-        personId: '2001',
-        fullName: 'Nguyễn Văn An',
-        cccd: '001085012345',
-        dateOfBirth: '1985-05-12',
-        gender: 'NAM',
-        phone: '0901234567',
-        email: 'an.nv@gmail.com',
-        relationshipToHead: 'Chủ hộ',
-        isHead: true,
-        residencyStatus: 'THUONG_TRU',
-        validFrom: '2023-03-01',
-        validTo: null,
-      },
-      {
-        id: '3002',
-        personId: '2002',
-        fullName: 'Trần Thị Bình',
-        cccd: '001188054321',
-        dateOfBirth: '1988-08-20',
-        gender: 'NU',
-        phone: '0987654321',
-        email: 'binh.tt@gmail.com',
-        relationshipToHead: 'Vợ',
-        isHead: false,
-        residencyStatus: 'THUONG_TRU',
-        validFrom: '2023-03-01',
-        validTo: null,
-      },
-      {
-        id: '3003',
-        personId: '2003',
-        fullName: 'Nguyễn Minh Khôi',
-        cccd: '001215009876',
-        dateOfBirth: '2015-03-10',
-        gender: 'NAM',
-        phone: '',
-        email: '',
-        relationshipToHead: 'Con',
-        isHead: false,
-        residencyStatus: 'THUONG_TRU',
-        validFrom: '2023-03-01',
-        validTo: null,
-      },
-    ],
-  },
-  {
-    id: '1118',
-    householdCode: 'Hộ GĐ-118',
-    apartmentId: '1204',
-    apartmentCode: 'B-1204',
-    buildingName: 'Tòa B',
-    headPersonId: '2004',
-    headFullName: 'Lê Hoàng Nam',
-    registrationDate: '2024-05-15',
-    status: 'DANG_CU_TRU',
-    note: 'Hộ thuê dài hạn có đăng ký tạm trú',
-    members: [
-      {
-        id: '3004',
-        personId: '2004',
-        fullName: 'Lê Hoàng Nam',
-        cccd: '001089098765',
-        dateOfBirth: '1989-11-04',
-        gender: 'NAM',
-        phone: '0912345678',
-        email: 'nam.lh@gmail.com',
-        relationshipToHead: 'Chủ hộ',
-        isHead: true,
-        residencyStatus: 'TAM_TRU',
-        validFrom: '2024-05-15',
-        validTo: '2026-12-31',
-      },
-      {
-        id: '3005',
-        personId: '2005',
-        fullName: 'Phạm Thu Hà',
-        cccd: '001192008765',
-        dateOfBirth: '1992-07-18',
-        gender: 'NU',
-        phone: '0988776655',
-        email: 'ha.pt@gmail.com',
-        relationshipToHead: 'Vợ',
-        isHead: false,
-        residencyStatus: 'TAM_VANG',
-        validFrom: '2026-10-01',
-        validTo: '2027-01-15',
-      },
-    ],
-  },
-  {
-    id: '1015',
-    householdCode: 'Hộ GĐ-015',
-    apartmentId: '502',
-    apartmentCode: 'A-0502',
-    buildingName: 'Tòa A',
-    headPersonId: '2006',
-    headFullName: 'Đỗ Quốc Bảo',
-    registrationDate: '2023-08-10',
-    status: 'DANG_CU_TRU',
-    note: '',
-    members: [
-      {
-        id: '3006',
-        personId: '2006',
-        fullName: 'Đỗ Quốc Bảo',
-        cccd: '001080011223',
-        dateOfBirth: '1980-02-14',
-        gender: 'NAM',
-        phone: '0909112233',
-        email: 'bao.dq@gmail.com',
-        relationshipToHead: 'Chủ hộ',
-        isHead: true,
-        residencyStatus: 'THUONG_TRU',
-        validFrom: '2023-08-10',
-        validTo: null,
-      },
-    ],
-  },
-];
+const normalizeHousehold = (h) => ({
+  id: String(h.id),
+  householdCode: h.householdCode || `Hộ #${h.id}`,
+  apartmentId: h.apartmentId != null ? String(h.apartmentId) : '',
+  apartmentCode: h.apartmentCode || '—',
+  buildingName: h.buildingName || '—',
+  headPersonId: h.headPersonId != null ? String(h.headPersonId) : null,
+  headFullName: h.headFullName || 'Chưa có chủ hộ',
+  registrationDate: h.registrationDate || null,
+  endDate: h.endDate || null,
+  memberCount: Number(h.memberCount ?? 0),
+  status:
+    h.endDate && !dayjs(h.endDate).isAfter(dayjs(), 'day')
+      ? 'DA_CHUYEN_DI'
+      : 'DANG_CU_TRU',
+});
 
-const AVAILABLE_APARTMENTS = [
-  { id: '102', apartmentCode: 'A-0102', buildingName: 'Tòa A' },
-  { id: '608', apartmentCode: 'A-0608', buildingName: 'Tòa A' },
-  { id: '1501', apartmentCode: 'B-1501', buildingName: 'Tòa B' },
-];
+const normalizeMember = (m) => ({
+  id: String(m.residentId ?? m.id),
+  personId: String(m.residentId ?? m.personId ?? m.id),
+  fullName: m.fullName || '—',
+  cccd: m.nationalId || m.cccd || '',
+  dateOfBirth: m.dateOfBirth || null,
+  gender: m.gender || null,
+  phone: m.phone || '',
+  email: m.email || '',
+  relationshipToHead: m.relationship || m.relationshipToHead || (m.isHead ? 'Chủ hộ' : 'Thành viên'),
+  isHead: Boolean(m.isHead),
+  residencyStatus: m.residencyStatus || 'THUONG_TRU',
+  status: m.status || 'ACTIVE',
+  validFrom: m.moveInDate || m.validFrom || null,
+  validTo: m.moveOutDate || m.validTo || null,
+});
 
-const INITIAL_HISTORY = [
-  {
-    id: '5001',
-    eventDate: '2026-12-10',
-    apartmentCode: 'A-0903',
-    householdId: '1042',
-    householdCode: 'Hộ GĐ-042',
-    eventType: 'CHUYEN_DEN',
-    personId: '2009',
-    personName: 'Nguyễn Phương Thảo',
-    cccd: '001318005566',
-    newStatus: 'THUONG_TRU',
-    validTo: null,
-    reason: 'Con mới sinh nhập hộ',
-    createdBy: 'admin.demo',
-  },
-  {
-    id: '5002',
-    eventDate: '2026-11-15',
-    apartmentCode: 'B-1204',
-    householdId: '1118',
-    householdCode: 'Hộ GĐ-118',
-    eventType: 'CHUYEN_DI',
-    personId: '2004',
-    personName: 'Lê Hoàng Nam',
-    cccd: '001089098765',
-    newStatus: 'DA_CHUYEN_DI',
-    validTo: null,
-    reason: 'Chuyển công tác sang quận khác',
-    createdBy: 'manager.demo',
-  },
-  {
-    id: '5003',
-    eventDate: '2026-10-02',
-    apartmentCode: 'A-0502',
-    householdId: '1015',
-    householdCode: 'Hộ GĐ-015',
-    eventType: 'CAP_NHAT_TRANG_THAI',
-    personId: '2006',
-    personName: 'Đỗ Quốc Bảo',
-    cccd: '001080011223',
-    newStatus: 'TAM_TRU',
-    validTo: '2027-04-02',
-    reason: 'Gia hạn đăng ký tạm trú & cập nhật thông tin chủ hộ',
-    createdBy: 'manager.demo',
-  },
-  {
-    id: '5004',
-    eventDate: '2023-03-01',
-    apartmentCode: 'A-0903',
-    householdId: '1042',
-    householdCode: 'Hộ GĐ-042',
-    eventType: 'CHUYEN_DEN',
-    personId: '2001',
-    personName: 'Nguyễn Văn An',
-    cccd: '001085012345',
-    newStatus: 'THUONG_TRU',
-    validTo: null,
-    reason: 'Nhận bàn giao căn hộ vào ở',
-    createdBy: 'admin.demo',
-  },
-];
+const normalizeHistoryEvent = (e) => ({
+  id: String(e.changeId ?? e.id),
+  eventDate: e.effectiveDate || e.eventDate,
+  apartmentCode: e.apartmentCode || '—',
+  householdId: e.householdId != null ? String(e.householdId) : null,
+  householdCode: e.householdCode || '—',
+  eventType: e.changeType || e.eventType,
+  personId: e.residentId != null ? String(e.residentId) : null,
+  personName: e.fullName || e.personName || '—',
+  cccd: e.nationalId || e.cccd || '',
+  newStatus:
+    e.residencyStatus ||
+    e.newStatus ||
+    (e.changeType === 'MOVE_OUT' ? 'DA_CHUYEN_DI' : null),
+  validTo: e.endDate || e.validTo || null,
+  reason:
+    e.reason ||
+    (e.changeType === 'CHANGE_HEAD' && e.relationship
+      ? `Chủ hộ mới (${e.relationship})`
+      : e.changeType === 'UPDATE_MEMBER' && e.relationship
+      ? `Đổi quan hệ thành: ${e.relationship}`
+      : '—'),
+  createdBy: e.recordedBy || e.createdBy || '',
+});
 
 export default function ResidentsResidencyPage({ currentUser }) {
   const user = useMemo(() => {
@@ -266,25 +130,30 @@ export default function ResidentsResidencyPage({ currentUser }) {
   const canEdit = user?.role === 'ADMIN' || user?.role === 'MANAGER';
 
   const [activeTab, setActiveTab] = useState('households');
-  const [households, setHouseholds] = useState(INITIAL_HOUSEHOLDS);
-  const [historyList, setHistoryList] = useState(INITIAL_HISTORY);
+  const [households, setHouseholds] = useState([]);
+  const [householdMembersMap, setHouseholdMembersMap] = useState({});
+  const [apartments, setApartments] = useState([]);
+  const [historyList, setHistoryList] = useState([]);
+
+  const [loading, setLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // Tab 1: Hồ sơ Hộ & Cư dân
   const [householdSearch, setHouseholdSearch] = useState('');
-  const [selectedHouseholdId, setSelectedHouseholdId] = useState(INITIAL_HOUSEHOLDS[0]?.id || null);
+  const [selectedHouseholdId, setSelectedHouseholdId] = useState(null);
   const [createHouseholdOpen, setCreateHouseholdOpen] = useState(false);
   const [editPersonModal, setEditPersonModal] = useState({ open: false, member: null });
 
   const [createHouseholdForm] = Form.useForm();
   const [editPersonForm] = Form.useForm();
+  const watchedCreateStatus = Form.useWatch('residencyStatus', createHouseholdForm) || 'THUONG_TRU';
 
   // Tab 2: Cập nhật biến động
   const [changeSearch, setChangeSearch] = useState('');
-  const [selectedChangeHouseholdId, setSelectedChangeHouseholdId] = useState(
-    INITIAL_HOUSEHOLDS[0]?.id || null
-  );
+  const [selectedChangeHouseholdId, setSelectedChangeHouseholdId] = useState(null);
   const [changeForm] = Form.useForm();
-  const watchedChangeType = Form.useWatch('changeType', changeForm) || 'CHUYEN_DEN';
+  const watchedChangeType = Form.useWatch('changeType', changeForm) || 'MOVE_IN';
   const watchedLeaveScope = Form.useWatch('leaveScope', changeForm) || 'SINGLE_MEMBER';
   const watchedResidencyStatus = Form.useWatch('residencyStatus', changeForm) || 'THUONG_TRU';
   const watchedTargetMemberId = Form.useWatch('targetMemberId', changeForm);
@@ -294,21 +163,102 @@ export default function ResidentsResidencyPage({ currentUser }) {
   const [historyTypeFilter, setHistoryTypeFilter] = useState('ALL');
   const [historyDateRange, setHistoryDateRange] = useState(null);
 
+  const fetchHouseholdDetail = useCallback(async (householdId) => {
+    if (!householdId) return;
+    setDetailLoading(true);
+    try {
+      const res = await residencyApi.getHouseholdById(householdId);
+      const data = res?.data;
+      if (data) {
+        const members = (data.members || []).map(normalizeMember);
+        setHouseholdMembersMap((prev) => ({ ...prev, [String(householdId)]: members }));
+        if (data.household) {
+          const updated = normalizeHousehold(data.household);
+          setHouseholds((prev) =>
+            prev.map((h) => (h.id === updated.id ? { ...h, ...updated } : h))
+          );
+        }
+      }
+    } catch (err) {
+      message.error(err?.message || 'Không tải được danh sách thành viên hộ gia đình');
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  const fetchAllData = useCallback(async (preferredHouseholdId = null) => {
+    setLoading(true);
+    try {
+      const [hhRes, aptRes, histRes] = await Promise.all([
+        residencyApi.getHouseholds({ page: 1, size: 100 }),
+        propertyApi.getApartments({ page: 1, size: 100 }),
+        residencyApi.getResidencyChanges({ page: 1, size: 100 }),
+      ]);
+
+      const hhItems = (hhRes?.data?.items || []).map(normalizeHousehold);
+      const aptItems = (aptRes?.data?.items || []).map((a) => ({
+        id: String(a.id || a.apartmentId),
+        apartmentCode: a.code || a.apartmentCode,
+        buildingName: a.building?.code || a.building?.name || a.buildingCode || '—',
+        status: a.status,
+        buildingStatus: a.building?.status,
+      }));
+      const histItems = (histRes?.data?.items || []).map(normalizeHistoryEvent);
+
+      setHouseholds(hhItems);
+      setApartments(aptItems);
+      setHistoryList(histItems);
+
+      setSelectedHouseholdId((prev) => {
+        const target = preferredHouseholdId ? String(preferredHouseholdId) : prev;
+        if (target && hhItems.some((h) => h.id === target)) return target;
+        return hhItems[0]?.id || null;
+      });
+      setSelectedChangeHouseholdId((prev) => {
+        const target = preferredHouseholdId ? String(preferredHouseholdId) : prev;
+        if (target && hhItems.some((h) => h.id === target)) return target;
+        return hhItems[0]?.id || null;
+      });
+    } catch (err) {
+      message.error(err?.message || 'Không tải được dữ liệu cư dân và cư trú');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAllData();
+  }, [fetchAllData]);
+
+  useEffect(() => {
+    if (selectedHouseholdId) {
+      fetchHouseholdDetail(selectedHouseholdId);
+    }
+  }, [selectedHouseholdId, fetchHouseholdDetail]);
+
+  useEffect(() => {
+    if (selectedChangeHouseholdId && selectedChangeHouseholdId !== selectedHouseholdId) {
+      fetchHouseholdDetail(selectedChangeHouseholdId);
+    }
+  }, [selectedChangeHouseholdId, selectedHouseholdId, fetchHouseholdDetail]);
+
   const filteredHouseholds = useMemo(() => {
     const kw = householdSearch.trim().toLowerCase();
     if (!kw) return households;
-    return households.filter(
-      (h) =>
+    return households.filter((h) => {
+      const members = householdMembersMap[h.id] || [];
+      return (
         h.householdCode.toLowerCase().includes(kw) ||
         h.apartmentCode.toLowerCase().includes(kw) ||
         h.headFullName.toLowerCase().includes(kw) ||
-        h.members.some(
+        members.some(
           (m) =>
             m.fullName.toLowerCase().includes(kw) ||
             (m.cccd && m.cccd.toLowerCase().includes(kw))
         )
-    );
-  }, [households, householdSearch]);
+      );
+    });
+  }, [households, householdMembersMap, householdSearch]);
 
   const filteredChangeHouseholds = useMemo(() => {
     const kw = changeSearch.trim().toLowerCase();
@@ -326,6 +276,11 @@ export default function ResidentsResidencyPage({ currentUser }) {
     [households, selectedHouseholdId]
   );
 
+  const selectedHouseholdMembers = useMemo(
+    () => (selectedHousehold ? householdMembersMap[selectedHousehold.id] || [] : []),
+    [selectedHousehold, householdMembersMap]
+  );
+
   const selectedChangeHousehold = useMemo(
     () => households.find((h) => h.id === selectedChangeHouseholdId) || null,
     [households, selectedChangeHouseholdId]
@@ -333,8 +288,14 @@ export default function ResidentsResidencyPage({ currentUser }) {
 
   const activeMembersInChangeHousehold = useMemo(() => {
     if (!selectedChangeHousehold) return [];
-    return selectedChangeHousehold.members.filter((m) => m.residencyStatus !== 'DA_CHUYEN_DI');
-  }, [selectedChangeHousehold]);
+    const members = householdMembersMap[selectedChangeHousehold.id] || [];
+    return members.filter((m) => m.residencyStatus !== 'DA_CHUYEN_DI' && m.status !== 'INACTIVE');
+  }, [selectedChangeHousehold, householdMembersMap]);
+
+  const nonHeadActiveMembers = useMemo(
+    () => activeMembersInChangeHousehold.filter((m) => !m.isHead),
+    [activeMembersInChangeHousehold]
+  );
 
   const selectedLeaveMember = useMemo(
     () => activeMembersInChangeHousehold.find((m) => m.id === watchedTargetMemberId) || null,
@@ -358,87 +319,54 @@ export default function ResidentsResidencyPage({ currentUser }) {
       const kw = historyKeyword.trim().toLowerCase();
       if (!kw) return true;
       return (
-        item.apartmentCode.toLowerCase().includes(kw) ||
-        item.householdCode.toLowerCase().includes(kw) ||
-        item.personName.toLowerCase().includes(kw) ||
-        (item.cccd && item.cccd.toLowerCase().includes(kw)) ||
-        (item.reason && item.reason.toLowerCase().includes(kw))
+        (item.apartmentCode || '').toLowerCase().includes(kw) ||
+        (item.householdCode || '').toLowerCase().includes(kw) ||
+        (item.personName || '').toLowerCase().includes(kw) ||
+        (item.cccd || '').toLowerCase().includes(kw) ||
+        (item.reason || '').toLowerCase().includes(kw)
       );
     });
   }, [historyList, historyTypeFilter, historyDateRange, historyKeyword]);
 
-  // Tab 1: Tạo hồ sơ hộ mới
-  const handleCreateHousehold = (values) => {
-    const apt = AVAILABLE_APARTMENTS.find((a) => a.id === values.apartmentId);
-    if (!apt) return;
-
-    const newPersonId = String(Date.now());
-    const newHouseholdId = String(Date.now() + 1);
-    const newMemberId = String(Date.now() + 2);
-    const fromDateStr = values.registrationDate.format('YYYY-MM-DD');
-
-    const newHead = {
-      id: newMemberId,
-      personId: newPersonId,
+  // Tab 1: Tạo hồ sơ hộ mới (POST /api/v1/residents)
+  const handleCreateHousehold = async (values) => {
+    const payload = {
+      apartmentId: Number(values.apartmentId),
+      householdCode: values.householdCode.trim(),
       fullName: values.fullName.trim(),
-      cccd: values.cccd.trim(),
-      dateOfBirth: values.dateOfBirth ? values.dateOfBirth.format('YYYY-MM-DD') : '',
-      gender: values.gender || 'NAM',
-      phone: values.phone ? values.phone.trim() : '',
-      email: values.email ? values.email.trim() : '',
-      relationshipToHead: 'Chủ hộ',
-      isHead: true,
+      nationalId: values.cccd.trim(),
+      dateOfBirth: values.dateOfBirth ? values.dateOfBirth.format('YYYY-MM-DD') : undefined,
+      gender: values.gender || undefined,
+      phone: values.phone?.trim() || undefined,
+      email: values.email?.trim() || undefined,
+      relationship: 'Chủ hộ',
+      moveInDate: values.registrationDate.format('YYYY-MM-DD'),
       residencyStatus: values.residencyStatus || 'THUONG_TRU',
-      validFrom: fromDateStr,
       validTo:
         values.residencyStatus !== 'THUONG_TRU' && values.validTo
           ? values.validTo.format('YYYY-MM-DD')
-          : null,
+          : undefined,
     };
 
-    const newHousehold = {
-      id: newHouseholdId,
-      householdCode: values.householdCode.trim(),
-      apartmentId: apt.id,
-      apartmentCode: apt.apartmentCode,
-      buildingName: apt.buildingName,
-      headPersonId: newPersonId,
-      headFullName: newHead.fullName,
-      registrationDate: fromDateStr,
-      status: 'DANG_CU_TRU',
-      note: '',
-      members: [newHead],
-    };
-
-    setHouseholds((prev) => [newHousehold, ...prev]);
-    setSelectedHouseholdId(newHouseholdId);
-    setSelectedChangeHouseholdId(newHouseholdId);
-
-    setHistoryList((prev) => [
-      {
-        id: String(Date.now() + 3),
-        eventDate: fromDateStr,
-        apartmentCode: apt.apartmentCode,
-        householdId: newHouseholdId,
-        householdCode: newHousehold.householdCode,
-        eventType: 'CHUYEN_DEN',
-        personId: newPersonId,
-        personName: newHead.fullName,
-        cccd: newHead.cccd,
-        newStatus: newHead.residencyStatus,
-        validTo: newHead.validTo,
-        reason: 'Thêm hồ sơ hộ gia đình mới',
-        createdBy: user?.username || 'admin.demo',
-      },
-      ...prev,
-    ]);
-
-    message.success(`Đã tạo hồ sơ ${newHousehold.householdCode} (${apt.apartmentCode})`);
-    createHouseholdForm.resetFields();
-    setCreateHouseholdOpen(false);
+    setSubmitting(true);
+    try {
+      const res = await residencyApi.createResident(payload);
+      const createdHouseholdId = res?.data?.householdId;
+      message.success(`Đã tạo hồ sơ ${payload.householdCode}`);
+      createHouseholdForm.resetFields();
+      setCreateHouseholdOpen(false);
+      await fetchAllData(createdHouseholdId);
+      if (createdHouseholdId) {
+        await fetchHouseholdDetail(createdHouseholdId);
+      }
+    } catch (err) {
+      message.error(err?.message || 'Không thể tạo hồ sơ hộ gia đình mới');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  // Tab 1: Mở modal sửa thông tin cá nhân (không ghi biến động cư trú)
+  // Tab 1: Mở modal sửa thông tin cá nhân
   const openEditPersonModal = (member) => {
     setEditPersonModal({ open: true, member });
     editPersonForm.setFieldsValue({
@@ -451,311 +379,179 @@ export default function ResidentsResidencyPage({ currentUser }) {
     });
   };
 
-  const handleSavePersonInfo = (values) => {
+  // Tab 1: Lưu sửa thông tin cá nhân (PATCH /api/v1/residents/{id})
+  const handleSavePersonInfo = async (values) => {
     const target = editPersonModal.member;
     if (!target || !selectedHousehold) return;
 
-    setHouseholds((prev) =>
-      prev.map((h) => {
-        if (h.id !== selectedHousehold.id) return h;
-        const updatedMembers = h.members.map((m) =>
-          m.id === target.id
-            ? {
-                ...m,
-                fullName: values.fullName.trim(),
-                cccd: values.cccd.trim(),
-                dateOfBirth: values.dateOfBirth ? values.dateOfBirth.format('YYYY-MM-DD') : '',
-                relationshipToHead: m.isHead ? 'Chủ hộ' : values.relationshipToHead.trim(),
-                phone: values.phone ? values.phone.trim() : '',
-                email: values.email ? values.email.trim() : '',
-              }
-            : m
-        );
-        return {
-          ...h,
-          headFullName: target.isHead ? values.fullName.trim() : h.headFullName,
-          members: updatedMembers,
-        };
-      })
-    );
+    const payload = {
+      fullName: values.fullName.trim(),
+      nationalId: values.cccd.trim(),
+      dateOfBirth: values.dateOfBirth ? values.dateOfBirth.format('YYYY-MM-DD') : undefined,
+      phone: values.phone?.trim() || '',
+      email: values.email?.trim() || null,
+    };
 
-    message.success('Đã lưu thay đổi thông tin hành chính cá nhân');
-    setEditPersonModal({ open: false, member: null });
-    editPersonForm.resetFields();
+    const nextRel = values.relationshipToHead?.trim();
+    if (!target.isHead && target.status === 'ACTIVE' && nextRel && nextRel !== target.relationshipToHead) {
+      payload.relationship = nextRel;
+    }
+
+    setSubmitting(true);
+    try {
+      await residencyApi.updateResident(target.personId, payload);
+      message.success('Đã lưu thay đổi thông tin hành chính cá nhân');
+      setEditPersonModal({ open: false, member: null });
+      editPersonForm.resetFields();
+      await fetchHouseholdDetail(selectedHousehold.id);
+      await fetchAllData(selectedHousehold.id);
+    } catch (err) {
+      message.error(err?.message || 'Không thể cập nhật thông tin cá nhân');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Tab 1: Xóa hồ sơ cá nhân (DELETE /api/v1/residents/{id})
+  const handleDeletePerson = async (record) => {
+    if (!selectedHousehold) return;
+    setSubmitting(true);
+    try {
+      await residencyApi.deleteResident(record.personId);
+      message.success(`Đã xóa hồ sơ ${record.fullName}`);
+      await fetchHouseholdDetail(selectedHousehold.id);
+      await fetchAllData(selectedHousehold.id);
+    } catch (err) {
+      message.error(err?.message || 'Không thể xóa hồ sơ cá nhân này');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // Tab 2: Ghi nhận biến động mới
-  const handleSaveMovement = (values) => {
+  const handleSaveMovement = async (values) => {
     if (!selectedChangeHousehold) {
       message.warning('Vui lòng chọn Hộ / Căn hộ cần cập nhật');
       return;
     }
 
     const eventDateStr = values.eventDate.format('YYYY-MM-DD');
-    const actor = user?.username || 'admin.demo';
 
-    // 1. Chuyển đến
-    if (values.changeType === 'CHUYEN_DEN') {
-      const newPersonId = String(Date.now());
-      const newMemberId = String(Date.now() + 1);
-      const validToStr =
-        values.residencyStatus !== 'THUONG_TRU' && values.validTo
-          ? values.validTo.format('YYYY-MM-DD')
-          : null;
+    setSubmitting(true);
+    try {
+      // 1. Chuyển đến (đăng ký thành viên mới vào hộ)
+      if (values.changeType === 'MOVE_IN') {
+        const validToStr =
+          values.residencyStatus !== 'THUONG_TRU' && values.validTo
+            ? values.validTo.format('YYYY-MM-DD')
+            : undefined;
 
-      const newMember = {
-        id: newMemberId,
-        personId: newPersonId,
-        fullName: values.fullName.trim(),
-        cccd: values.cccd.trim(),
-        dateOfBirth: values.dateOfBirth ? values.dateOfBirth.format('YYYY-MM-DD') : '',
-        gender: 'NAM',
-        phone: values.phone ? values.phone.trim() : '',
-        email: values.email ? values.email.trim() : '',
-        relationshipToHead: values.relationshipToHead.trim(),
-        isHead: false,
-        residencyStatus: values.residencyStatus || 'THUONG_TRU',
-        validFrom: eventDateStr,
-        validTo: validToStr,
-      };
-
-      setHouseholds((prev) =>
-        prev.map((h) =>
-          h.id === selectedChangeHousehold.id
-            ? { ...h, status: 'DANG_CU_TRU', members: [...h.members, newMember] }
-            : h
-        )
-      );
-
-      setHistoryList((prev) => [
-        {
-          id: String(Date.now() + 2),
-          eventDate: eventDateStr,
-          apartmentCode: selectedChangeHousehold.apartmentCode,
-          householdId: selectedChangeHousehold.id,
-          householdCode: selectedChangeHousehold.householdCode,
-          eventType: 'CHUYEN_DEN',
-          personId: newPersonId,
-          personName: newMember.fullName,
-          cccd: newMember.cccd,
-          newStatus: newMember.residencyStatus,
+        await residencyApi.createResident({
+          apartmentId: Number(selectedChangeHousehold.apartmentId),
+          householdId: Number(selectedChangeHousehold.id),
+          fullName: values.fullName.trim(),
+          nationalId: values.cccd.trim(),
+          dateOfBirth: values.dateOfBirth ? values.dateOfBirth.format('YYYY-MM-DD') : undefined,
+          phone: values.phone?.trim() || undefined,
+          email: values.email?.trim() || undefined,
+          relationship: values.relationshipToHead.trim(),
+          moveInDate: eventDateStr,
+          residencyStatus: values.residencyStatus || 'THUONG_TRU',
           validTo: validToStr,
-          reason: values.reason.trim(),
-          createdBy: actor,
-        },
-        ...prev,
-      ]);
-
-      message.success(`Đã ghi nhận ${newMember.fullName} chuyển đến hộ`);
-      changeForm.resetFields();
-      return;
-    }
-
-    // 2. Chuyển đi
-    if (values.changeType === 'CHUYEN_DI') {
-      if (values.leaveScope === 'WHOLE_HOUSEHOLD') {
-        const activeMembers = selectedChangeHousehold.members.filter(
-          (m) => m.residencyStatus !== 'DA_CHUYEN_DI'
-        );
-        if (activeMembers.length === 0) {
-          message.warning('Hộ này không còn nhân khẩu đang cư trú');
-          return;
-        }
-
-        setHouseholds((prev) =>
-          prev.map((h) =>
-            h.id === selectedChangeHousehold.id
-              ? {
-                  ...h,
-                  status: 'DA_CHUYEN_DI',
-                  members: h.members.map((m) => ({
-                    ...m,
-                    residencyStatus: 'DA_CHUYEN_DI',
-                    validTo: eventDateStr,
-                  })),
-                }
-              : h
-          )
-        );
-
-        const logs = activeMembers.map((m, i) => ({
-          id: String(Date.now() + i + 1),
-          eventDate: eventDateStr,
-          apartmentCode: selectedChangeHousehold.apartmentCode,
-          householdId: selectedChangeHousehold.id,
-          householdCode: selectedChangeHousehold.householdCode,
-          eventType: 'CHUYEN_DI',
-          personId: m.personId,
-          personName: m.fullName,
-          cccd: m.cccd,
-          newStatus: 'DA_CHUYEN_DI',
-          validTo: null,
-          reason: `[Chuyển đi cả hộ gia đình] ${values.reason.trim()}`,
-          createdBy: actor,
-        }));
-
-        setHistoryList((prev) => [...logs, ...prev]);
-        message.success(`Đã ghi nhận chuyển đi cả hộ ${selectedChangeHousehold.householdCode}`);
-        changeForm.resetFields();
-        return;
+        });
+        message.success(`Đã ghi nhận ${values.fullName.trim()} chuyển đến hộ`);
       }
 
-      const target = selectedChangeHousehold.members.find((m) => m.id === values.targetMemberId);
-      if (!target) return;
-
-      const remaining = selectedChangeHousehold.members.filter(
-        (m) => m.id !== target.id && m.residencyStatus !== 'DA_CHUYEN_DI'
-      );
-      if (target.isHead && remaining.length > 0 && !values.replacementHeadId) {
-        message.error('Thành viên rời hộ đang là Chủ hộ, vui lòng chọn Chủ hộ thay thế');
-        return;
-      }
-
-      setHouseholds((prev) =>
-        prev.map((h) => {
-          if (h.id !== selectedChangeHousehold.id) return h;
-          let nextHeadId = h.headPersonId;
-          let nextHeadName = h.headFullName;
-          const updatedMembers = h.members.map((m) => {
-            if (m.id === target.id) {
-              return { ...m, isHead: false, residencyStatus: 'DA_CHUYEN_DI', validTo: eventDateStr };
-            }
-            if (target.isHead && m.id === values.replacementHeadId) {
-              nextHeadId = m.personId;
-              nextHeadName = m.fullName;
-              return { ...m, isHead: true, relationshipToHead: 'Chủ hộ' };
-            }
-            return m;
+      // 2. Chuyển đi
+      if (values.changeType === 'MOVE_OUT') {
+        if (values.leaveScope === 'WHOLE_HOUSEHOLD') {
+          if (activeMembersInChangeHousehold.length === 0) {
+            message.warning('Hộ này không còn nhân khẩu đang cư trú');
+            return;
+          }
+          await residencyApi.moveOutHousehold(selectedChangeHousehold.id, {
+            effectiveDate: eventDateStr,
+            reason: values.reason.trim(),
           });
-          return {
-            ...h,
-            status: remaining.length === 0 ? 'DA_CHUYEN_DI' : h.status,
-            headPersonId: nextHeadId,
-            headFullName: nextHeadName,
-            members: updatedMembers,
-          };
-        })
-      );
+          message.success(`Đã ghi nhận chuyển đi cả hộ ${selectedChangeHousehold.householdCode}`);
+        } else {
+          const target = activeMembersInChangeHousehold.find((m) => m.id === values.targetMemberId);
+          if (!target) return;
 
-      setHistoryList((prev) => [
-        {
-          id: String(Date.now() + 1),
-          eventDate: eventDateStr,
-          apartmentCode: selectedChangeHousehold.apartmentCode,
-          householdId: selectedChangeHousehold.id,
-          householdCode: selectedChangeHousehold.householdCode,
-          eventType: 'CHUYEN_DI',
-          personId: target.personId,
-          personName: target.fullName,
-          cccd: target.cccd,
-          newStatus: 'DA_CHUYEN_DI',
-          validTo: null,
+          const remaining = activeMembersInChangeHousehold.filter((m) => m.id !== target.id);
+          if (target.isHead && remaining.length > 0 && !values.replacementHeadId) {
+            message.error('Thành viên rời hộ đang là Chủ hộ, vui lòng chọn Chủ hộ thay thế');
+            return;
+          }
+
+          await residencyApi.recordChange({
+            residentId: Number(target.personId),
+            apartmentId: Number(selectedChangeHousehold.apartmentId),
+            householdId: Number(selectedChangeHousehold.id),
+            changeType: 'MOVE_OUT',
+            effectiveDate: eventDateStr,
+            reason: values.reason.trim(),
+            replacementHeadId:
+              target.isHead && values.replacementHeadId
+                ? Number(values.replacementHeadId)
+                : undefined,
+          });
+          message.success(`Đã ghi nhận ${target.fullName} chuyển đi khỏi hộ`);
+        }
+      }
+
+      // 3. Cập nhật trạng thái cư trú (Thường trú / Tạm trú / Tạm vắng)
+      if (values.changeType === 'UPDATE_STATUS') {
+        const target = activeMembersInChangeHousehold.find((m) => m.id === values.targetMemberId);
+        if (!target) return;
+
+        const validToStr =
+          values.residencyStatus !== 'THUONG_TRU' && values.validTo
+            ? values.validTo.format('YYYY-MM-DD')
+            : undefined;
+
+        await residencyApi.recordChange({
+          residentId: Number(target.personId),
+          apartmentId: Number(selectedChangeHousehold.apartmentId),
+          householdId: Number(selectedChangeHousehold.id),
+          changeType: 'UPDATE_STATUS',
+          effectiveDate: eventDateStr,
+          residencyStatus: values.residencyStatus,
+          endDate: validToStr,
           reason: values.reason.trim(),
-          createdBy: actor,
-        },
-        ...prev,
-      ]);
+        });
+        message.success(`Đã cập nhật trạng thái cư trú cho ${target.fullName}`);
+      }
 
-      message.success(`Đã ghi nhận ${target.fullName} chuyển đi khỏi hộ`);
-      changeForm.resetFields();
-      return;
-    }
+      // 4. Đổi chủ hộ (CHANGE_HEAD)
+      if (values.changeType === 'CHANGE_HEAD') {
+        const target = activeMembersInChangeHousehold.find((m) => m.id === values.targetMemberId);
+        if (!target) return;
 
-    // 3. Cập nhật trạng thái cư trú (Thường trú / Tạm trú / Tạm vắng + tùy chọn đặt làm Chủ hộ mới)
-    // 3. Cập nhật trạng thái cư trú (Chỉ cập nhật Thường trú / Tạm trú / Tạm vắng)
-    if (values.changeType === 'CAP_NHAT_TRANG_THAI') {
-      const target = selectedChangeHousehold.members.find((m) => m.id === values.targetMemberId);
-      if (!target) return;
+        const prevHeadRel = values.previousHeadRelationship?.trim() || 'Thành viên';
 
-      const validToStr =
-        values.residencyStatus !== 'THUONG_TRU' && values.validTo
-          ? values.validTo.format('YYYY-MM-DD')
-          : null;
-
-      setHouseholds((prev) =>
-        prev.map((h) =>
-          h.id === selectedChangeHousehold.id
-            ? {
-                ...h,
-                members: h.members.map((m) =>
-                  m.id === target.id
-                    ? { ...m, residencyStatus: values.residencyStatus, validFrom: eventDateStr, validTo: validToStr }
-                    : m
-                ),
-              }
-            : h
-        )
-      );
-
-      setHistoryList((prev) => [
-        {
-          id: String(Date.now() + 1),
-          eventDate: eventDateStr,
-          apartmentCode: selectedChangeHousehold.apartmentCode,
-          householdId: selectedChangeHousehold.id,
-          householdCode: selectedChangeHousehold.householdCode,
-          eventType: 'CAP_NHAT_TRANG_THAI',
-          personId: target.personId,
-          personName: target.fullName,
-          cccd: target.cccd,
-          newStatus: values.residencyStatus,
-          validTo: validToStr,
+        await residencyApi.recordChange({
+          residentId: Number(target.personId),
+          apartmentId: Number(selectedChangeHousehold.apartmentId),
+          householdId: Number(selectedChangeHousehold.id),
+          changeType: 'CHANGE_HEAD',
+          effectiveDate: eventDateStr,
+          relationship: 'Chủ hộ',
+          previousHeadRelationship: prevHeadRel,
           reason: values.reason.trim(),
-          createdBy: actor,
-        },
-        ...prev,
-      ]);
+        });
+        message.success(`Đã chuyển quyền Chủ hộ sang ${target.fullName}`);
+      }
 
-      message.success(`Đã cập nhật trạng thái cư trú cho ${target.fullName}`);
       changeForm.resetFields();
-      return;
+      await fetchAllData(selectedChangeHousehold.id);
+      await fetchHouseholdDetail(selectedChangeHousehold.id);
+    } catch (err) {
+      message.error(err?.message || 'Ghi nhận biến động cư trú thất bại');
+    } finally {
+      setSubmitting(false);
     }
-
-    // 4. Đổi chủ hộ (Khớp API CHANGE_HEAD của Backend)
-    if (values.changeType === 'DOI_CHU_HO') {
-      const target = selectedChangeHousehold.members.find((m) => m.id === values.targetMemberId);
-      if (!target) return;
-      const prevHeadRel = values.previousHeadRelationship?.trim() || 'Thành viên';
-
-      setHouseholds((prev) =>
-        prev.map((h) => {
-          if (h.id !== selectedChangeHousehold.id) return h;
-          return {
-            ...h,
-            headPersonId: target.personId,
-            headFullName: target.fullName,
-            members: h.members.map((m) => {
-              if (m.id === target.id) return { ...m, isHead: true, relationshipToHead: 'Chủ hộ' };
-              if (m.isHead) return { ...m, isHead: false, relationshipToHead: prevHeadRel };
-              return m;
-            }),
-          };
-        })
-      );
-
-      setHistoryList((prev) => [
-        {
-          id: String(Date.now() + 1),
-          eventDate: eventDateStr,
-          apartmentCode: selectedChangeHousehold.apartmentCode,
-          householdId: selectedChangeHousehold.id,
-          householdCode: selectedChangeHousehold.householdCode,
-          eventType: 'DOI_CHU_HO',
-          personId: target.personId,
-          personName: target.fullName,
-          cccd: target.cccd,
-          newStatus: target.residencyStatus,
-          validTo: null,
-          reason: `${values.reason.trim()} (Chủ hộ mới; chủ hộ cũ thành: ${prevHeadRel})`,
-          createdBy: actor,
-        },
-        ...prev,
-      ]);
-
-      message.success(`Đã chuyển quyền Chủ hộ sang ${target.fullName}`);
-      changeForm.resetFields();
-    }
-
+  };
 
   // Bảng trái Tab 1: Danh sách Hộ gia đình
   const householdColumns = [
@@ -773,10 +569,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
     {
       title: 'Số thành viên',
       key: 'memberCount',
-      render: (_, record) => {
-        const count = record.members.filter((m) => m.residencyStatus !== 'DA_CHUYEN_DI').length;
-        return `${count} người`;
-      },
+      render: (_, record) => `${record.memberCount} người`,
     },
     {
       title: 'Thao tác',
@@ -803,7 +596,12 @@ export default function ResidentsResidencyPage({ currentUser }) {
       title: 'Họ và tên',
       dataIndex: 'fullName',
       key: 'fullName',
-      render: (text) => <Text strong>{text}</Text>,
+      render: (text, record) => (
+        <Space size={4}>
+          <Text strong>{text}</Text>
+          {record.isHead && <Tag color="gold">Chủ hộ</Tag>}
+        </Space>
+      ),
     },
     {
       title: 'Quan hệ',
@@ -850,18 +648,9 @@ export default function ResidentsResidencyPage({ currentUser }) {
                   description="Dùng khi nhập sai thông tin (chỉ xóa được khi không còn cư trú hiệu lực, tài khoản hoặc sở hữu)."
                   okText="Xóa"
                   cancelText="Hủy"
-                  onConfirm={() => {
-                    setHouseholds((prev) =>
-                      prev.map((h) =>
-                        h.id === selectedHousehold.id
-                          ? { ...h, members: h.members.filter((m) => m.id !== record.id) }
-                          : h
-                      )
-                    );
-                    message.success(`Đã xóa hồ sơ ${record.fullName}`);
-                  }}
+                  onConfirm={() => handleDeletePerson(record)}
                 >
-                  <Button size="small" danger>
+                  <Button size="small" danger loading={submitting}>
                     Xóa
                   </Button>
                 </Popconfirm>
@@ -916,7 +705,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
       dataIndex: 'eventDate',
       key: 'eventDate',
       width: 145,
-      render: (val) => dayjs(val).format('DD/MM/YYYY'),
+      render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : '—'),
     },
     {
       title: 'Mã căn hộ',
@@ -947,6 +736,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
       key: 'newStatus',
       width: 155,
       render: (st, record) => {
+        if (!st) return '—';
         const meta = RESIDENCY_STATUS_META[st] || { label: st, color: 'default' };
         return (
           <Space direction="vertical" size={0}>
@@ -1022,6 +812,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
             <Table
               rowKey="id"
               size="middle"
+              loading={loading}
               columns={householdColumns}
               dataSource={filteredHouseholds}
               pagination={{
@@ -1076,14 +867,16 @@ export default function ResidentsResidencyPage({ currentUser }) {
               <Text strong style={{ display: 'block', marginBottom: 8 }}>
                 2. Danh sách thành viên trong hộ
               </Text>
-              <Table
-                rowKey="id"
-                size="small"
-                columns={memberColumns}
-                dataSource={selectedHousehold.members}
-                pagination={false}
-                scroll={{ x: 560 }}
-              />
+              <Spin spinning={detailLoading}>
+                <Table
+                  rowKey="id"
+                  size="small"
+                  columns={memberColumns}
+                  dataSource={selectedHouseholdMembers}
+                  pagination={false}
+                  scroll={{ x: 560 }}
+                />
+              </Spin>
             </Card>
           ) : (
             <Card>
@@ -1114,6 +907,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
           <Table
             rowKey="id"
             size="small"
+            loading={loading}
             columns={changeHouseholdColumns}
             dataSource={filteredChangeHouseholds}
             pagination={{ pageSize: 6 }}
@@ -1149,10 +943,10 @@ export default function ResidentsResidencyPage({ currentUser }) {
               form={changeForm}
               layout="vertical"
               initialValues={{
-                changeType: 'CHUYEN_DEN',
+                changeType: 'MOVE_IN',
                 leaveScope: 'SINGLE_MEMBER',
                 residencyStatus: 'THUONG_TRU',
-                headRoleOption: 'KEEP_CURRENT',
+                previousHeadRelationship: 'Thành viên',
                 eventDate: dayjs(),
               }}
               onFinish={handleSaveMovement}
@@ -1165,13 +959,14 @@ export default function ResidentsResidencyPage({ currentUser }) {
                     rules={[{ required: true }]}
                   >
                     <Select
+                      onChange={() =>
+                        changeForm.resetFields(['targetMemberId', 'replacementHeadId', 'validTo'])
+                      }
                       options={[
-                        { value: 'CHUYEN_DEN', label: 'Chuyển đến' },
-                        { value: 'CHUYEN_DI', label: 'Chuyển đi' },
-                        {
-                          value: 'CAP_NHAT_TRANG_THAI',
-                          label: 'Cập nhật trạng thái cư trú',
-                        },
+                        { value: 'MOVE_IN', label: 'Chuyển đến' },
+                        { value: 'MOVE_OUT', label: 'Chuyển đi' },
+                        { value: 'UPDATE_STATUS', label: 'Cập nhật trạng thái cư trú' },
+                        { value: 'CHANGE_HEAD', label: 'Đổi chủ hộ' },
                       ]}
                     />
                   </Form.Item>
@@ -1188,7 +983,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
               </Row>
 
               {/* 1. CHUYỂN ĐẾN */}
-              {watchedChangeType === 'CHUYEN_DEN' && (
+              {watchedChangeType === 'MOVE_IN' && (
                 <>
                   <Text strong style={{ display: 'block', marginBottom: 12 }}>
                     Thông tin cư dân chuyển đến *
@@ -1209,7 +1004,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
                         name="cccd"
                         rules={[{ required: true, message: 'Nhập số CCCD' }]}
                       >
-                        <Input placeholder="12 chữ số CCCD" maxLength={12} />
+                        <Input placeholder="12 chữ số CCCD" maxLength={25} />
                       </Form.Item>
                     </Col>
                     <Col xs={24} md={12}>
@@ -1276,7 +1071,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
               )}
 
               {/* 2. CHUYỂN ĐI */}
-              {watchedChangeType === 'CHUYEN_DI' && (
+              {watchedChangeType === 'MOVE_OUT' && (
                 <>
                   <Form.Item
                     label="Phạm vi chuyển đi"
@@ -1301,7 +1096,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
                             placeholder="Chọn thành viên trong hộ"
                             options={activeMembersInChangeHousehold.map((m) => ({
                               value: m.id,
-                              label: `${m.fullName} (${m.cccd} - ${m.relationshipToHead})`,
+                              label: `${m.fullName} (${m.cccd || '—'} - ${m.relationshipToHead})`,
                             }))}
                           />
                         </Form.Item>
@@ -1333,8 +1128,8 @@ export default function ResidentsResidencyPage({ currentUser }) {
                 </>
               )}
 
-              {/* 3. CẬP NHẬT TRẠNG THÁI CƯ TRÚ (Thường trú / Tạm trú / Tạm vắng + đặt làm Chủ hộ mới) */}
-              {watchedChangeType === 'CAP_NHAT_TRANG_THAI' && (
+              {/* 3. CẬP NHẬT TRẠNG THÁI CƯ TRÚ */}
+              {watchedChangeType === 'UPDATE_STATUS' && (
                 <>
                   <Form.Item
                     label="Chọn thành viên cần cập nhật"
@@ -1345,7 +1140,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
                       placeholder="Chọn thành viên trong hộ"
                       options={activeMembersInChangeHousehold.map((m) => ({
                         value: m.id,
-                        label: `${m.fullName} (${m.cccd})`,
+                        label: `${m.fullName} (${m.cccd || '—'})`,
                       }))}
                     />
                   </Form.Item>
@@ -1362,16 +1157,6 @@ export default function ResidentsResidencyPage({ currentUser }) {
                             { value: 'THUONG_TRU', label: 'Thường trú' },
                             { value: 'TAM_TRU', label: 'Tạm trú' },
                             { value: 'TAM_VANG', label: 'Tạm vắng' },
-                          ]}
-                        />
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} md={12}>
-                      <Form.Item label="Vai trò Chủ hộ" name="headRoleOption">
-                        <Select
-                          options={[
-                            { value: 'KEEP_CURRENT', label: 'Giữ nguyên vai trò hiện tại' },
-                            { value: 'SET_NEW_HEAD', label: 'Đặt làm Chủ hộ mới' },
                           ]}
                         />
                       </Form.Item>
@@ -1396,6 +1181,36 @@ export default function ResidentsResidencyPage({ currentUser }) {
                 </>
               )}
 
+              {/* 4. ĐỔI CHỦ HỘ (CHANGE_HEAD) */}
+              {watchedChangeType === 'CHANGE_HEAD' && (
+                <Row gutter={16}>
+                  <Col xs={24} md={12}>
+                    <Form.Item
+                      label="Chọn thành viên làm Chủ hộ mới"
+                      name="targetMemberId"
+                      rules={[{ required: true, message: 'Chọn Chủ hộ mới' }]}
+                    >
+                      <Select
+                        placeholder="Chọn thành viên trong hộ"
+                        options={nonHeadActiveMembers.map((m) => ({
+                          value: m.id,
+                          label: `${m.fullName} (${m.cccd || '—'} - ${m.relationshipToHead})`,
+                        }))}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} md={12}>
+                    <Form.Item
+                      label="Quan hệ mới của Chủ hộ cũ"
+                      name="previousHeadRelationship"
+                      rules={[{ required: true, message: 'Nhập quan hệ mới của chủ hộ cũ' }]}
+                    >
+                      <Input placeholder="VD: Bố, Mẹ, Vợ, Chồng, Thành viên..." />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              )}
+
               <Form.Item
                 label="Ghi chú / Lý do"
                 name="reason"
@@ -1408,11 +1223,14 @@ export default function ResidentsResidencyPage({ currentUser }) {
                 <Button
                   type="primary"
                   htmlType="submit"
+                  loading={submitting}
                   style={{ backgroundColor: PRIMARY_COLOR, borderColor: PRIMARY_COLOR }}
                 >
                   Lưu biến động
                 </Button>
-                <Button onClick={() => changeForm.resetFields()}>Hủy</Button>
+                <Button onClick={() => changeForm.resetFields()} disabled={submitting}>
+                  Hủy
+                </Button>
               </Space>
             </Form>
           )}
@@ -1424,7 +1242,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
   // Tab 3 Content
   const renderTabHistory = () => (
     <div>
-      <Card style={{ marginBottom: 16 }} bodyStyle={{ padding: '14px 16px' }}>
+      <Card style={{ marginBottom: 16 }} styles={{ body: { padding: '14px 16px' } }}>
         <Row gutter={[12, 12]} align="middle">
           <Col xs={24} md={9}>
             <Input
@@ -1442,9 +1260,11 @@ export default function ResidentsResidencyPage({ currentUser }) {
               onChange={setHistoryTypeFilter}
               options={[
                 { value: 'ALL', label: 'Loại biến động: Tất cả' },
-                { value: 'CHUYEN_DEN', label: 'Chuyển đến' },
-                { value: 'CHUYEN_DI', label: 'Chuyển đi' },
-                { value: 'CAP_NHAT_TRANG_THAI', label: 'Cập nhật trạng thái cư trú' },
+                { value: 'MOVE_IN', label: 'Chuyển đến' },
+                { value: 'MOVE_OUT', label: 'Chuyển đi' },
+                { value: 'UPDATE_STATUS', label: 'Cập nhật trạng thái cư trú' },
+                { value: 'CHANGE_HEAD', label: 'Đổi chủ hộ' },
+                { value: 'UPDATE_MEMBER', label: 'Cập nhật quan hệ hộ' },
               ]}
             />
           </Col>
@@ -1470,6 +1290,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
         <Table
           rowKey="id"
           size="middle"
+          loading={loading}
           columns={historyColumns}
           dataSource={filteredHistory}
           pagination={{
@@ -1544,7 +1365,9 @@ export default function ResidentsResidencyPage({ currentUser }) {
           >
             <Select
               placeholder="Chọn căn hộ..."
-              options={AVAILABLE_APARTMENTS.map((a) => ({
+              showSearch
+              optionFilterProp="label"
+              options={apartments.map((a) => ({
                 value: a.id,
                 label: `${a.apartmentCode} (${a.buildingName})`,
               }))}
@@ -1555,7 +1378,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
             name="householdCode"
             rules={[{ required: true, message: 'Nhập mã hộ gia đình (VD: Hộ GĐ-120)' }]}
           >
-            <Input placeholder="VD: Hộ GĐ-120" />
+            <Input placeholder="VD: Hộ GĐ-120" maxLength={30} />
           </Form.Item>
           <Form.Item
             label="Từ ngày"
@@ -1582,7 +1405,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
             name="cccd"
             rules={[{ required: true, message: 'Nhập số CCCD' }]}
           >
-            <Input placeholder="VD: 001090012345" maxLength={12} />
+            <Input placeholder="VD: 001090012345" maxLength={25} />
           </Form.Item>
           <Row gutter={16}>
             <Col xs={24} md={12}>
@@ -1604,6 +1427,17 @@ export default function ResidentsResidencyPage({ currentUser }) {
                 />
               </Form.Item>
             </Col>
+            {watchedCreateStatus !== 'THUONG_TRU' && (
+              <Col xs={24} md={12}>
+                <Form.Item
+                  label="Thời hạn cư trú đến ngày"
+                  name="validTo"
+                  rules={[{ required: true, message: 'Chọn ngày hết hạn tạm trú' }]}
+                >
+                  <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+            )}
             <Col xs={24} md={12}>
               <Form.Item label="Số điện thoại" name="phone">
                 <Input placeholder="VD: 0988 123 456" />
@@ -1622,6 +1456,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
                 block
                 type="primary"
                 htmlType="submit"
+                loading={submitting}
                 style={{ backgroundColor: PRIMARY_COLOR, borderColor: PRIMARY_COLOR }}
               >
                 Tạo hồ sơ hộ
@@ -1681,7 +1516,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
                 name="cccd"
                 rules={[{ required: true, message: 'Nhập số CCCD' }]}
               >
-                <Input maxLength={12} />
+                <Input maxLength={25} />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
@@ -1720,6 +1555,7 @@ export default function ResidentsResidencyPage({ currentUser }) {
                 block
                 type="primary"
                 htmlType="submit"
+                loading={submitting}
                 style={{ backgroundColor: PRIMARY_COLOR, borderColor: PRIMARY_COLOR }}
               >
                 Lưu thay đổi
