@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Tabs,
   Row,
@@ -35,6 +35,8 @@ import {
   FilterOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import feeApi from '../../api/feeApi';
+import propertyApi from '../../api/propertyApi';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -61,15 +63,16 @@ const FEE_GROUP_META = {
 };
 
 const CALC_METHOD_META = {
-  THEO_DIEN_TICH: 'Theo diện tích căn hộ (m²)',
-  CO_DINH_CAN_HO: 'Cố định theo căn hộ',
-  TU_NGUYEN: 'Tự nguyện theo hộ đóng góp',
+  DIEN_TICH: 'Theo diện tích căn hộ (m²)',
+  DIEN_TICH_BAC_THANG: 'Theo diện tích bậc thang (m²)',
+  SO_TIEN_CO_DINH: 'Cố định theo căn hộ',
+  SO_TIEN_TU_NGUYEN: 'Tự nguyện theo hộ đóng góp',
 };
 
 const ROUNDING_META = {
-  ROUND_1000: 'Làm tròn 1.000đ',
-  ROUND_100: 'Làm tròn 100đ',
-  NONE: 'Không làm tròn',
+  LAM_TRON_DONG: 'Làm tròn đến đồng (Half-up)',
+  LAM_TRON_NGHIN: 'Làm tròn 1.000đ (Half-up)',
+  LAM_TRON_2_SO: 'Làm tròn 2 chữ số thập phân',
 };
 
 const OBLIGATION_STATUS_META = {
@@ -80,209 +83,10 @@ const OBLIGATION_STATUS_META = {
   DA_DONG_GOP: { label: 'Đã đóng góp (Tự nguyện)', color: 'blue' },
 };
 
-const INITIAL_FEE_TYPES = [
-  {
-    id: '101',
-    maLoai: 'P-DVCC',
-    tenLoai: 'Phí dịch vụ chung cư',
-    nhomKhoanThu: 'BAT_BUOC_DICH_VU',
-    batBuoc: true,
-    moTa: 'Vệ sinh khu vực chung, thu gom rác thải, chăm sóc cảnh quan, an ninh 24/7 (2.500 - 16.500đ/m²/tháng).',
-    trangThai: 'DANG_AP_DUNG',
-  },
-  {
-    id: '102',
-    maLoai: 'P-QLCC',
-    tenLoai: 'Phí quản lý chung cư',
-    nhomKhoanThu: 'BAT_BUOC_QUAN_LY',
-    batBuoc: true,
-    moTa: 'Chi phí quản lý, vận hành bộ máy BQL nhà chung cư BlueMoon (từ 7.000đ/m²/tháng).',
-    trangThai: 'DANG_AP_DUNG',
-  },
-  {
-    id: '103',
-    maLoai: 'Q-VINGHEO',
-    tenLoai: 'Quỹ vì người nghèo & Biển đảo',
-    nhomKhoanThu: 'TU_NGUYEN_DONG_GOP',
-    batBuoc: false,
-    moTa: 'Khoản vận động đóng góp tự nguyện theo đợt phối hợp với tổ dân phố & chính quyền địa phương.',
-    trangThai: 'DANG_AP_DUNG',
-  },
-];
-
-const INITIAL_FEE_CONFIGS = [
-  {
-    id: '201',
-    loaiKhoanThuId: '101',
-    phienBan: 'v2.0',
-    donGia: 10500,
-    cachTinh: 'THEO_DIEN_TICH',
-    chuKy: 'HANG_THANG',
-    quyTacLamTron: 'ROUND_1000',
-    tuNgay: '2026-01-01',
-    denNgay: null,
-    phamViApDung: 'TOAN_BO',
-    soCanHoApDung: 4,
-    trangThai: 'DANG_HIEU_LUC',
-  },
-  {
-    id: '202',
-    loaiKhoanThuId: '101',
-    phienBan: 'v1.0',
-    donGia: 9000,
-    cachTinh: 'THEO_DIEN_TICH',
-    chuKy: 'HANG_THANG',
-    quyTacLamTron: 'ROUND_1000',
-    tuNgay: '2024-01-01',
-    denNgay: '2025-12-31',
-    phamViApDung: 'TOAN_BO',
-    soCanHoApDung: 4,
-    trangThai: 'HET_HIEU_LUC',
-  },
-  {
-    id: '203',
-    loaiKhoanThuId: '102',
-    phienBan: 'v1.0',
-    donGia: 7000,
-    cachTinh: 'THEO_DIEN_TICH',
-    chuKy: 'HANG_THANG',
-    quyTacLamTron: 'ROUND_1000',
-    tuNgay: '2025-01-01',
-    denNgay: null,
-    phamViApDung: 'TOAN_BO',
-    soCanHoApDung: 4,
-    trangThai: 'DANG_HIEU_LUC',
-  },
-  {
-    id: '204',
-    loaiKhoanThuId: '103',
-    phienBan: 'v1.0',
-    donGia: 0,
-    cachTinh: 'TU_NGUYEN',
-    chuKy: 'THEO_DOT',
-    quyTacLamTron: 'NONE',
-    tuNgay: '2026-01-01',
-    denNgay: null,
-    phamViApDung: 'TUY_CHON',
-    soCanHoApDung: 4,
-    trangThai: 'DANG_HIEU_LUC',
-  },
-];
-
-const APARTMENTS_LIST = [
-  { id: '1001', maCanHo: 'A-101', tenToaNha: 'Tòa A', chuHo: 'Nguyễn Văn An', dienTich: 85.5 },
-  { id: '1002', maCanHo: 'A-102', tenToaNha: 'Tòa A', chuHo: 'Trần Thị Tuyết', dienTich: 72.0 },
-  { id: '1003', maCanHo: 'B-205', tenToaNha: 'Tòa B', chuHo: 'Lê Hoàng Nam', dienTich: 110.0 },
-  { id: '1004', maCanHo: 'B-206', tenToaNha: 'Tòa B', chuHo: 'Phạm Minh Đức', dienTich: 64.5 },
-];
-
-const INITIAL_BILLING_PERIODS = [
-  {
-    id: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    loaiKy: 'DINH_KY_THANG',
-    tuNgay: '2026-12-01',
-    denNgay: '2026-12-31',
-    hanNop: '2026-12-31',
-    trangThai: 'DANG_MO',
-    chotLuc: null,
-  },
-  {
-    id: '302',
-    maKy: 'DOT-2026-Q4',
-    tenKy: 'Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026',
-    loaiKy: 'DONG_GOP_THEO_DOT',
-    tuNgay: '2026-12-01',
-    denNgay: '2026-12-25',
-    hanNop: '2026-12-25',
-    trangThai: 'DANG_MO',
-    chotLuc: null,
-  },
-];
-
-const INITIAL_OBLIGATIONS = [
-  {
-    id: '4001',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    chuHo: 'Nguyễn Văn An',
-    loaiKhoanThuId: '101',
-    tenKhoanThu: 'Phí dịch vụ chung cư',
-    nhomKhoanThu: 'BAT_BUOC_DICH_VU',
-    soLuong: 85.5,
-    donGiaChot: 10500,
-    thanhTien: 898000,
-    daNop: 898000,
-    hanNop: '2026-12-31',
-    trangThai: 'DA_NOP_DU',
-    canCuTinhChat: '85.5 m² × 10.500đ (Làm tròn 1.000đ)',
-  },
-  {
-    id: '4002',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    chuHo: 'Nguyễn Văn An',
-    loaiKhoanThuId: '102',
-    tenKhoanThu: 'Phí quản lý chung cư',
-    nhomKhoanThu: 'BAT_BUOC_QUAN_LY',
-    soLuong: 85.5,
-    donGiaChot: 7000,
-    thanhTien: 599000,
-    daNop: 599000,
-    hanNop: '2026-12-31',
-    trangThai: 'DA_NOP_DU',
-    canCuTinhChat: '85.5 m² × 7.000đ (Làm tròn 1.000đ)',
-  },
-  {
-    id: '4003',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1002',
-    maCanHo: 'A-102',
-    chuHo: 'Trần Thị Tuyết',
-    loaiKhoanThuId: '101',
-    tenKhoanThu: 'Phí dịch vụ chung cư',
-    nhomKhoanThu: 'BAT_BUOC_DICH_VU',
-    soLuong: 72.0,
-    donGiaChot: 10500,
-    thanhTien: 756000,
-    daNop: 0,
-    hanNop: '2026-12-31',
-    trangThai: 'CHUA_NOP',
-    canCuTinhChat: '72.0 m² × 10.500đ',
-  },
-  {
-    id: '4004',
-    kyThuId: '302',
-    maKy: 'DOT-2026-Q4',
-    tenKy: 'Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    chuHo: 'Lê Hoàng Nam',
-    loaiKhoanThuId: '103',
-    tenKhoanThu: 'Quỹ vì người nghèo & Biển đảo',
-    nhomKhoanThu: 'TU_NGUYEN_DONG_GOP',
-    soLuong: 1,
-    donGiaChot: 500000,
-    thanhTien: 500000,
-    daNop: 500000,
-    hanNop: '2026-12-25',
-    trangThai: 'DA_DONG_GOP',
-    canCuTinhChat: 'Hộ gia đình tự nguyện đóng góp theo đợt',
-  },
-];
 
 function applyRounding(amount, rule) {
-  if (rule === 'ROUND_1000') return Math.round(amount / 1000) * 1000;
-  if (rule === 'ROUND_100') return Math.round(amount / 100) * 100;
+  if (rule === 'LAM_TRON_NGHIN') return Math.round(amount / 1000) * 1000;
+  if (rule === 'LAM_TRON_2_SO') return Math.round(amount * 100) / 100;
   return Math.round(amount);
 }
 
@@ -305,13 +109,16 @@ export default function FeeBillingPage({ currentUser }) {
   const canEdit = user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
 
   const [activeTab, setActiveTab] = useState('configs');
-  const [feeTypes, setFeeTypes] = useState(INITIAL_FEE_TYPES);
-  const [feeConfigs, setFeeConfigs] = useState(INITIAL_FEE_CONFIGS);
-  const [billingPeriods, setBillingPeriods] = useState(INITIAL_BILLING_PERIODS);
-  const [obligations, setObligations] = useState(INITIAL_OBLIGATIONS);
+  const [feeTypes, setFeeTypes] = useState([]);
+  const [feeConfigs, setFeeConfigs] = useState([]);
+  const [billingPeriods, setBillingPeriods] = useState([]);
+  const [obligations, setObligations] = useState([]);
+  const [buildings, setBuildings] = useState([]);
+  const [apartments, setApartments] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   // Tab 1 states
-  const [selectedFeeTypeId, setSelectedFeeTypeId] = useState(INITIAL_FEE_TYPES[0].id);
+  const [selectedFeeTypeId, setSelectedFeeTypeId] = useState('');
   const [feeTypeSearch, setFeeTypeSearch] = useState('');
   const [isAddFeeTypeOpen, setIsAddFeeTypeOpen] = useState(false);
   const [isAddConfigOpen, setIsAddConfigOpen] = useState(false);
@@ -319,7 +126,143 @@ export default function FeeBillingPage({ currentUser }) {
   const [configForm] = Form.useForm();
 
   // Tab 2 states (Tính phí dịch vụ & quản lý định kỳ)
-  const [calcPeriodId, setCalcPeriodId] = useState(INITIAL_BILLING_PERIODS[0].id);
+  const [calcPeriodId, setCalcPeriodId] = useState('');
+
+  const loadInitialData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [catRes, perRes, bldRes, aptRes] = await Promise.all([
+        feeApi.getCategories(),
+        feeApi.getPeriods(),
+        propertyApi.getBuildings({ page: 1, size: 100 }),
+        propertyApi.getApartments({ page: 1, size: 100 }),
+      ]);
+
+      const mappedTypes = (catRes?.data?.items || []).map((c) => {
+        const isVol = c.group === 'TU_NGUYEN' || String(c.code || '').startsWith('Q-');
+        const isMgmt =
+          String(c.code || '').includes('QL') ||
+          String(c.name || '').toLowerCase().includes('quản lý');
+        return {
+          id: String(c.id),
+          maLoai: c.code,
+          tenLoai: c.name,
+          nhomKhoanThu: isVol
+            ? 'TU_NGUYEN_DONG_GOP'
+            : isMgmt
+            ? 'BAT_BUOC_QUAN_LY'
+            : 'BAT_BUOC_DICH_VU',
+          batBuoc: !isVol,
+          moTa: c.description || '',
+          trangThai: c.status === 'ACTIVE' ? 'DANG_AP_DUNG' : 'NGUNG_AP_DUNG',
+        };
+      });
+
+      const mappedPeriods = (perRes?.data?.items || []).map((p) => ({
+        id: String(p.id),
+        maKy: p.code,
+        tenKy: p.name,
+        loaiKy: String(p.code || '').startsWith('DOT-') ? 'DONG_GOP_THEO_DOT' : 'DINH_KY_THANG',
+        tuNgay: p.startDate,
+        denNgay: p.endDate,
+        hanNop: p.dueDate || p.endDate,
+        trangThai: p.status === 'CLOSED' ? 'DA_CHOT' : 'DANG_MO',
+        chotLuc: p.closedAt || null,
+      }));
+
+      const mappedBuildings = (bldRes?.data?.items || []).map((b) => ({
+        id: String(b.id),
+        code: b.code,
+        name: b.name,
+      }));
+
+      const mappedApartments = (aptRes?.data?.items || []).map((a) => ({
+        id: String(a.id),
+        maCanHo: a.code || a.apartmentCode,
+        buildingId: String(a.buildingId || a.building?.id || ''),
+        tenToaNha: a.building?.code || 'Tòa nhà',
+        chuHo: a.ownerName || '—',
+        dienTich: Number(a.area || 0),
+      }));
+
+      setFeeTypes(mappedTypes);
+      setSelectedFeeTypeId((prev) =>
+        prev && mappedTypes.some((t) => t.id === prev) ? prev : mappedTypes[0]?.id || ''
+      );
+
+      setBillingPeriods(mappedPeriods);
+      setCalcPeriodId((prev) =>
+        prev && mappedPeriods.some((p) => p.id === prev) ? prev : mappedPeriods[0]?.id || ''
+      );
+
+      setBuildings(mappedBuildings);
+      setApartments(mappedApartments);
+
+      if (mappedPeriods[0]) {
+        const obRes = await feeApi.getPeriodObligations(mappedPeriods[0].id);
+        setObligations(
+          (obRes?.data?.items || []).map((o) => ({
+            id: String(o.payableId),
+            kyThuId: mappedPeriods[0].id,
+            maKy: mappedPeriods[0].maKy,
+            tenKy: mappedPeriods[0].tenKy,
+            canHoId: String(o.apartmentId),
+            maCanHo: o.apartmentCode,
+            chuHo: o.ownerName || '—',
+            loaiKhoanThuId: '',
+            tenKhoanThu: o.feeName,
+            nhomKhoanThu: String(o.feeCode || '').startsWith('Q-')
+              ? 'TU_NGUYEN_DONG_GOP'
+              : String(o.feeCode || '').includes('QL')
+              ? 'BAT_BUOC_QUAN_LY'
+              : 'BAT_BUOC_DICH_VU',
+            soLuong: Number(o.quantity || 0),
+            donGiaChot: Number(o.unitPrice || 0),
+            thanhTien: Number(o.amount || 0),
+            daNop: Number(o.paidAmount || 0),
+            hanNop: mappedPeriods[0].hanNop,
+            trangThai: o.status || 'CHUA_NOP',
+            canCuTinhChat: o.calculationBasis || '',
+          }))
+        );
+      }
+    } catch (err) {
+      message.error(err?.message || 'Không tải được dữ liệu quản lý thu phí');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadInitialData();
+  }, [loadInitialData]);
+
+  useEffect(() => {
+    if (!selectedFeeTypeId) return;
+    feeApi
+      .getConfigurations(selectedFeeTypeId)
+      .then((res) => {
+        const raw = res?.data?.items || [];
+        setFeeConfigs(
+          raw.map((c, idx) => ({
+            id: String(c.id),
+            loaiKhoanThuId: String(c.categoryId),
+            phienBan: `v${(raw.length - idx).toFixed(1)}`,
+            donGia: Number(c.unitPrice || 0),
+            cachTinh: c.calculationMethod,
+            chuKy: c.cycle,
+            quyTacLamTron: c.roundingRule,
+            tuNgay: c.validFrom,
+            denNgay: c.validTo,
+            phamViApDung: 'TOAN_BO',
+            soCanHoApDung: apartments.length,
+            trangThai: c.status === 'ACTIVE' ? 'DANG_HIEU_LUC' : 'HET_HIEU_LUC',
+          }))
+        );
+      })
+      .catch(() => setFeeConfigs([]));
+  }, [selectedFeeTypeId, apartments.length]);
+
   const [calcBuildingFilter, setCalcBuildingFilter] = useState('ALL');
   const [previewRows, setPreviewRows] = useState([]);
 
@@ -331,6 +274,42 @@ export default function FeeBillingPage({ currentUser }) {
   const [isAddContributionOpen, setIsAddContributionOpen] = useState(false);
   const [periodForm] = Form.useForm();
   const [contributionForm] = Form.useForm();
+
+    useEffect(() => {
+    if (!selectedPeriodFilter || selectedPeriodFilter === 'ALL') return;
+    const period = billingPeriods.find((p) => p.id === selectedPeriodFilter);
+    if (!period) return;
+    feeApi
+      .getPeriodObligations(selectedPeriodFilter)
+      .then((obRes) => {
+        setObligations(
+          (obRes?.data?.items || []).map((o) => ({
+            id: String(o.payableId),
+            kyThuId: period.id,
+            maKy: period.maKy,
+            tenKy: period.tenKy,
+            canHoId: String(o.apartmentId),
+            maCanHo: o.apartmentCode,
+            chuHo: o.ownerName || '—',
+            loaiKhoanThuId: '',
+            tenKhoanThu: o.feeName,
+            nhomKhoanThu: String(o.feeCode || '').startsWith('Q-')
+              ? 'TU_NGUYEN_DONG_GOP'
+              : String(o.feeCode || '').includes('QL')
+              ? 'BAT_BUOC_QUAN_LY'
+              : 'BAT_BUOC_DICH_VU',
+            soLuong: Number(o.quantity || 0),
+            donGiaChot: Number(o.unitPrice || 0),
+            thanhTien: Number(o.amount || 0),
+            daNop: Number(o.paidAmount || 0),
+            hanNop: period.hanNop,
+            trangThai: o.status || 'CHUA_NOP',
+            canCuTinhChat: o.calculationBasis || '',
+          }))
+        );
+      })
+      .catch(() => {});
+  }, [selectedPeriodFilter, billingPeriods]);
 
   const selectedFeeType = useMemo(
     () => feeTypes.find((f) => f.id === selectedFeeTypeId) || feeTypes[0] || null,
@@ -368,27 +347,30 @@ export default function FeeBillingPage({ currentUser }) {
   );
 
   // Tab 1: Tạo loại khoản thu mới
-  const handleCreateFeeType = (values) => {
-    const isVoluntary = values.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP';
-    const newItem = {
-      id: String(Date.now()),
-      maLoai: values.maLoai.trim().toUpperCase(),
-      tenLoai: values.tenLoai.trim(),
-      nhomKhoanThu: values.nhomKhoanThu,
-      batBuoc: !isVoluntary,
-      moTa: values.moTa?.trim() || '',
-      trangThai: 'DANG_AP_DUNG',
-    };
-    setFeeTypes((prev) => [...prev, newItem]);
-    setSelectedFeeTypeId(newItem.id);
-    setIsAddFeeTypeOpen(false);
-    feeTypeForm.resetFields();
-    message.success(`Đã thêm khoản thu "${newItem.tenLoai}"`);
+   // Tab 1: Tạo loại khoản thu mới
+  const handleCreateFeeType = async (values) => {
+    try {
+      const isVoluntary = values.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP';
+      const res = await feeApi.createCategory({
+        code: values.maLoai.trim().toUpperCase(),
+        name: values.tenLoai.trim(),
+        group: isVoluntary ? 'TU_NGUYEN' : 'BAT_BUOC',
+        description: values.moTa?.trim() || '',
+      });
+      setIsAddFeeTypeOpen(false);
+      feeTypeForm.resetFields();
+      message.success(`Đã thêm khoản thu "${values.tenLoai.trim()}"`);
+      await loadInitialData();
+      if (res?.data?.id) setSelectedFeeTypeId(String(res.data.id));
+    } catch (err) {
+      message.error(err?.message || 'Thêm khoản thu thất bại');
+    }
   };
 
   // Tab 1: Thêm phiên bản cấu hình đơn giá mới
-  const handleCreateConfig = (values) => {
+  const handleCreateConfig = async (values) => {
     if (!selectedFeeType) return;
+    const isVoluntary = selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP';
     if (
       selectedFeeType.nhomKhoanThu === 'BAT_BUOC_DICH_VU' &&
       (values.donGia < 2500 || values.donGia > 16500)
@@ -401,188 +383,168 @@ export default function FeeBillingPage({ currentUser }) {
       return;
     }
 
-    const newConfig = {
-      id: String(Date.now()),
-      loaiKhoanThuId: selectedFeeType.id,
-      phienBan: values.phienBan.trim(),
-      donGia: selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP' ? 0 : Number(values.donGia),
-      cachTinh:
-        selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
-          ? 'TU_NGUYEN'
-          : values.cachTinh,
-      chuKy: selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP' ? 'THEO_DOT' : 'HANG_THANG',
-      quyTacLamTron: values.quyTacLamTron,
-      tuNgay: values.tuNgay.format('YYYY-MM-DD'),
-      denNgay: values.denNgay ? values.denNgay.format('YYYY-MM-DD') : null,
-      phamViApDung: values.phamViApDung,
-      canHoIds: values.phamViApDung === 'TUY_CHON' ? values.canHoIds || [] : [],
-      soCanHoApDung: values.phamViApDung === 'TOAN_BO' ? APARTMENTS_LIST.length : values.canHoIds?.length || 0,
-      trangThai: 'DANG_HIEU_LUC',
-    };
+    try {
+      const cfgRes = await feeApi.createConfiguration(selectedFeeType.id, {
+        unitPrice: isVoluntary ? 0 : Number(values.donGia),
+        calculationMethod: isVoluntary ? 'SO_TIEN_TU_NGUYEN' : values.cachTinh,
+        cycle: isVoluntary ? 'THEO_DOT' : 'HANG_THANG',
+        roundingRule: values.quyTacLamTron,
+        validFrom: values.tuNgay.format('YYYY-MM-DD'),
+        validTo: values.denNgay ? values.denNgay.format('YYYY-MM-DD') : null,
+      });
 
-    setFeeConfigs((prev) => [
-      newConfig,
-      ...prev.map((c) =>
-        c.loaiKhoanThuId === selectedFeeType.id ? { ...c, trangThai: 'HET_HIEU_LUC' } : c
-      ),
-    ]);
-    setIsAddConfigOpen(false);
-    configForm.resetFields();
-    message.success(`Đã kích hoạt cấu hình ${newConfig.phienBan} cho ${selectedFeeType.tenLoai}`);
+      const createdConfigId = cfgRes?.data?.id;
+      const targetIds =
+        values.phamViApDung === 'TOAN_BO'
+          ? apartments.map((a) => a.id)
+          : values.canHoIds || [];
+
+      if (createdConfigId && targetIds.length > 0) {
+        await feeApi.applyConfiguration(createdConfigId, { apartmentIds: targetIds });
+      }
+
+      setIsAddConfigOpen(false);
+      configForm.resetFields();
+      message.success(`Đã kích hoạt cấu hình mới cho ${selectedFeeType.tenLoai}`);
+
+      const reloadCfg = await feeApi.getConfigurations(selectedFeeType.id);
+      const raw = reloadCfg?.data?.items || [];
+      setFeeConfigs(
+        raw.map((c, idx) => ({
+          id: String(c.id),
+          loaiKhoanThuId: String(c.categoryId),
+          phienBan: `v${(raw.length - idx).toFixed(1)}`,
+          donGia: Number(c.unitPrice || 0),
+          cachTinh: c.calculationMethod,
+          chuKy: c.cycle,
+          quyTacLamTron: c.roundingRule,
+          tuNgay: c.validFrom,
+          denNgay: c.validTo,
+          phamViApDung: values.phamViApDung,
+          soCanHoApDung: targetIds.length,
+          trangThai: c.status === 'ACTIVE' ? 'DANG_HIEU_LUC' : 'HET_HIEU_LUC',
+        }))
+      );
+    } catch (err) {
+      message.error(err?.message || 'Lưu cấu hình đơn giá thất bại');
+    }
   };
 
   // Tab 2: Tính phí tự động theo diện tích căn hộ
-  const handleRunFeeCalculation = () => {
-    const targetApts = APARTMENTS_LIST.filter(
-      (a) => calcBuildingFilter === 'ALL' || a.tenToaNha === calcBuildingFilter
-    );
-    const rows = targetApts.map((apt) => {
-      const rawService = apt.dienTich * activeServiceConfig.donGia;
-      const phiDichVu = applyRounding(rawService, activeServiceConfig.quyTacLamTron);
-
-      const rawMgmt = apt.dienTich * activeManagementConfig.donGia;
-      const phiQuanLy = applyRounding(rawMgmt, activeManagementConfig.quyTacLamTron);
-
-      return {
-        key: apt.id,
-        canHoId: apt.id,
-        maCanHo: apt.maCanHo,
-        tenToaNha: apt.tenToaNha,
-        chuHo: apt.chuHo,
-        dienTich: apt.dienTich,
-        donGiaDichVu: activeServiceConfig.donGia,
-        donGiaQuanLy: activeManagementConfig.donGia,
-        phiDichVu,
-        phiQuanLy,
-        tongCong: phiDichVu + phiQuanLy,
-        trangThai: 'CHO_CHOT',
-      };
-    });
-    setPreviewRows(rows);
-    message.success(`Đã tính phí tự động cho ${rows.length} căn hộ theo diện tích`);
+  const handleRunFeeCalculation = async () => {
+    if (!calcPeriodId) {
+      message.warning('Vui lòng chọn kỳ thu áp dụng');
+      return;
+    }
+    try {
+      const res = await feeApi.previewAreaFees(calcPeriodId, calcBuildingFilter);
+      const items = res?.data?.items || [];
+      const byApt = new Map();
+      items.forEach((it) => {
+        const aptId = String(it.apartmentId);
+        if (!byApt.has(aptId)) {
+          const aptInfo = apartments.find((a) => a.id === aptId);
+          byApt.set(aptId, {
+            key: aptId,
+            canHoId: aptId,
+            maCanHo: it.apartmentCode || aptInfo?.maCanHo || '—',
+            tenToaNha: aptInfo?.tenToaNha || '—',
+            chuHo: aptInfo?.chuHo || '—',
+            dienTich: Number(it.area || aptInfo?.dienTich || 0),
+            phiDichVu: 0,
+            phiQuanLy: 0,
+            tongCong: 0,
+            trangThai: 'CHO_CHOT',
+          });
+        }
+        const row = byApt.get(aptId);
+        const amt = Number(it.amount || 0);
+        if (String(it.feeCode || '').includes('QL')) {
+          row.phiQuanLy += amt;
+        } else {
+          row.phiDichVu += amt;
+        }
+        row.tongCong += amt;
+      });
+      const rows = Array.from(byApt.values());
+      setPreviewRows(rows);
+      message.success(`Đã tính phí tự động cho ${rows.length} căn hộ theo diện tích`);
+    } catch (err) {
+      message.error(err?.message || 'Tính phí tự động thất bại');
+    }
   };
 
   // Tab 2 -> Tab 3: Chốt số liệu & Phát sinh KHOAN_PHAI_NOP vào kỳ thu
-  const handleFinalizeToBillingPeriod = () => {
-    if (previewRows.length === 0) {
+  const handleFinalizeToBillingPeriod = async () => {
+    if (previewRows.length === 0 || !calcPeriodId) {
       message.warning('Vui lòng bấm "Tính phí tự động hàng loạt" trước khi chốt số liệu');
       return;
     }
-    const period = billingPeriods.find((p) => p.id === calcPeriodId);
-    if (!period) return;
-
-    const generated = [];
-    previewRows.forEach((r, idx) => {
-      generated.push({
-        id: String(Date.now() + idx * 2),
-        kyThuId: period.id,
-        maKy: period.maKy,
-        tenKy: period.tenKy,
-        canHoId: r.canHoId,
-        maCanHo: r.maCanHo,
-        chuHo: r.chuHo,
-        loaiKhoanThuId: '101',
-        tenKhoanThu: 'Phí dịch vụ chung cư',
-        nhomKhoanThu: 'BAT_BUOC_DICH_VU',
-        soLuong: r.dienTich,
-        donGiaChot: r.donGiaDichVu,
-        thanhTien: r.phiDichVu,
-        daNop: 0,
-        hanNop: period.hanNop,
-        trangThai: 'CHUA_NOP',
-        canCuTinhChat: `${r.dienTich} m² × ${r.donGiaDichVu.toLocaleString('vi-VN')}đ`,
-      });
-      generated.push({
-        id: String(Date.now() + idx * 2 + 1),
-        kyThuId: period.id,
-        maKy: period.maKy,
-        tenKy: period.tenKy,
-        canHoId: r.canHoId,
-        maCanHo: r.maCanHo,
-        chuHo: r.chuHo,
-        loaiKhoanThuId: '102',
-        tenKhoanThu: 'Phí quản lý chung cư',
-        nhomKhoanThu: 'BAT_BUOC_QUAN_LY',
-        soLuong: r.dienTich,
-        donGiaChot: r.donGiaQuanLy,
-        thanhTien: r.phiQuanLy,
-        daNop: 0,
-        hanNop: period.hanNop,
-        trangThai: 'CHUA_NOP',
-        canCuTinhChat: `${r.dienTich} m² × ${r.donGiaQuanLy.toLocaleString('vi-VN')}đ`,
-      });
-    });
-
-    setObligations((prev) => [...generated, ...prev]);
-    setPreviewRows((prev) => prev.map((r) => ({ ...r, trangThai: 'DA_CHOT' })));
-    message.success(`Đã chốt ${generated.length} khoản phải nộp vào ${period.tenKy}`);
-    setActiveTab('billing');
+    try {
+      await feeApi.generateAreaFees(calcPeriodId, calcBuildingFilter);
+      setPreviewRows((prev) => prev.map((r) => ({ ...r, trangThai: 'DA_CHOT' })));
+      message.success('Đã chốt khoản phải nộp sang kỳ thu thành công');
+      setSelectedPeriodFilter(calcPeriodId);
+      setActiveTab('billing');
+    } catch (err) {
+      message.error(err?.message || 'Chốt số liệu thất bại');
+    }
   };
 
   // Tab 3: Lập kỳ thu / đợt vận động mới
-  const handleCreatePeriod = (values) => {
-    const newPeriod = {
-      id: String(Date.now()),
-      maKy: values.maKy.trim().toUpperCase(),
-      tenKy: values.tenKy.trim(),
-      loaiKy: values.loaiKy,
-      tuNgay: values.khoangThoiGian[0].format('YYYY-MM-DD'),
-      denNgay: values.khoangThoiGian[1].format('YYYY-MM-DD'),
-      hanNop: values.hanNop.format('YYYY-MM-DD'),
-      trangThai: 'DANG_MO',
-      chotLuc: null,
-    };
-    setBillingPeriods((prev) => [newPeriod, ...prev]);
-    setIsCreatePeriodOpen(false);
-    periodForm.resetFields();
-    message.success(`Đã lập ${newPeriod.tenKy}`);
-  };
-    const handleClosePeriod = (periodId) => {
-    const target = billingPeriods.find((p) => p.id === periodId);
-    if (!target || target.trangThai === 'DA_CHOT') return;
-    setBillingPeriods((prev) =>
-      prev.map((p) =>
-        p.id === periodId
-          ? { ...p, trangThai: 'DA_CHOT', chotLuc: dayjs().format('YYYY-MM-DD HH:mm') }
-          : p
-      )
-    );
-    message.success(`Đã đóng/chốt ${target.tenKy}`);
+  const handleCreatePeriod = async (values) => {
+    try {
+      await feeApi.createPeriod({
+        code: values.maKy.trim().toUpperCase(),
+        name: values.tenKy.trim(),
+        startDate: values.khoangThoiGian[0].format('YYYY-MM-DD'),
+        endDate: values.khoangThoiGian[1].format('YYYY-MM-DD'),
+        dueDate: values.hanNop.format('YYYY-MM-DD'),
+      });
+      setIsCreatePeriodOpen(false);
+      periodForm.resetFields();
+      message.success(`Đã lập ${values.tenKy.trim()}`);
+      await loadInitialData();
+    } catch (err) {
+      message.error(err?.message || 'Tạo kỳ thu thất bại');
+    }
   };
 
+  const handleClosePeriod = async (periodId) => {
+    try {
+      await feeApi.closePeriod(periodId);
+      message.success('Đã đóng/chốt kỳ thu thành công');
+      await loadInitialData();
+    } catch (err) {
+      message.error(err?.message || 'Đóng kỳ thu thất bại');
+    }
+  };
 
   // Tab 3: Ghi nhận khoản đóng góp tự nguyện theo hộ gia đình
-  const handleAddVoluntaryContribution = (values) => {
-    const period = billingPeriods.find((p) => p.id === values.kyThuId);
-    const apt = APARTMENTS_LIST.find((a) => a.id === values.canHoId);
-    const feeType = feeTypes.find((f) => f.id === values.loaiKhoanThuId);
-    if (!period || !apt || !feeType) return;
-
-    const record = {
-      id: String(Date.now()),
-      kyThuId: period.id,
-      maKy: period.maKy,
-      tenKy: period.tenKy,
-      canHoId: apt.id,
-      maCanHo: apt.maCanHo,
-      chuHo: apt.chuHo,
-      loaiKhoanThuId: feeType.id,
-      tenKhoanThu: feeType.tenLoai,
-      nhomKhoanThu: 'TU_NGUYEN_DONG_GOP',
-      soLuong: 1,
-      donGiaChot: Number(values.soTien),
-      thanhTien: Number(values.soTien),
-      daNop: Number(values.soTien),
-      hanNop: period.hanNop,
-      trangThai: 'DA_DONG_GOP',
-      canCuTinhChat: values.ghiChu?.trim() || 'Hộ gia đình tự nguyện đóng góp theo đợt',
-    };
-
-    setObligations((prev) => [record, ...prev]);
-    setIsAddContributionOpen(false);
-    contributionForm.resetFields();
-    message.success(`Đã ghi nhận ${formatVND(record.thanhTien)} đóng góp từ căn hộ ${apt.maCanHo}`);
+  const handleAddVoluntaryContribution = async (values) => {
+    try {
+      const cfgRes = await feeApi.getConfigurations(values.loaiKhoanThuId);
+      const cfgs = cfgRes?.data?.items || [];
+      const activeCfg = cfgs.find((c) => c.status === 'ACTIVE') || cfgs[0];
+      if (!activeCfg?.id) {
+        message.warning('Quỹ này chưa có cấu hình đơn giá hiệu lực ở Tab 1');
+        return;
+      }
+      await feeApi.registerVoluntaryFee(values.loaiKhoanThuId, {
+        configurationId: String(activeCfg.id),
+        periodId: String(values.kyThuId),
+        apartmentId: String(values.canHoId),
+        amount: Number(values.soTien),
+      });
+      setIsAddContributionOpen(false);
+      contributionForm.resetFields();
+      message.success('Đã ghi nhận khoản đóng góp tự nguyện');
+      setSelectedPeriodFilter(String(values.kyThuId));
+    } catch (err) {
+      message.error(err?.message || 'Ghi nhận đóng góp thất bại');
+    }
   };
+
 
   const filteredObligations = useMemo(() => {
     return obligations.filter((item) => {
@@ -716,10 +678,10 @@ export default function FeeBillingPage({ currentUser }) {
                   onClick={() => {
                     configForm.setFieldsValue({
                       cachTinh:
-                        selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
-                          ? 'TU_NGUYEN'
-                          : 'THEO_DIEN_TICH',
-                      quyTacLamTron:
+  selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
+    ? 'SO_TIEN_TU_NGUYEN'
+    : 'DIEN_TICH',
+quyTacLamTron: 'LAM_TRON_NGHIN',
                         selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
                           ? 'NONE'
                           : 'ROUND_1000',
@@ -861,9 +823,10 @@ export default function FeeBillingPage({ currentUser }) {
               value={calcBuildingFilter}
               onChange={setCalcBuildingFilter}
               options={[
-                { label: 'Tất cả tòa nhà (BlueMoon)', value: 'ALL' },
-                { label: 'Tòa A', value: 'Tòa A' },
-                { label: 'Tòa B', value: 'Tòa B' },
+options={[
+  { label: 'Tất cả tòa nhà (BlueMoon)', value: 'ALL' },
+  ...buildings.map((b) => ({ label: `${b.code} - ${b.name}`, value: b.id })),
+]}
               ]}
             />
           </Col>
@@ -1346,10 +1309,11 @@ export default function FeeBillingPage({ currentUser }) {
               <Form.Item name="cachTinh" label="Phương thức tính">
                 <Select
                   disabled={selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'}
-                  options={[
-                    { label: 'Theo diện tích căn hộ (m²)', value: 'THEO_DIEN_TICH' },
-                    { label: 'Cố định theo căn hộ', value: 'CO_DINH_CAN_HO' },
-                    { label: 'Tự nguyện theo hộ đóng góp', value: 'TU_NGUYEN' },
+options={[
+  { label: 'Theo diện tích căn hộ (m²)', value: 'DIEN_TICH' },
+  { label: 'Cố định theo căn hộ', value: 'SO_TIEN_CO_DINH' },
+  { label: 'Tự nguyện theo hộ đóng góp', value: 'SO_TIEN_TU_NGUYEN' },
+]}
                   ]}
                 />
               </Form.Item>
@@ -1357,11 +1321,11 @@ export default function FeeBillingPage({ currentUser }) {
             <Col xs={24} sm={12}>
               <Form.Item name="quyTacLamTron" label="Quy tắc làm tròn">
                 <Select
-                  options={[
-                    { label: 'Làm tròn 1.000đ', value: 'ROUND_1000' },
-                    { label: 'Làm tròn 100đ', value: 'ROUND_100' },
-                    { label: 'Không làm tròn', value: 'NONE' },
-                  ]}
+options={[
+  { label: 'Làm tròn 1.000đ (Half-up)', value: 'LAM_TRON_NGHIN' },
+  { label: 'Làm tròn đến đồng (Half-up)', value: 'LAM_TRON_DONG' },
+  { label: 'Làm tròn 2 chữ số thập phân', value: 'LAM_TRON_2_SO' },
+]}
                 />
               </Form.Item>
             </Col>
@@ -1405,7 +1369,7 @@ export default function FeeBillingPage({ currentUser }) {
                   <Select
                     mode="multiple"
                     placeholder="Chọn căn hộ"
-                    options={APARTMENTS_LIST.map((a) => ({
+                    options={apartments.map((a) => ({
                       label: `${a.maCanHo} — ${a.chuHo} (${a.dienTich} m²)`,
                       value: a.id,
                     }))}
@@ -1524,7 +1488,7 @@ export default function FeeBillingPage({ currentUser }) {
           >
             <Select
               placeholder="Chọn căn hộ"
-              options={APARTMENTS_LIST.map((a) => ({
+              options={apartments.map((a) => ({
                 label: `${a.maCanHo} — Chủ hộ: ${a.chuHo}`,
                 value: a.id,
               }))}
