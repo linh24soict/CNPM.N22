@@ -25,6 +25,8 @@ import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
 import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
+import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
+import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -197,6 +199,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <BuildingApartmentPage currentUser={currentUser} />
             ) : selectedKey === 'uc02-03-residents' ? (
               <ResidentsResidencyPage currentUser={currentUser} />
+            ) : selectedKey === 'uc04-06-fees' ? (
+              <FeeBillingPage currentUser={currentUser} />
+            ) : selectedKey === 'uc07-09-my-fees' ? (
+              <ResidentFeesPage currentUser={currentUser} />
             ) : selectedKey === 'uc17-profile' ? (
               <ResidentApartmentPage currentUser={currentUser} />
             ) : (
