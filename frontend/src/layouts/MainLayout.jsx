@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge, Avatar, Dropdown } from 'antd';
 import {
@@ -24,6 +25,9 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import NotificationsPage from '../pages/s08/NotificationsPage';
+import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
+import ResidentNotificationsPage from '../pages/resident/ResidentNotificationsPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -189,19 +193,23 @@ export default function MainLayout({ user, onLogout, children }) {
             </Space>
           </Header>
 
-<Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
-  {selectedKey === 'uc18-accounts' ? (
-    <UserManagementPage />
-  ) : selectedKey === 'uc01-buildings' ? (
-    <BuildingApartmentPage currentUser={currentUser} />
-  ) : selectedKey === 'uc17-profile' ? (
-    <ResidentApartmentPage />
-  ) : (
-    children
-  )}
-</Content>
-
-
+          <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
+            {selectedKey === 'uc18-accounts' ? (
+              <UserManagementPage />
+            ) : selectedKey === 'uc01-buildings' ? (
+              <BuildingApartmentPage currentUser={currentUser} />
+            ) : selectedKey === 'uc17-profile' ? (
+              <ResidentApartmentPage />
+            ) : selectedKey === 'uc08-notifications' ? (
+              <NotificationsPage />
+            ) : selectedKey === 'uc07-09-my-fees' ? (
+              <ResidentFeesPage />
+            ) : selectedKey === 'uc08-resident-noti' ? (
+              <ResidentNotificationsPage />
+            ) : (
+              children
+            )}
+          </Content>
         </Layout>
       </Layout>
 
@@ -213,3 +221,4 @@ export default function MainLayout({ user, onLogout, children }) {
     </ConfigProvider>
   );
 }
+
