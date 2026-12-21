@@ -172,6 +172,21 @@ class AuthIntegrationTests {
         assertThat(request("GET", "/api/v1/users?page=1&size=1", null, admin).body())
                 .contains("\"total\":2", "resident").doesNotContain("\"username\":\"other\"");
         assertThat(request("GET", "/api/v1/users?size=101", null, admin).statusCode()).isEqualTo(400);
+        assertThat(request("GET", "/api/v1/users?status=INVALID", null, admin).statusCode()).isEqualTo(400);
+        assertThat(request("GET", "/api/v1/users?status=", null, admin).statusCode()).isEqualTo(400);
+
+        jdbc.update("UPDATE TAI_KHOAN SET trang_thai='BI_KHOA' WHERE id_tai_khoan=2");
+        assertThat(request("GET", "/api/v1/users?status=ACTIVE", null, admin).body())
+                .contains("\"total\":1", "\"username\":\"resident\"").doesNotContain("\"username\":\"other\"");
+        assertThat(request("GET", "/api/v1/users?status=active", null, admin).body())
+                .contains("\"total\":1", "\"username\":\"resident\"").doesNotContain("\"username\":\"other\"");
+        assertThat(request("GET", "/api/v1/users?status=INACTIVE", null, admin).body())
+                .contains("\"total\":1", "\"username\":\"other\"").doesNotContain("\"username\":\"resident\"");
+        assertThat(request("GET", "/api/v1/users?status=inactive", null, admin).body())
+                .contains("\"total\":1", "\"username\":\"other\"").doesNotContain("\"username\":\"resident\"");
+        assertThat(request("GET", "/api/v1/users", null, admin).body())
+                .contains("\"total\":2", "\"username\":\"resident\"", "\"username\":\"other\"");
+        jdbc.update("UPDATE TAI_KHOAN SET trang_thai='HOAT_DONG' WHERE id_tai_khoan=2");
 
         jdbc.update("INSERT INTO CA_NHAN (id_ca_nhan, ho_ten) VALUES (42, 'Linked Person')");
         jdbc.update("INSERT INTO CAN_HO (id_can_ho, ma_can_ho) VALUES (5, 'A-105')");
