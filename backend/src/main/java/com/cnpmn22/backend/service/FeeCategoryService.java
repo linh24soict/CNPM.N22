@@ -94,7 +94,7 @@ public class FeeCategoryService {
         if (!"THANG".equals(request.cycle())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S04 hiện hỗ trợ chu kỳ THANG");
         }
-        if (!List.of("LAM_TRON_DONG", "LAM_TRON_2_SO").contains(request.roundingRule())) {
+        if (!List.of("LAM_TRON_DONG", "LAM_TRON_NGHIN").contains(request.roundingRule())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quy tắc làm tròn không được hỗ trợ");
         }
         if (List.of("SO_TIEN_TU_NGUYEN", "SO_TIEN_CO_DINH").contains(request.calculationMethod())) {

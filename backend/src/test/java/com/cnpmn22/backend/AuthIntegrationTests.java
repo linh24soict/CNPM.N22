@@ -326,7 +326,7 @@ class AuthIntegrationTests {
         jdbc.update("INSERT INTO CAU_HINH_PHI "
                 + "(id_cau_hinh, id_loai_thu, don_gia, cach_tinh, che_do_bac_thang, quy_tac_lam_tron, tu_ngay) VALUES "
                 + "(1, 1, 1.00, 'DIEN_TICH', NULL, 'LAM_TRON_DONG', '2025-01-01'), "
-                + "(2, 2, 25.00, 'DIEN_TICH_BAC_THANG', 'CHON_BAC', 'LAM_TRON_2_SO', '2025-01-01')");
+                + "(2, 2, 25.00, 'DIEN_TICH_BAC_THANG', 'CHON_BAC', 'LAM_TRON_DONG', '2025-01-01')");
         jdbc.update("INSERT INTO AP_DUNG_PHI (id_ap_dung, id_cau_hinh, id_can_ho, tu_ngay) VALUES "
                 + "(1, 1, 5, '2025-01-01'), (2, 2, 5, '2025-01-01'), (3, 1, 6, '2025-01-01')");
         jdbc.update("INSERT INTO KY_THU "
@@ -334,7 +334,7 @@ class AuthIntegrationTests {
                 + "VALUES (20, '2026-01', 'Tháng 01/2026', '2026-01-01', '2026-02-01', '2026-01-15', 'DA_CHOT')");
         String flatBasis = "{\"cach_tinh\":\"DIEN_TICH\",\"quy_tac_lam_tron\":\"LAM_TRON_DONG\",\"cac_bac_ap_dung\":[]}";
         String tieredBasis = "{\"cach_tinh\":\"DIEN_TICH_BAC_THANG\",\"che_do_bac_thang\":\"CHON_BAC\","
-                + "\"quy_tac_lam_tron\":\"LAM_TRON_2_SO\",\"cac_bac_ap_dung\":[{\"order\":1,"
+                + "\"quy_tac_lam_tron\":\"LAM_TRON_DONG\",\"cac_bac_ap_dung\":[{\"order\":1,"
                 + "\"from\":0,\"to\":null,\"quantity\":75,\"unitPrice\":25,\"amount\":1875}]}";
         jdbc.update("INSERT INTO KHOAN_PHAI_NOP "
                         + "(id_khoan_nop, id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien, "
@@ -348,7 +348,7 @@ class AuthIntegrationTests {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("\"totalAmount\":1950", "\"apartmentCode\":\"A-105\"",
                 "\"dueDate\":\"2026-01-15\"", "\"feeCode\":\"AREA\"", "\"feeCode\":\"PARK\"",
-                "\"cach_tinh\":\"DIEN_TICH_BAC_THANG\"", "\"quy_tac_lam_tron\":\"LAM_TRON_2_SO\"")
+                "\"cach_tinh\":\"DIEN_TICH_BAC_THANG\"", "\"quy_tac_lam_tron\":\"LAM_TRON_DONG\"")
                 .doesNotContain("A-206");
     }
 

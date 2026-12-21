@@ -25,13 +25,18 @@ Flyway tự động chạy migrations khi Spring Boot khởi động:
 backend/src/main/resources/db/
 ├── migration/
 │   ├── V1__create_tables.sql
-│   └── V2__create_procedures_and_triggers.sql
+│   ├── V2__create_procedures_and_triggers.sql
+│   ├── V3__add_auth_sessions.sql
+│   ├── V4__add_fee_tiers.sql
+│   ├── V5__support_accounting_payment_reconciliation.sql
+│   └── V6__round_fees_to_dong_or_thousand.sql
 └── seeds/
     └── R__seed_initial_data.sql
 ```
 
 - `V1`: Tạo các bảng và indexes.
 - `V2`: Tạo stored procedures, functions và triggers.
+- `V6`: Giới hạn quy tắc làm tròn mới ở đồng/nghìn và cập nhật hàm tính phí gửi xe; quy tắc hai chữ số vẫn được hỗ trợ cho cấu hình cũ.
 - `R`: Thêm dữ liệu khởi tạo. Repeatable migration sẽ được chạy lại khi nội dung file thay đổi.
 
 Flyway lưu lịch sử migration trong bảng `flyway_schema_history`.
@@ -105,7 +110,7 @@ Fee category/configuration management, period management, fee application, and a
 
 Period requests use `code`, `name`, `startDate`, `endDate`, and `dueDate`. S05 currently requires a monthly interval `[day 1, day 1 of next month)`; periods cannot overlap. A period with generated payables cannot have its date range changed, and a closed period cannot be edited or billed again.
 
-Fee configuration requests use `unitPrice`, `calculationMethod`, `tierMode`, `cycle`, `roundingRule`, `validFrom`, optional `validTo`, and optional `tiers`. Use `DIEN_TICH` for a flat price per square meter, or `DIEN_TICH_BAC_THANG` with `LUY_TIEN` or `CHON_BAC`. Tier bounds are contiguous `[from, to)` ranges; the final tier has `to: null`. Supported rounding values are `LAM_TRON_DONG` and `LAM_TRON_2_SO`.
+Fee configuration requests use `unitPrice`, `calculationMethod`, `tierMode`, `cycle`, `roundingRule`, `validFrom`, optional `validTo`, and optional `tiers`. Use `DIEN_TICH` for a flat price per square meter, or `DIEN_TICH_BAC_THANG` with `LUY_TIEN` or `CHON_BAC`. Tier bounds are contiguous `[from, to)` ranges; the final tier has `to: null`. Supported rounding values are `LAM_TRON_DONG` (nearest dong) and `LAM_TRON_NGHIN` (nearest thousand dong), using half-up rounding.
 
 Voluntary fees are regular `LOAI_KHOAN_THU` rows with `group: "TU_NGUYEN"`; they do not use a separate campaign table. Configure `calculationMethod` as `SO_TIEN_TU_NGUYEN` with `unitPrice: 0` for resident-entered amounts, or `SO_TIEN_CO_DINH` with a positive `unitPrice` for a secretary-fixed amount. Neither mode is automatically applied to all apartments. A resident registers an apartment, configuration, and collection period through `POST /api/fee-categories/{categoryId}/registrations`:
 
@@ -126,7 +131,7 @@ S11 payment reconciliation is documented in [`s11-payment-reconciliation.md`](s1
 
 S13 fee collection and debt reporting is documented in [`s13-collection-report.md`](s13-collection-report.md). `GET /api/v1/accounting/collection-reports` summarizes payable amounts, confirmed allocations, and outstanding debt, optionally filtered by `periodId` and `buildingId`.
 
-Area fee calculation accepts only `LAM_TRON_DONG` (half-up to a whole dong) and `LAM_TRON_2_SO` (half-up to two decimal places). An unsupported rounding value returns a conflict instead of silently using the two-decimal rule. The repeatable seed also inserts one open period for the current month (`DEMO-YYYY-MM`) and gives `resident.demo` active access to apartment A101 so the demo payables can be read.
+New fee configurations accept `LAM_TRON_DONG` (half-up to one dong) or `LAM_TRON_NGHIN` (half-up to one thousand dong). For example, `456400` rounds to `456000`, while `456500` rounds to `457000`. Existing immutable `LAM_TRON_2_SO` configurations retain their historical two-decimal calculation; this legacy value is rejected for new configurations.
 
 ## Kiểm thử
 
