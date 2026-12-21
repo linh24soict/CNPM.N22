@@ -1,5 +1,3 @@
-import FeeBillingPage from '../pages/FeeBillingPage';
-import ResidentFeesPage from '../pages/ResidentFeesPage';
 import React, { useState } from 'react';
 import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge, Avatar, Dropdown } from 'antd';
 import {
@@ -27,6 +25,8 @@ import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
 import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
+import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
+import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 

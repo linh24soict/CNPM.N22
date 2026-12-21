@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import FeeBillingPage from '../pages/FeeBillingPage';
-import ResidentFeesPage from '../pages/ResidentFeesPage';
+import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
+import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
 
 // Mock ResizeObserver & matchMedia cho Ant Design v6 trên môi trường jsdom
 class MockResizeObserver {
