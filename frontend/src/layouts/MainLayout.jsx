@@ -24,7 +24,9 @@ import {
 import { logout } from '../api';
 import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
-
+import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
+import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -57,10 +59,11 @@ const allMenuItems = [
       { key: 'uc10-proof', icon: <UploadOutlined />, label: 'Gửi minh chứng thanh toán' },
       { key: 'uc12-history', icon: <HistoryOutlined />, label: 'Biên nhận & Lịch sử' },
       { key: 'uc08-resident-noti', icon: <BellOutlined />, label: 'Thông báo từ BQL' },
-      { key: 'uc17-profile', icon: <UserOutlined />, label: 'Thông tin cá nhân' },
-    ],
-  },
-];
+        { key: 'uc17-profile', icon: <UserOutlined />, label: 'Thông tin cá nhân' },
+      ],
+    },
+  ];
+
 
 export default function MainLayout({ user, onLogout, children }) {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
@@ -189,25 +192,32 @@ export default function MainLayout({ user, onLogout, children }) {
             </Space>
           </Header>
 
-                    <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
+          <Content style={{ margin: '24px', padding: '24px', background: '#fff', borderRadius: 8 }}>
             {selectedKey === 'uc18-accounts' ? (
               <UserManagementPage />
+            ) : selectedKey === 'uc01-buildings' ? (
+              <BuildingApartmentPage currentUser={currentUser} />
+            ) : selectedKey === 'uc02-03-residents' ? (
+              <ResidentsResidencyPage currentUser={currentUser} />
             ) : selectedKey === 'uc04-06-fees' ? (
-              <FeeBillingPage />
+              <FeeBillingPage currentUser={currentUser} />
             ) : selectedKey === 'uc07-09-my-fees' ? (
-              <ResidentFeesPage />
+              <ResidentFeesPage currentUser={currentUser} />
+            ) : selectedKey === 'uc17-profile' ? (
+              <ResidentApartmentPage currentUser={currentUser} />
             ) : (
               children
             )}
           </Content>
-        </Layout>
-      </Layout>
 
-      <ChangePasswordModal
-        open={changePwdOpen}
-        onClose={() => setChangePwdOpen(false)}
-        onSuccess={triggerLogout}
-      />
+        </Layout>
+
+        <ChangePasswordModal
+          open={changePwdOpen}
+          onClose={() => setChangePwdOpen(false)}
+        />
+      </Layout>
     </ConfigProvider>
   );
 }
+

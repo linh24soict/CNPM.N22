@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.cnpmn22.backend.BackendApplicationTests
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.419 s -- in com.cnpmn22.backend.BackendApplicationTests

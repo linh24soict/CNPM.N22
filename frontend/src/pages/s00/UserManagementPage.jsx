@@ -17,6 +17,7 @@ import { api } from '../../api';
 
 const { Title, Text } = Typography;
 
+
 const ROLE_COLORS = {
   ADMIN: 'red',
   MANAGER: 'green',
@@ -355,6 +356,8 @@ export default function UserManagementPage() {
           {selectedRole === 'RESIDENT' && (
             <Form.Item
               name="apartmentIds"
+              label="Căn hộ cấp quyền (QUYEN_CAN_HO — bỏ chọn để thu hồi khi chuyển đi)"
+              rules={!editingUser ? [{ required: true, message: 'Vui lòng chọn ít nhất 1 căn hộ cho cư dân' }] : []}
               label="Căn hộ cấp quyền"
             >
               <Select
