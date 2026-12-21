@@ -24,6 +24,8 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import PaymentProofPage from '../pages/resident/PaymentProofPage';
+import PaymentReconcilePage from '../pages/s11/PaymentReconcilePage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -196,7 +198,12 @@ export default function MainLayout({ user, onLogout, children }) {
     <BuildingApartmentPage currentUser={currentUser} />
   ) : selectedKey === 'uc17-profile' ? (
     <ResidentApartmentPage />
-  ) : (
+             ) : selectedKey === 'uc10-proof' ? (
+              <PaymentProofPage />
+            ) : selectedKey === 'uc11-reconcile' ? (
+              <PaymentReconcilePage currentUser={currentUser} />
+            ) : (
+
     children
   )}
 </Content>
