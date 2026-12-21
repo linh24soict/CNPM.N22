@@ -58,7 +58,7 @@ class FeeCategoryServiceTests {
     void voluntaryConfigurationDoesNotApplyToEveryApartment() {
         var category = new FeeCategoryResponse(3L, "QUY", "Quỹ cư dân", "TU_NGUYEN", null);
         var saved = new FeeConfigurationResponse(4L, 1, BigDecimal.ZERO, "SO_TIEN_TU_NGUYEN", null,
-                "THANG", "LAM_TRON_2_SO", start, null, List.of());
+                "THANG", "LAM_TRON_DONG", start, null, List.of());
         when(repository.findById(3)).thenReturn(Optional.of(category));
         when(repository.nextConfigurationVersion(3)).thenReturn(1);
         when(repository.createConfiguration(3, 1, voluntaryRequest("SO_TIEN_TU_NGUYEN", BigDecimal.ZERO)))
@@ -80,13 +80,39 @@ class FeeCategoryServiceTests {
                 .hasMessageContaining("đơn giá 0 hoặc đơn giá cố định lớn hơn 0");
     }
 
+    @Test
+    void rejectsDecimalRoundingThatIsNoLongerSupported() {
+        var category = new FeeCategoryResponse(3L, "QUY", "Quỹ cư dân", "TU_NGUYEN", null);
+        when(repository.findById(3)).thenReturn(Optional.of(category));
+
+        assertThatThrownBy(() -> service.createConfiguration(3,
+                new FeeConfigurationRequest(BigDecimal.ZERO, "SO_TIEN_TU_NGUYEN", null,
+                        "THANG", "LAM_TRON_2_SO", start, null, List.of())))
+                .hasMessageContaining("Quy tắc làm tròn không được hỗ trợ");
+    }
+
+    @Test
+    void acceptsNearestThousandRoundingForNewConfiguration() {
+        var category = new FeeCategoryResponse(3L, "QUY", "Quỹ cư dân", "TU_NGUYEN", null);
+        var request = new FeeConfigurationRequest(BigDecimal.ZERO, "SO_TIEN_TU_NGUYEN", null,
+                "THANG", "LAM_TRON_NGHIN", start, null, List.of());
+        var saved = new FeeConfigurationResponse(4L, 1, BigDecimal.ZERO, "SO_TIEN_TU_NGUYEN", null,
+                "THANG", "LAM_TRON_NGHIN", start, null, List.of());
+        when(repository.findById(3)).thenReturn(Optional.of(category));
+        when(repository.nextConfigurationVersion(3)).thenReturn(1);
+        when(repository.createConfiguration(3, 1, request)).thenReturn(4L);
+        when(repository.findConfigurations(3)).thenReturn(List.of(saved));
+
+        assertThat(service.createConfiguration(3, request)).isEqualTo(saved);
+    }
+
     private RegistrationTarget target(String method, BigDecimal fixedAmount) {
         return new RegistrationTarget("TU_NGUYEN", method, fixedAmount, start.minusDays(1),
                 start.plusMonths(1), start, start.plusMonths(1), start.plusMonths(1).minusDays(1), false);
     }
 
     private FeeConfigurationRequest voluntaryRequest(String method, BigDecimal amount) {
-        return new FeeConfigurationRequest(amount, method, null, "THANG", "LAM_TRON_2_SO", start,
+        return new FeeConfigurationRequest(amount, method, null, "THANG", "LAM_TRON_DONG", start,
                 null, List.of());
     }
 }

@@ -189,7 +189,7 @@ INSERT INTO CAU_HINH_PHI (
     cach_tinh, chu_ky, quy_tac_lam_tron, tu_ngay
 )
 SELECT l.id_loai_thu, 1, 15000,
-       'DIEN_TICH', 'THANG', 'LAM_TRON_2_SO', '2026-01-01'
+       'DIEN_TICH', 'THANG', 'LAM_TRON_DONG', '2026-01-01'
 FROM LOAI_KHOAN_THU l
 WHERE l.ma_loai = 'PHI_QUAN_LY'
   AND NOT EXISTS (
