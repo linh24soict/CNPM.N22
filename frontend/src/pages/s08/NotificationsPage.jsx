@@ -86,7 +86,6 @@ const INITIAL_NOTIFICATIONS = [
 
 export default function NotificationsPage({ currentUser }) {
   const user = useMemo(() => {
-    const canSend = ['ADMIN', 'ACCOUNTANT'].includes(user.role);
     if (currentUser) return currentUser;
     try {
       const saved = localStorage.getItem('bm_user');
@@ -95,7 +94,7 @@ export default function NotificationsPage({ currentUser }) {
       return { fullName: 'Ban Quản Lý BlueMoon', role: 'MANAGER' };
     }
   }, [currentUser]);
-
+  const canSend = ['ADMIN', 'ACCOUNTANT'].includes(user.role);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedNoti, setSelectedNoti] = useState(null);
@@ -143,7 +142,6 @@ export default function NotificationsPage({ currentUser }) {
   }, [notifications]);
 
   const handleCreateNotification = (values) => {
-    const handleCreateNotification = (values) => {
   const period =
     BILLING_PERIODS.find((p) => p.id === values.billingCycleId) || BILLING_PERIODS[0];
 
@@ -325,25 +323,27 @@ export default function NotificationsPage({ currentUser }) {
               { value: 'NHAC_NO_QUA_HAN', label: 'Nhắc nợ quá hạn' },
             ]}
           />
-          {canSend &&(         <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            style={{ backgroundColor: PRIMARY_COLOR }}
-            onClick={() => {
-              form.setFieldsValue({
-  loaiThongBao: draft.loaiThongBao || 'THONG_BAO_KY_THU',
-  targetStatus: draft.loaiThongBao === 'NHAC_NO_QUA_HAN' ? 'OVERDUE_ONLY' : 'UNPAID_ONLY',
-  channels: ['IN_APP'],
-  phamViGui: 'TOAN_CHUNG_CU',
-  billingCycleId: draft.kyThuId || '301',
-  tieuDe: draft.tieuDe || '',
-  noiDung: draft.noiDung || '',
-});
-              setIsModalOpen(true);
-            }}
-          >
-            Lập thông báo mới
-          </Button>)}
+          {canSend && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              style={{ backgroundColor: PRIMARY_COLOR }}
+              onClick={() => {
+                form.setFieldsValue({
+                  loaiThongBao: 'THONG_BAO_KY_THU',
+                  targetStatus: 'UNPAID_ONLY',
+                  channels: ['IN_APP'],
+                  phamViGui: 'TOAN_CHUNG_CU',
+                  billingCycleId: '301',
+                  tieuDe: '',
+                  noiDung: '',
+                });
+                setIsModalOpen(true);
+              }}
+            >
+              Lập thông báo mới
+            </Button>
+          )}
         </Space>
       </div>
 
@@ -419,7 +419,7 @@ export default function NotificationsPage({ currentUser }) {
             </Col>
             <Col xs={24} sm={12}>
               <Form.Item
-                name="kyThuId"
+                name="billingCycleId"
                 label="Kỳ thu / Đợt liên quan"
                 rules={[{ required: true, message: 'Vui lòng chọn kỳ thu' }]}
               >
@@ -474,7 +474,7 @@ export default function NotificationsPage({ currentUser }) {
 
           {scopeValue === 'CAN_HO_CU_THE' && (
             <Form.Item
-              name="canHoId"
+              name="apartmentId"
               label="Chọn căn hộ nhận thông báo"
               rules={[{ required: true, message: 'Vui lòng chọn căn hộ' }]}
             >
