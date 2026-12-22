@@ -105,6 +105,18 @@ public class PaymentReconciliationRepository {
                 ORDER BY m.gui_luc, m.id_minh_chung
                 """, new MapSqlParameterSource(), (rs, row) -> mapEvidence(rs));
     }
+    public List<PaymentEvidenceResponse> findBySubmitter(long accountId) {
+    return jdbc.query("""
+            SELECT m.id_minh_chung, m.id_can_ho, h.ma_can_ho, m.nguon_giao_dich,
+                   m.ma_giao_dich_ngoai, m.so_tien_khai_bao, m.thong_tin_giao_dich,
+                   m.duong_dan_tep, m.trang_thai, m.ly_do_tu_choi, m.gui_luc
+            FROM MINH_CHUNG m
+            JOIN CAN_HO h ON h.id_can_ho = m.id_can_ho
+            WHERE m.id_nguoi_gui = :accountId
+            ORDER BY m.gui_luc DESC, m.id_minh_chung DESC
+            """, new MapSqlParameterSource("accountId", accountId),
+            (rs, row) -> mapEvidence(rs));
+}
 
     public Evidence findEvidenceForUpdate(long id) {
         return jdbc.query("""
