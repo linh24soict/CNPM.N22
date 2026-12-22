@@ -71,7 +71,8 @@ public class BillingNotificationService {
         long id = notifications.create(request.billingCycleId(), actorId, type, title, message);
         notifications.enqueue(id, new ArrayList<>(deliveries.values()));
         long count = deliveries.values().stream().map(Delivery::accountId).distinct().count();
-        return new Batch(Long.toString(id), request.billingCycleId().toString(), count, "QUEUED");
+        boolean queued = deliveries.values().stream().anyMatch(delivery -> !"IN_APP".equals(delivery.channel()));
+        return new Batch(Long.toString(id), request.billingCycleId().toString(), count, queued ? "QUEUED" : "SENT");
     }
 
     private static String address(Recipient recipient, Channel channel) {

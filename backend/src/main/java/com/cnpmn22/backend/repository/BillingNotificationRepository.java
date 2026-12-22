@@ -84,14 +84,17 @@ public class BillingNotificationRepository {
 
     public void enqueue(long batchId, List<Delivery> deliveries) {
         jdbc.batchUpdate("""
-                INSERT INTO GUI_THONG_BAO(id_thong_bao,id_can_ho,id_nguoi_nhan,kenh_gui,dia_chi_nhan,trang_thai_gui)
-                VALUES (?,?,?,?,?,'QUEUED')
+                INSERT INTO GUI_THONG_BAO(id_thong_bao,id_can_ho,id_nguoi_nhan,kenh_gui,dia_chi_nhan,trang_thai_gui,gui_luc)
+                VALUES (?,?,?,?,?,?,CASE WHEN ? THEN CURRENT_TIMESTAMP END)
                 """, deliveries, 200, (statement, delivery) -> {
             statement.setLong(1, batchId);
             statement.setLong(2, delivery.apartmentId());
             statement.setLong(3, delivery.accountId());
             statement.setString(4, delivery.channel());
             statement.setString(5, delivery.address());
+            boolean inApp = "IN_APP".equals(delivery.channel());
+            statement.setString(6, inApp ? "SENT" : "QUEUED");
+            statement.setBoolean(7, inApp);
         });
     }
 }

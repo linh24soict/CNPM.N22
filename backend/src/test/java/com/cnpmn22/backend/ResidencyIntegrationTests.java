@@ -26,6 +26,9 @@ import org.springframework.test.context.ActiveProfiles;
 class ResidencyIntegrationTests {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.cnpmn22.backend.repository.NotificationInboxRepository notificationInbox;
+    @Autowired org.springframework.transaction.support.TransactionTemplate notificationTransaction;
+    @Autowired tools.jackson.databind.ObjectMapper notificationJson;
     @Autowired ResidencyRepository residency;
     @Autowired PasswordEncoder passwords;
     private final HttpClient client = HttpClient.newHttpClient();
@@ -298,10 +301,47 @@ class ResidencyIntegrationTests {
         String batchId = field(batch, "batchId");
         assertThat(jdbc.queryForList("""
                 SELECT kenh_gui FROM GUI_THONG_BAO WHERE id_thong_bao=? AND id_can_ho=?
-                AND trang_thai_gui='QUEUED' AND gui_luc IS NULL
+                AND ((kenh_gui='EMAIL' AND trang_thai_gui='QUEUED' AND gui_luc IS NULL)
+                     OR (kenh_gui='IN_APP' AND trang_thai_gui='SENT' AND gui_luc IS NOT NULL))
                 """, String.class, batchId, apartments.getFirst())).containsExactlyInAnyOrder("IN_APP", "EMAIL");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM GUI_THONG_BAO WHERE id_thong_bao=?",
                 Integer.class, batchId)).isEqualTo(2);
+        assertThat(call(200, "GET", "/notifications?billingCycleId=" + cycle, null, accountant))
+                .contains("\"totalItems\":1", "\"queuedDeliveries\":1", "\"sentDeliveries\":1");
+        assertThat(call(200, "GET", "/notifications/" + batchId + "/deliveries", null, accountant))
+                .contains("\"totalItems\":2");
+        call(403, "GET", "/notifications/" + batchId, null, eligible);
+        assertThat(call(200, "GET", "/me/notifications?read=false", null, eligible))
+                .contains("\"batchId\":\"" + batchId + "\"", "\"read\":false");
+        assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
+                .contains("\"updatedDeliveries\":1");
+        assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
+                .contains("\"updatedDeliveries\":0");
+        assertThat(call(200, "GET", "/notifications/" + batchId, null, accountant))
+                .contains("\"readRecipientCount\":1", "\"readApartmentCount\":1");
+        assertThat(call(200, "GET", "/notifications/summary?billingCycleId=" + cycle, null, accountant))
+                .contains("\"batchCount\":1", "\"overdueBatchCount\":1", "\"targetApartmentCount\":1",
+                        "\"readApartmentCount\":1");
+        assertThat(call(200, "GET", "/me/notifications/" + batchId, null, eligible)).contains("\"read\":true");
+        call(404, "PATCH", "/me/notifications/999999999/read", null, eligible);
+        var payload = new java.util.concurrent.atomic.AtomicReference<String>();
+        var gateway = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        gateway.createContext("/email", exchange -> {
+            payload.set(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(202, -1);
+            exchange.close();
+        });
+        gateway.start();
+        try {
+            new com.cnpmn22.backend.service.NotificationGatewayDispatcher(notificationInbox,
+                    notificationTransaction, notificationJson,
+                    "http://127.0.0.1:" + gateway.getAddress().getPort() + "/email", "", "").dispatch();
+            assertThat(payload.get()).contains("EMAIL", "REM-" + runId + "-0@example.test");
+            assertThat(call(200, "GET", "/notifications/" + batchId, null, accountant))
+                    .contains("\"queuedDeliveries\":0", "\"sentDeliveries\":2", "\"deliveryStatus\":\"SENT\"");
+        } finally {
+            gateway.stop(0);
+        }
         jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc=NULL WHERE id_can_ho=?", apartments.get(2));
         String scopedRequest = """
                 {"billingCycleId":%s,"channels":["IN_APP"],"targetStatus":"OVERDUE_ONLY",%s}
@@ -317,6 +357,28 @@ class ResidencyIntegrationTests {
         call(400, "POST", "/notifications/billing",
                 scopedRequest.formatted(cycle, "\"buildingId\":" + secondBuilding
                         + ",\"apartmentId\":" + apartments.getFirst()), accountant);
+        long residentAccount = jdbc.queryForObject("SELECT id_tai_khoan FROM TAI_KHOAN WHERE ten_dang_nhap=?",
+                Long.class, "billing.resident." + runId + ".0");
+        jdbc.update("INSERT INTO QUYEN_CAN_HO(id_tai_khoan,id_can_ho,cap_luc) VALUES (?,?,CURRENT_TIMESTAMP)",
+                residentAccount, apartments.get(2));
+        String multiBatch = field(call(201, "POST", "/notifications/billing", """
+                {"billingCycleId":%s,"channels":["IN_APP"],"targetStatus":"OVERDUE_ONLY"}
+                """.formatted(cycle), accountant), "batchId");
+        String inbox = "/me/notifications?type=NHAC_NO_QUA_HAN&read=false";
+        assertThat(call(200, "GET", inbox + "&apartmentId=" + apartments.get(2), null, eligible))
+                .contains("\"totalItems\":1", "\"apartmentId\":\"" + apartments.get(2) + "\"", multiBatch)
+                .doesNotContain("\"apartmentId\":\"" + apartments.getFirst() + "\"");
+        assertThat(call(200, "GET", inbox + "&apartmentId=" + apartments.get(1), null, eligible))
+                .contains("\"totalItems\":0");
+        assertThat(call(200, "PATCH", "/me/notifications/" + multiBatch + "/read?apartmentId="
+                + apartments.get(2), null, eligible)).contains("\"updatedDeliveries\":1");
+        assertThat(call(200, "GET", "/me/notifications/" + multiBatch + "?apartmentId=" + apartments.getFirst(),
+                null, eligible)).contains("\"read\":false");
+        assertThat(call(200, "PATCH", "/me/notifications/read-all", null, eligible))
+                .contains("\"updatedDeliveries\":2");
+        jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc=CURRENT_TIMESTAMP WHERE id_can_ho=?",
+                apartments.getFirst());
+        call(404, "GET", "/me/notifications/" + batchId, null, eligible);
         jdbc.update("UPDATE KY_THU SET han_nop=? WHERE id_ky_thu=?", today, cycle);
         call(409, "POST", "/notifications/billing", request, accountant);
         jdbc.update("UPDATE KY_THU SET trang_thai='DA_CHOT',chot_luc=CURRENT_TIMESTAMP WHERE id_ky_thu=?", cycle);

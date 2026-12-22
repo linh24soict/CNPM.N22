@@ -27,7 +27,7 @@ public class BillingNotificationController {
     @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT')")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<Batch> billing(@Valid @RequestBody Request request, JwtAuthenticationToken auth) {
-        return ApiResponse.ok("Billing notifications queued",
+        return ApiResponse.ok("Billing notifications created",
                 notifications.enqueue(request, Long.parseLong(auth.getToken().getSubject())));
     }
 }
