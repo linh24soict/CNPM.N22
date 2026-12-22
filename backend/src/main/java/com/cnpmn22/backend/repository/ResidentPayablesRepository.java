@@ -28,7 +28,9 @@ public class ResidentPayablesRepository {
         String sql = """
                 SELECT h.id_can_ho, h.ma_can_ho, p.id_ky_thu, p.ma_ky, p.tu_ngay, p.han_nop,
                        k.id_khoan_nop, l.ma_loai, l.ten_loai, k.so_luong_chot, k.don_gia_chot,
-                       k.so_tien, k.can_cu_tinh_chot
+                       k.so_tien, k.can_cu_tinh_chot,
+                       (SELECT COALESCE(SUM(pb.so_tien_phan_bo), 0)
+                        FROM PHAN_BO_THANH_TOAN pb WHERE pb.id_khoan_nop = k.id_khoan_nop) AS da_thanh_toan
                 FROM QUYEN_CAN_HO q
                 JOIN CAN_HO h ON h.id_can_ho = q.id_can_ho
                 JOIN AP_DUNG_PHI a ON a.id_can_ho = h.id_can_ho
@@ -54,7 +56,8 @@ public class ResidentPayablesRepository {
                     rs.getLong("id_ky_thu"), rs.getString("ma_ky"), rs.getDate("tu_ngay").toLocalDate(),
                     rs.getDate("han_nop").toLocalDate(), rs.getLong("id_khoan_nop"), rs.getString("ma_loai"),
                     rs.getString("ten_loai"), rs.getBigDecimal("so_luong_chot"),
-                    rs.getBigDecimal("don_gia_chot"), rs.getBigDecimal("so_tien"), details);
+                    rs.getBigDecimal("don_gia_chot"), rs.getBigDecimal("so_tien"),
+                    rs.getBigDecimal("da_thanh_toan"), details);
         } catch (JacksonException exception) {
             throw new IllegalStateException("Không thể đọc căn cứ tính khoản phải nộp", exception);
         }
@@ -73,6 +76,7 @@ public class ResidentPayablesRepository {
             BigDecimal quantity,
             BigDecimal unitPrice,
             BigDecimal amount,
+            BigDecimal paidAmount,
             JsonNode calculationBasis) {
     }
 }

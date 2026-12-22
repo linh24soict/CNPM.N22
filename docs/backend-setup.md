@@ -127,7 +127,11 @@ For `SO_TIEN_CO_DINH`, omit `amount`; the configured price is used. Registration
 
 Creating a new price version carries forward the apartments already assigned to the prior version starting on the new effective date. A newly created category with no prior applications must be explicitly assigned using the applications endpoint. Generated rows snapshot area, rate, rounding, and tier breakdown in `KHOAN_PHAI_NOP`; repeating generation skips existing rows.
 
-New fee configurations accept `LAM_TRON_DONG` (half-up to one dong) or `LAM_TRON_NGHIN` (half-up to one thousand dong). For example, `456400` rounds to `456000`, while `456500` rounds to `457000`. Existing immutable `LAM_TRON_2_SO` configurations retain their historical two-decimal calculation; this legacy value is rejected for new configurations. The repeatable seed also inserts one open period for the current month (`DEMO-YYYY-MM`) and gives `resident.demo` active access to apartment A101 so the demo payables can be read.
+S11 payment reconciliation is documented in [`s11-payment-reconciliation.md`](s11-payment-reconciliation.md). It accepts one transaction evidence and allocates the confirmed amount across multiple payables in the same apartment.
+
+S13 fee collection and debt reporting is documented in [`s13-collection-report.md`](s13-collection-report.md). `GET /api/v1/accounting/collection-reports` summarizes payable amounts, confirmed allocations, and outstanding debt, optionally filtered by `periodId` and `buildingId`.
+
+New fee configurations accept `LAM_TRON_DONG` (half-up to one dong) or `LAM_TRON_NGHIN` (half-up to one thousand dong). For example, `456400` rounds to `456000`, while `456500` rounds to `457000`. Existing immutable `LAM_TRON_2_SO` configurations retain their historical two-decimal calculation; this legacy value is rejected for new configurations.
 
 ## Kiểm thử
 
