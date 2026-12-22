@@ -381,6 +381,7 @@ const [detailTx, setDetailTx] = useState(null);
     let tongPhaiThanhToan = 0;
     let daThanhToan = 0;
     let conPhaiNop = 0;
+    let noQuaHan = 0;
     let soKhoanChuaHoanTat = 0;
 
     allForApt.forEach((item) => {
@@ -389,7 +390,10 @@ const [detailTx, setDetailTx] = useState(null);
         daThanhToan += item.daNop;
         const remaining = Math.max(0, item.thanhTien - item.daNop);
         conPhaiNop += remaining;
-        if (remaining > 0) soKhoanChuaHoanTat += 1;
+        if (remaining > 0) {
+          soKhoanChuaHoanTat += 1;
+          if (item.trangThai === 'QUA_HAN') noQuaHan += remaining;
+        }
       } else {
         daThanhToan += item.daNop;
       }
@@ -399,6 +403,7 @@ const [detailTx, setDetailTx] = useState(null);
       tongPhaiThanhToan,
       daThanhToan,
       conPhaiNop,
+      noQuaHan,
       soKhoanChuaHoanTat,
     };
   }, [feeList, selectedApartmentId]);
@@ -589,14 +594,17 @@ const [detailTx, setDetailTx] = useState(null);
       title: 'Kỳ thu / Đợt',
       key: 'period',
       width: 210,
-      render: (_, rec) => (
-        <Space direction="vertical" size={0}>
-          <Text strong>{rec.tenKy}</Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            Mã kỳ: {rec.maKy}
-          </Text>
-        </Space>
-      ),
+            render: (_, rec) =>
+        rec.tenKy ? (
+          <Space direction="vertical" size={0}>
+            <Text strong>{rec.tenKy}</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Mã kỳ: {rec.maKy}
+            </Text>
+          </Space>
+        ) : (
+          <Text type="secondary">Chưa gán kỳ thu</Text>
+        ),
     },
     {
       title: 'Khoản thu thanh toán',
@@ -609,13 +617,22 @@ const [detailTx, setDetailTx] = useState(null);
         </Text>
       ),
     },
-    {
+        {
       title: 'Số tiền giao dịch',
       dataIndex: 'soTienGiaoDich',
       key: 'soTienGiaoDich',
       align: 'right',
-      width: 145,
-      render: (val) => <Text strong>{formatVND(val)}</Text>,
+      width: 165,
+      render: (val, rec) => (
+        <Space direction="vertical" size={0} align="end">
+          <Text strong>{formatVND(rec.soTienPhanBo ?? val)}</Text>
+          {rec.tongTienGiaoDich && rec.tongTienGiaoDich !== (rec.soTienPhanBo ?? val) && (
+            <Text type="secondary" style={{ fontSize: 11 }}>
+              Tổng GD: {formatVND(rec.tongTienGiaoDich)}
+            </Text>
+          )}
+        </Space>
+      ),
     },
     {
       title: 'Hình thức',
@@ -759,6 +776,11 @@ const [detailTx, setDetailTx] = useState(null);
               prefix={<ExclamationCircleOutlined />}
               valueStyle={{ color: summary.conPhaiNop > 0 ? '#cf1322' : '#2e7d32' }}
             />
+            {summary.noQuaHan > 0 && (
+              <Text type="danger" style={{ fontSize: 12 }}>
+                Trong đó quá hạn: {formatVND(summary.noQuaHan)}
+              </Text>
+            )}
           </Card>
         </Col>
       </Row>
@@ -1009,7 +1031,9 @@ const [detailTx, setDetailTx] = useState(null);
                 {detailTx.nguoiDuyet} ({detailTx.ngayDuyet})
               </Descriptions.Item>
             )}
-            <Descriptions.Item label="Nội dung chuyển khoản">{detailTx.ghiChu}</Descriptions.Item>
+                        {detailTx.ghiChu && (
+              <Descriptions.Item label="Nội dung chuyển khoản">{detailTx.ghiChu}</Descriptions.Item>
+            )}
             {detailTx.lyDoTuChoi && (
               <Descriptions.Item label="Lý do từ chối">
                 <Text type="danger" strong>
