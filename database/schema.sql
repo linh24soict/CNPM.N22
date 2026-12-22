@@ -4,7 +4,7 @@
 -- Dang ky theo [tu_ngay, den_ngay); phi thang lay so xe con hieu luc vao ngay dau ky.
 -- Goi doc lap CALL sp_lap_phi_gui_xe(id_can_ho,id_ky_thu,id_loai_xe).
 -- Cac thao tac doi soat khac can transaction va retry khi MySQL bao deadlock 1213.
--- SO_LUONG / THANG; lam tron: LAM_TRON_DONG hoac LAM_TRON_2_SO.
+-- SO_LUONG / THANG; lam tron: LAM_TRON_DONG hoac LAM_TRON_NGHIN.
 CREATE DATABASE IF NOT EXISTS bluemoon
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE bluemoon;
@@ -50,6 +50,8 @@ CREATE TABLE CA_NHAN (
   so_dinh_danh  VARCHAR(25) NULL UNIQUE,
   dien_thoai    VARCHAR(20) NULL,
   email         VARCHAR(150) NULL,
+  gioi_tinh    VARCHAR(12) NULL,
+  xoa_luc      DATETIME(6) NULL,
   CONSTRAINT uq_ca_nhan_email UNIQUE (email)
 ) ENGINE=InnoDB;
 
@@ -174,7 +176,9 @@ CREATE TABLE CAU_HINH_PHI (
   CONSTRAINT fk_chp_loai FOREIGN KEY (id_loai_thu) REFERENCES LOAI_KHOAN_THU(id_loai_thu),
   CONSTRAINT ck_cau_hinh_ngay CHECK (den_ngay IS NULL OR den_ngay > tu_ngay),
   CONSTRAINT ck_cau_hinh_don_gia CHECK (don_gia >= 0),
-  CONSTRAINT ck_cau_hinh_phien_ban CHECK (phien_ban > 0)
+  CONSTRAINT ck_cau_hinh_phien_ban CHECK (phien_ban > 0),
+  CONSTRAINT ck_cau_hinh_quy_tac_lam_tron
+    CHECK (quy_tac_lam_tron IN ('LAM_TRON_DONG', 'LAM_TRON_NGHIN'))
 ) ENGINE=InnoDB;
 
 CREATE TABLE AP_DUNG_PHI (
@@ -307,6 +311,7 @@ CREATE TABLE GUI_THONG_BAO (
 
 
 -- ---------- Chi muc cho khoang hieu luc va doi soat ----------
+CREATE INDEX ix_bd_hieu_luc ON BIEN_DONG_CU_TRU (ngay_hieu_luc, id_bien_dong);
 CREATE INDEX ix_tv_ca_nhan_ngay ON THANH_VIEN_HO (id_ca_nhan, tu_ngay, den_ngay);
 CREATE INDEX ix_tv_chu_ho_ngay ON THANH_VIEN_HO (id_ho, la_chu_ho, tu_ngay, den_ngay);
 CREATE INDEX ix_ap_dung_can_ho_ngay ON AP_DUNG_PHI (id_can_ho, tu_ngay, den_ngay);
@@ -666,9 +671,10 @@ DELIMITER $$
 CREATE FUNCTION fn_tien_gui_xe(p_so_xe DECIMAL(12,3),p_don_gia DECIMAL(14,2),p_lam_tron VARCHAR(100))
 RETURNS DECIMAL(14,2) DETERMINISTIC NO SQL
 BEGIN
-  IF p_lam_tron IN ('DONG','LAM_TRON_DONG') THEN RETURN ROUND(p_so_xe*p_don_gia,0); END IF;
+  IF p_lam_tron='LAM_TRON_DONG' THEN RETURN ROUND(p_so_xe*p_don_gia,0); END IF;
+  IF p_lam_tron='LAM_TRON_NGHIN' THEN RETURN ROUND(p_so_xe*p_don_gia,-3); END IF;
   IF p_lam_tron IN ('HAI_SO_THAP_PHAN','LAM_TRON_2_SO') THEN RETURN ROUND(p_so_xe*p_don_gia,2); END IF;
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Phi gui xe can quy tac LAM_TRON_DONG hoac LAM_TRON_2_SO';
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Phi gui xe can quy tac LAM_TRON_DONG hoac LAM_TRON_NGHIN';
 END$$
 
 CREATE PROCEDURE sp_kt_dang_ky_gui_xe(IN p_id BIGINT,IN p_can_ho BIGINT,IN p_xe BIGINT,

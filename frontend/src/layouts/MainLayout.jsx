@@ -25,6 +25,8 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
+import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
 import NotificationsPage from '../pages/s08/NotificationsPage';
 import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
 import ResidentNotificationsPage from '../pages/resident/ResidentNotificationsPage';
@@ -206,26 +208,29 @@ export default function MainLayout({ user, onLogout, children }) {
               <UserManagementPage />
             ) : selectedKey === 'uc01-buildings' ? (
               <BuildingApartmentPage currentUser={currentUser} />
-            ) : selectedKey === 'uc17-profile' ? (
-              <ResidentApartmentPage />
+            ) : selectedKey === 'uc02-03-residents' ? (
+              <ResidentsResidencyPage currentUser={currentUser} />
+            ) : selectedKey === 'uc04-06-fees' ? (
+              <FeeBillingPage currentUser={currentUser} />
             ) : selectedKey === 'uc08-notifications' ? (
-  <NotificationsPage currentUser={currentUser} />
-) : selectedKey === 'uc07-09-my-fees' ? (
-  <ResidentFeesPage />
-) : selectedKey === 'uc08-resident-noti' ? (
-  <ResidentNotificationsPage onNavigate={setSelectedKey} />
+              <NotificationsPage currentUser={currentUser} />
+            ) : selectedKey === 'uc07-09-my-fees' ? (
+              <ResidentFeesPage currentUser={currentUser} />
+            ) : selectedKey === 'uc08-resident-noti' ? (
+              <ResidentNotificationsPage onNavigate={setSelectedKey} />
+            ) : selectedKey === 'uc17-profile' ? (
+              <ResidentApartmentPage currentUser={currentUser} />
             ) : (
               children
             )}
           </Content>
         </Layout>
-      </Layout>
 
-      <ChangePasswordModal
-        open={changePwdOpen}
-        onClose={() => setChangePwdOpen(false)}
-        onSuccess={triggerLogout}
-      />
+        <ChangePasswordModal
+          open={changePwdOpen}
+          onClose={() => setChangePwdOpen(false)}
+        />
+      </Layout>
     </ConfigProvider>
   );
 }
