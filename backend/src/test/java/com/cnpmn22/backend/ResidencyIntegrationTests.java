@@ -272,6 +272,19 @@ class ResidencyIntegrationTests {
                     Long.class, application, period);
             jdbc.update("INSERT INTO PHAN_BO_THANH_TOAN VALUES (?,?,50)", payment, payable);
         }
+        String secondNumber = number + "-SECOND";
+        jdbc.update("""
+                INSERT INTO THANH_TOAN(id_can_ho,id_nguoi_xac_nhan,nguon_giao_dich,ma_giao_dich_ngoai,
+                                      so_tien_thuc_nhan,nhan_luc,xac_nhan_luc)
+                SELECT ?,id_tai_khoan,'TEST',?,25,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+                FROM TAI_KHOAN WHERE ten_dang_nhap=?
+                """, apartment, secondNumber, adminName);
+        long secondPayment = jdbc.queryForObject("SELECT id_thanh_toan FROM THANH_TOAN WHERE ma_giao_dich_ngoai=?",
+                Long.class, secondNumber);
+        jdbc.update("""
+                INSERT INTO BIEN_NHAN(id_thanh_toan,so_bien_nhan,duong_dan_tep,phat_hanh_luc)
+                VALUES (?,?,?,CURRENT_TIMESTAMP)
+                """, secondPayment, secondNumber, "/api/v1/receipts/" + secondNumber);
         String path = "/receipts/" + number;
         call(403, "GET", path + "/download", null, resident);
         assertThat(call(200, "GET", "/receipts", null, resident)).doesNotContain(number);
@@ -282,7 +295,19 @@ class ResidencyIntegrationTests {
                 """, apartment, residentName);
         assertThat(call(200, "GET", path + "/details", null, resident)).contains(number, "\"receivedAmount\":100");
         assertThat(call(200, "GET", "/receipts?periodId=" + period, null, resident))
-                .contains(number, "\"totalItems\":1");
+                .contains(number, "\"totalItems\":1", "\"totalReceivedAmount\":100",
+                        "\"receiptId\":\"", "\"paymentId\":\"" + payment + "\"",
+                        "\"apartmentId\":\"" + apartment + "\"", "\"buildingId\":\"",
+                        "\"confirmedById\":\"", "\"periodId\":\"" + period + "\"",
+                        "\"paymentItemId\":\"", "Extra test fee")
+                .doesNotContain(secondNumber);
+        String search = "/receipts?keyword=" + number.toLowerCase(java.util.Locale.ROOT) + "&size=1";
+        assertThat(call(200, "GET", search, null, resident))
+                .contains(secondNumber, "\"totalItems\":2", "\"totalReceivedAmount\":125");
+        assertThat(call(200, "GET", search + "&page=2", null, resident))
+                .contains(number, "\"totalItems\":2", "\"totalReceivedAmount\":125").doesNotContain(secondNumber);
+        assertThat(call(200, "GET", "/receipts?keyword=no-such-receipt", null, resident))
+                .contains("\"items\":[]", "\"totalReceivedAmount\":0");
         assertThat(call(200, "GET", "/receipts?periodId=99999999", null, resident)).doesNotContain(number);
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path + "/download"))
                 .header("Authorization", "Bearer " + resident).build();

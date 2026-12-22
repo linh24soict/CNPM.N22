@@ -1,14 +1,14 @@
 package com.cnpmn22.backend.controller;
 
 import com.cnpmn22.backend.controller.AuthController.ApiResponse;
-import com.cnpmn22.backend.repository.ReceiptRepository.Receipt;
-import com.cnpmn22.backend.service.PropertyService.Page;
 import com.cnpmn22.backend.service.ReceiptService;
 import com.cnpmn22.backend.service.ReceiptService.Details;
+import com.cnpmn22.backend.service.ReceiptService.ReceiptPage;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -32,11 +32,12 @@ public class ReceiptController {
     }
 
     @GetMapping
-    public ApiResponse<Page<Receipt>> list(@RequestParam(required = false) @Positive Long apartmentId,
+    public ApiResponse<ReceiptPage> list(@RequestParam(required = false) @Positive Long apartmentId,
             @RequestParam(required = false) @Positive Long periodId,
+            @RequestParam(defaultValue = "") @Size(max = 100) String keyword,
             @RequestParam(defaultValue = "1") @Min(1) @Max(1000000) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size, JwtAuthenticationToken auth) {
-        return ApiResponse.ok("Receipts loaded", receipts.list(scope(auth), apartmentId, periodId, page, size));
+        return ApiResponse.ok("Receipts loaded", receipts.list(scope(auth), apartmentId, periodId, keyword, page, size));
     }
 
     @GetMapping("/{number}/details")

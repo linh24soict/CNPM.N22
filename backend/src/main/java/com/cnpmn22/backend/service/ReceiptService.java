@@ -3,11 +3,13 @@ package com.cnpmn22.backend.service;
 import com.cnpmn22.backend.repository.ReceiptRepository;
 import com.cnpmn22.backend.repository.ReceiptRepository.Allocation;
 import com.cnpmn22.backend.repository.ReceiptRepository.Receipt;
-import com.cnpmn22.backend.service.PropertyService.Page;
+import com.cnpmn22.backend.repository.ReceiptRepository.Filters;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.cnpmn22.backend.service.PropertyService.Pagination;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -24,6 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class ReceiptService {
     private static final int FONT_SIZE = 12;
     public record Details(Receipt receipt, List<Allocation> allocations) {}
+    public record ListItem(@JsonUnwrapped Receipt receipt, List<Allocation> allocations) {}
+    public record ReceiptPage(List<ListItem> items, Pagination pagination, BigDecimal totalReceivedAmount) {}
 
     private final ReceiptRepository receipts;
 
@@ -32,17 +36,22 @@ public class ReceiptService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Receipt> list(Long accountId, Long apartmentId, Long periodId, int page, int size) {
+    public ReceiptPage list(Long accountId, Long apartmentId, Long periodId, String keyword, int page, int size) {
         if (apartmentId != null && !receipts.apartmentVisible(apartmentId, accountId)) throw inaccessible(accountId);
-        long total = receipts.count(accountId, apartmentId, periodId);
-        return new Page<>(receipts.list(accountId, apartmentId, periodId, size, (page - 1) * size),
-                new Pagination(page, size, total, (total + size - 1) / size));
+        var filters = new Filters(accountId, apartmentId, periodId, keyword.strip());
+        var totals = receipts.totals(filters);
+        var headers = receipts.list(filters, size, (page - 1) * size);
+        var allocations = receipts.allocations(headers.stream().map(Receipt::paymentId).toList());
+        var items = headers.stream().map(header -> new ListItem(header,
+                allocations.getOrDefault(header.paymentId(), List.of()))).toList();
+        return new ReceiptPage(items, new Pagination(page, size, totals.count(), (totals.count() + size - 1) / size),
+                totals.receivedAmount());
     }
 
     @Transactional(readOnly = true)
     public Details details(String number, Long accountId) {
         Receipt receipt = receipts.find(number, accountId).orElseThrow(() -> inaccessible(accountId));
-        return new Details(receipt, receipts.allocations(receipt.paymentId()));
+        return new Details(receipt, receipts.allocations(List.of(receipt.paymentId())).getOrDefault(receipt.paymentId(), List.of()));
     }
 
     public byte[] pdf(Details details) {
