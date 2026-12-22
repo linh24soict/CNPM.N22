@@ -21,7 +21,7 @@ public class ResidentFinanceRepository {
     public record Payment(String entryId, String paymentId, String paymentItemId, String apartmentId, String apartmentCode,
             String periodId, String period, String feeCode, String feeName, BigDecimal amount,
             BigDecimal transactionAmount, String source, String externalReference, LocalDateTime paidAt,
-            LocalDateTime confirmedAt, HistoryStatus status, String evidenceId, String periodName) {}
+            LocalDateTime confirmedAt, HistoryStatus status, String evidenceId, String periodName, String rejectionReason) {}
 
     private static final String ACTIVE_ACCESS = """
              AND EXISTS (SELECT 1 FROM QUYEN_CAN_HO q
@@ -77,14 +77,22 @@ public class ResidentFinanceRepository {
         });
     }
 
-    public long paymentCount(Filters filters, HistoryStatus status) {
+    public boolean hasExtendedEvidence() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT COUNT(*)=4 FROM information_schema.columns
+                WHERE table_schema=DATABASE() AND table_name='MINH_CHUNG'
+                  AND column_name IN ('id_can_ho','nguon_giao_dich','ma_giao_dich_ngoai','ly_do_tu_choi')
+                """, new MapSqlParameterSource(), Boolean.class));
+    }
+
+    public long paymentCount(Filters filters, HistoryStatus status, boolean extendedEvidence) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM (" + historyQuery(filters, status) + ") history",
+                "SELECT COUNT(*) FROM (" + historyQuery(filters, status, extendedEvidence) + ") history",
                 parameters(filters), Long.class));
     }
 
-    public List<Payment> payments(Filters filters, HistoryStatus status, int limit, int offset) {
-        return jdbc.query("SELECT * FROM (" + historyQuery(filters, status) + ") history"
+    public List<Payment> payments(Filters filters, HistoryStatus status, boolean extendedEvidence, int limit, int offset) {
+        return jdbc.query("SELECT * FROM (" + historyQuery(filters, status, extendedEvidence) + ") history"
                 + " ORDER BY event_at DESC,source_id DESC,payable_id DESC,entry_status LIMIT :limit OFFSET :offset",
                 parameters(filters).addValue("limit", limit).addValue("offset", offset), (rs, row) -> {
                     HistoryStatus entryStatus = HistoryStatus.valueOf(rs.getString(15));
@@ -96,33 +104,51 @@ public class ResidentFinanceRepository {
                             rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
                             rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getString(11), rs.getString(12),
                             rs.getObject(13, LocalDateTime.class), rs.getObject(14, LocalDateTime.class),
-                            entryStatus, confirmed ? null : sourceId, rs.getString(16));
+                            entryStatus, confirmed ? null : sourceId, rs.getString(16), rs.getString(17));
                 });
     }
 
-    private static String historyQuery(Filters filters, HistoryStatus status) {
+    private static String historyQuery(Filters filters, HistoryStatus status, boolean extendedEvidence) {
         String conditions = where(filters);
         String confirmed = """
                 SELECT t.id_thanh_toan AS source_id,k.id_khoan_nop AS payable_id,h.id_can_ho,h.ma_can_ho,
                        p.id_ky_thu,p.ma_ky,f.ma_loai,f.ten_loai,pb.so_tien_phan_bo,t.so_tien_thuc_nhan,
                        t.nguon_giao_dich,t.ma_giao_dich_ngoai,t.nhan_luc AS event_at,t.xac_nhan_luc,
-                       'CONFIRMED' AS entry_status,p.ten_ky
+                       'CONFIRMED' AS entry_status,p.ten_ky,NULL AS rejection_reason
                 """ + CONFIRMED_HISTORY + conditions;
         if (status == HistoryStatus.CONFIRMED) return confirmed;
 
+        String evidenceStatus = switch (status == null ? HistoryStatus.CONFIRMED : status) {
+            case PENDING_CONFIRM -> " AND m.trang_thai='CHO_DOI_SOAT'";
+            case REJECTED -> " AND m.trang_thai='BI_TU_CHOI'";
+            case CONFIRMED -> " AND m.trang_thai IN ('CHO_DOI_SOAT','BI_TU_CHOI')";
+        };
+        String submitter = filters.accountId() == null ? "" : " AND m.id_nguoi_gui=:accountId";
+        String source = extendedEvidence ? "m.nguon_giao_dich" : "NULL";
+        String reference = extendedEvidence ? "m.ma_giao_dich_ngoai" : "NULL";
+        String rejectionReason = extendedEvidence
+                ? "CASE WHEN m.trang_thai='BI_TU_CHOI' THEN m.ly_do_tu_choi END" : "NULL";
         String evidence = """
                 SELECT m.id_minh_chung AS source_id,k.id_khoan_nop AS payable_id,h.id_can_ho,h.ma_can_ho,
                        p.id_ky_thu,p.ma_ky,f.ma_loai,f.ten_loai,NULL AS allocated_amount,m.so_tien_khai_bao,
-                       NULL AS payment_source,NULL AS external_reference,m.gui_luc AS event_at,NULL AS confirmed_at,
+                       %s AS payment_source,%s AS external_reference,m.gui_luc AS event_at,NULL AS confirmed_at,
                        CASE WHEN m.trang_thai='CHO_DOI_SOAT' THEN 'PENDING_CONFIRM' ELSE 'REJECTED' END AS entry_status,
-                       p.ten_ky
-                """ + PAYABLES + " JOIN MINH_CHUNG m ON m.id_khoan_nop=k.id_khoan_nop" + conditions
-                + (filters.accountId() == null ? "" : " AND m.id_nguoi_gui=:accountId")
-                + switch (status == null ? HistoryStatus.CONFIRMED : status) {
-                    case PENDING_CONFIRM -> " AND m.trang_thai='CHO_DOI_SOAT'";
-                    case REJECTED -> " AND m.trang_thai='BI_TU_CHOI'";
-                    case CONFIRMED -> " AND m.trang_thai IN ('CHO_DOI_SOAT','BI_TU_CHOI')";
-                };
+                       p.ten_ky,%s AS rejection_reason
+                """.formatted(source, reference, rejectionReason)
+                + PAYABLES + " JOIN MINH_CHUNG m ON m.id_khoan_nop=k.id_khoan_nop" + conditions
+                + submitter + evidenceStatus;
+        if (extendedEvidence && filters.periodId() == null && filters.feeCode() == null) {
+            evidence += " UNION ALL " + """
+                    SELECT m.id_minh_chung AS source_id,NULL AS payable_id,h.id_can_ho,h.ma_can_ho,
+                           NULL AS period_id,NULL AS period_code,NULL AS fee_code,NULL AS fee_name,
+                           NULL AS allocated_amount,m.so_tien_khai_bao,m.nguon_giao_dich,m.ma_giao_dich_ngoai,
+                           m.gui_luc AS event_at,NULL AS confirmed_at,
+                           CASE WHEN m.trang_thai='CHO_DOI_SOAT' THEN 'PENDING_CONFIRM' ELSE 'REJECTED' END AS entry_status,
+                           NULL AS period_name,
+                           CASE WHEN m.trang_thai='BI_TU_CHOI' THEN m.ly_do_tu_choi END AS rejection_reason
+                    FROM MINH_CHUNG m JOIN CAN_HO h ON h.id_can_ho=m.id_can_ho
+                    """ + conditions + " AND m.id_khoan_nop IS NULL" + submitter + evidenceStatus;
+        }
         return status == null ? confirmed + " UNION ALL " + evidence : evidence;
     }
 

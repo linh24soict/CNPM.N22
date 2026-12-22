@@ -299,7 +299,8 @@ class ResidencyIntegrationTests {
                 .contains("\"totalItems\":1", "PENDING_CONFIRM", "\"amount\":null", "\"transactionAmount\":70")
                 .doesNotContain("Pending transfer", "REJECTED");
         assertThat(call(200, "GET", history + "&status=REJECTED", null, resident))
-                .contains("\"totalItems\":1", "REJECTED").doesNotContain("Rejected transfer");
+                .contains("\"totalItems\":1", "REJECTED", "\"rejectionReason\":null")
+                .doesNotContain("Rejected transfer");
         assertThat(call(200, "GET", history + "&size=1", null, resident))
                 .contains("\"totalItems\":3", "\"totalPages\":3");
         assertThat(call(200, "GET", history + "&feeCode=UNKNOWN", null, resident)).contains("\"totalItems\":0");

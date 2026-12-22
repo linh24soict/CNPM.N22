@@ -40,8 +40,9 @@ public class ResidentFinanceService {
     @Transactional(readOnly = true)
     public Page<Payment> history(Filters filters, HistoryStatus status, int page, int size) {
         checkApartment(filters);
-        long total = finances.paymentCount(filters, status);
-        return new Page<>(finances.payments(filters, status, size, (page - 1) * size),
+        boolean extendedEvidence = status != HistoryStatus.CONFIRMED && finances.hasExtendedEvidence();
+        long total = finances.paymentCount(filters, status, extendedEvidence);
+        return new Page<>(finances.payments(filters, status, extendedEvidence, size, (page - 1) * size),
                 new Pagination(page, size, total, (total + size - 1) / size));
     }
 
