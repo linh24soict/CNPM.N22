@@ -166,9 +166,17 @@ export default function MainLayout({ user, onLogout, children }) {
             </Text>
 
             <Space size="large">
-              <Badge count={2} size="small">
-                <Button type="text" icon={<BellOutlined style={{ fontSize: 18 }} />} />
-              </Badge>
+             <Badge dot={false} size="small">
+  <Button
+    type="text"
+    icon={<BellOutlined style={{ fontSize: 18 }} />}
+    onClick={() =>
+      setSelectedKey(
+        currentUser.role === 'RESIDENT' ? 'uc08-resident-noti' : 'uc08-notifications'
+      )
+    }
+  />
+</Badge>
 
               <Dropdown
                 menu={{ items: userDropdownItems, onClick: handleUserMenuClick }}
@@ -201,11 +209,11 @@ export default function MainLayout({ user, onLogout, children }) {
             ) : selectedKey === 'uc17-profile' ? (
               <ResidentApartmentPage />
             ) : selectedKey === 'uc08-notifications' ? (
-              <NotificationsPage />
-            ) : selectedKey === 'uc07-09-my-fees' ? (
-              <ResidentFeesPage />
-            ) : selectedKey === 'uc08-resident-noti' ? (
-              <ResidentNotificationsPage />
+  <NotificationsPage currentUser={currentUser} />
+) : selectedKey === 'uc07-09-my-fees' ? (
+  <ResidentFeesPage />
+) : selectedKey === 'uc08-resident-noti' ? (
+  <ResidentNotificationsPage onNavigate={setSelectedKey} />
             ) : (
               children
             )}
