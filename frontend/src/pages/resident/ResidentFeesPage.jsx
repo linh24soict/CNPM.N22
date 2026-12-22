@@ -403,28 +403,6 @@ const [detailTx, setDetailTx] = useState(null);
     };
   }, [feeList, selectedApartmentId]);
 
-  const handleConfirmVoluntary = () => {
-    if (!detailRecord || !voluntaryAmount || voluntaryAmount <= 0) {
-      message.warning('Vui lòng nhập số tiền đóng góp hợp lệ');
-      return;
-    }
-    setFeeList((prev) =>
-      prev.map((item) =>
-        item.id === detailRecord.id
-          ? {
-              ...item,
-              thanhTien: voluntaryAmount,
-              daNop: voluntaryAmount,
-              trangThai: 'DA_DONG_GOP',
-            }
-          : item
-      )
-    );
-    message.success(`Đã đăng ký đóng góp ${formatVND(voluntaryAmount)} cho ${detailRecord.tenKhoanThu}`);
-    setDetailRecord(null);
-  };
-
-  const tab1Columns = [
   const submitVoluntaryRegistration = async ({ categoryId, configurationId, periodId, amount }) => {
     if (!selectedApartmentId || !amount || amount <= 0) {
       message.warning('Vui lòng nhập số tiền đóng góp hợp lệ');
@@ -1103,6 +1081,7 @@ const [detailTx, setDetailTx] = useState(null);
             />
           </div>
         </Space>
+      </Modal>
       </Modal>
     </div>
   );
