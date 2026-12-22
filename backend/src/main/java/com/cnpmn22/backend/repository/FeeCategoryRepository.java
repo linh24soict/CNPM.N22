@@ -37,6 +37,19 @@ public class FeeCategoryRepository {
                 + "FROM LOAI_KHOAN_THU ORDER BY id_loai_thu", ROW_MAPPER);
     }
 
+    public List<FeeCategoryResponse> findAll(String keyword) {
+        if (keyword == null || keyword.isBlank()) return findAll();
+
+        String escapedKeyword = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        String pattern = "%" + escapedKeyword + "%";
+        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta "
+                        + "FROM LOAI_KHOAN_THU "
+                        + "WHERE LOWER(ma_loai) LIKE LOWER(:pattern) ESCAPE '!' "
+                        + "OR LOWER(ten_loai) LIKE LOWER(:pattern) ESCAPE '!' "
+                        + "ORDER BY id_loai_thu",
+                new MapSqlParameterSource("pattern", pattern), ROW_MAPPER);
+    }
+
     public Optional<FeeCategoryResponse> findById(long id) {
         return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta "
                         + "FROM LOAI_KHOAN_THU WHERE id_loai_thu = :id",
