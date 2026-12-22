@@ -409,6 +409,20 @@ export default function NotificationsPage({ currentUser }) {
                 label="Loại thông báo"
                 rules={[{ required: true, message: 'Vui lòng chọn loại thông báo' }]}
               >
+                <Form.Item
+  name="targetStatus"
+  label="Điều kiện công nợ"
+  rules={[{ required: true, message: 'Vui lòng chọn điều kiện công nợ' }]}
+>
+  <Select
+    options={[
+      { value: 'UNPAID_ONLY', label: 'Chỉ căn hộ còn dư nợ (Mặc định)' },
+      { value: 'OVERDUE_ONLY', label: 'Chỉ căn hộ đã quá hạn nộp' },
+      { value: 'ALL', label: 'Tất cả căn hộ trong phạm vi' },
+    ]}
+  />
+</Form.Item>
+
                 <Select
                   options={[
                     { value: 'THONG_BAO_KY_THU', label: 'Thông báo kỳ thu' },
