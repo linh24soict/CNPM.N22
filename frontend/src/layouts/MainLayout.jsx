@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layout, Menu, Button, Typography, Space, ConfigProvider, Badge, Avatar, Dropdown } from 'antd';
+import { Layout, Menu, Button, Typography, Space, ConfigProvider, Avatar, Dropdown } from 'antd';
 import {
   HomeOutlined,
   BankOutlined,
@@ -27,6 +27,8 @@ import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
 import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
 import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
+import NotificationsPage from '../pages/s08/NotificationsPage';
+import ResidentNotificationsPage from '../pages/resident/ResidentNotificationsPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -165,9 +167,7 @@ export default function MainLayout({ user, onLogout, children }) {
             </Text>
 
             <Space size="large">
-              <Badge count={2} size="small">
-                <Button type="text" icon={<BellOutlined style={{ fontSize: 18 }} />} />
-              </Badge>
+              <Button type="text" icon={<BellOutlined style={{ fontSize: 18 }} />} onClick={() => setSelectedKey(currentUser.role === 'RESIDENT' ? 'uc08-resident-noti' : 'uc08-notifications')} />
 
               <Dropdown
                 menu={{ items: userDropdownItems, onClick: handleUserMenuClick }}
@@ -205,6 +205,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <ResidentFeesPage currentUser={currentUser} />
             ) : selectedKey === 'uc17-profile' ? (
               <ResidentApartmentPage currentUser={currentUser} />
+            ) : selectedKey === 'uc08-notifications' ? (
+              <NotificationsPage currentUser={currentUser} />
+            ) : selectedKey === 'uc08-resident-noti' ? (
+              <ResidentNotificationsPage onNavigate={setSelectedKey} />
             ) : (
               children
             )}
