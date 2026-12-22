@@ -15,6 +15,7 @@ import {
   Descriptions,
   Statistic,
   Alert,
+  Checkbox,
   message,
 } from 'antd';
 import {
@@ -37,7 +38,10 @@ const BILLING_PERIODS = [
   { id: '300', maKy: 'KT-2026-11', tenKy: 'Kỳ thu phí tháng 11/2026', hanNop: '2026-11-30' },
   { id: '302', maKy: 'DOT-2026-Q4', tenKy: 'Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026', hanNop: '2026-12-25' },
 ];
-
+const BUILDINGS_LIST = [
+  { id: '1', maToa: 'A', tenToa: 'Tòa A' },
+  { id: '2', maToa: 'B', tenToa: 'Tòa B' },
+];
 const APARTMENTS_LIST = [
   { id: '1001', maCanHo: 'A-101', tenToaNha: 'Tòa A', chuHo: 'Nguyễn Văn An', conNo: 1198000 },
   { id: '1002', maCanHo: 'A-102', tenToaNha: 'Tòa A', chuHo: 'Trần Thị Tuyết', conNo: 756000 },
@@ -82,6 +86,7 @@ const INITIAL_NOTIFICATIONS = [
 
 export default function NotificationsPage({ currentUser }) {
   const user = useMemo(() => {
+    const canSend = ['ADMIN', 'ACCOUNTANT'].includes(user.role);
     if (currentUser) return currentUser;
     try {
       const saved = localStorage.getItem('bm_user');
@@ -138,52 +143,81 @@ export default function NotificationsPage({ currentUser }) {
   }, [notifications]);
 
   const handleCreateNotification = (values) => {
-    const period = BILLING_PERIODS.find((p) => p.id === values.kyThuId) || BILLING_PERIODS[0];
-    let targetLabel = `Toàn bộ chung cư BlueMoon (${APARTMENTS_LIST.length} căn hộ)`;
-    let totalRecipients = APARTMENTS_LIST.length;
+    const handleCreateNotification = (values) => {
+  const period =
+    BILLING_PERIODS.find((p) => p.id === values.billingCycleId) || BILLING_PERIODS[0];
 
-    if (values.phamViGui === 'THEO_TOA_NHA') {
-      const aptsInBuilding = APARTMENTS_LIST.filter((a) => a.tenToaNha === values.toaNha);
-      const targetApts =
-        values.loaiThongBao === 'NHAC_NO_QUA_HAN'
-          ? aptsInBuilding.filter((a) => a.conNo > 0)
-          : aptsInBuilding;
-      targetLabel = `${values.toaNha} (${targetApts.length} căn hộ)`;
-      totalRecipients = targetApts.length;
-    } else if (values.phamViGui === 'CAN_HO_CU_THE') {
-      const apt = APARTMENTS_LIST.find((a) => a.id === values.canHoId);
-      targetLabel = apt
-        ? `Căn hộ ${apt.maCanHo} — Chủ hộ: ${apt.chuHo}`
-        : 'Căn hộ được chọn';
-      totalRecipients = 1;
-    } else if (values.loaiThongBao === 'NHAC_NO_QUA_HAN') {
-      const debtors = APARTMENTS_LIST.filter((a) => a.conNo > 0);
-      targetLabel = `Các căn hộ còn dư nợ toàn chung cư (${debtors.length} căn hộ)`;
-      totalRecipients = debtors.length;
-    }
+  const isOverdue = values.targetStatus === 'OVERDUE_ONLY';
+  const isUnpaid = values.targetStatus === 'UNPAID_ONLY';
 
-    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
-    const newItem = {
-      id: String(Date.now()),
-      tieuDe: values.tieuDe.trim(),
-      loaiThongBao: values.loaiThongBao,
-      phamViGui: values.phamViGui,
-      doiTuongNhan: targetLabel,
-      kyThuId: period.id,
-      maKy: period.maKy,
-      tenKy: period.tenKy,
-      noiDung: values.noiDung.trim(),
-      nguoiGui: user.fullName || 'Ban Quản Lý BlueMoon',
-      thoiGianGui: nowStr,
-      soLuongDaDoc: 0,
-      tongNguoiNhan: totalRecipients,
-    };
-
-    setNotifications((prev) => [newItem, ...prev]);
-    setIsModalOpen(false);
-    form.resetFields();
-    message.success(`Đã phát hành thông báo tới ${totalRecipients} căn hộ thành công`);
+  const filterByTargetStatus = (list) => {
+    if (isOverdue || isUnpaid) return list.filter((a) => a.conNo > 0);
+    return list;
   };
+
+  let targetLabel = '';
+  let totalRecipients = 0;
+
+  if (values.phamViGui === 'THEO_TOA_NHA') {
+    const bld = BUILDINGS_LIST.find((b) => b.id === values.buildingId);
+    const bldName = bld ? bld.tenToa : 'Tòa nhà đã chọn';
+    const aptsInBuilding = APARTMENTS_LIST.filter((a) => a.tenToaNha === bldName);
+    const targetApts = filterByTargetStatus(aptsInBuilding);
+    targetLabel = `${bldName} (${targetApts.length} căn hộ)`;
+    totalRecipients = targetApts.length;
+  } else if (values.phamViGui === 'CAN_HO_CU_THE') {
+    const apt = APARTMENTS_LIST.find((a) => a.id === values.apartmentId);
+    targetLabel = apt
+      ? `Căn hộ ${apt.maCanHo} — Chủ hộ: ${apt.chuHo}`
+      : 'Căn hộ được chọn';
+    totalRecipients = 1;
+  } else {
+    const targetApts = filterByTargetStatus(APARTMENTS_LIST);
+    targetLabel =
+      values.targetStatus === 'ALL'
+        ? `Toàn bộ chung cư BlueMoon (${targetApts.length} căn hộ)`
+        : `Các căn hộ chưa hoàn tất phí toàn chung cư (${targetApts.length} căn hộ)`;
+    totalRecipients = targetApts.length;
+  }
+
+  if (totalRecipients === 0) {
+    message.warning('Không có căn hộ nào phù hợp điều kiện lọc để gửi thông báo (Lỗi 409)');
+    return;
+  }
+
+  const defaultTitle =
+    values.loaiThongBao === 'NHAC_NO_QUA_HAN'
+      ? `Nhắc hạn thanh toán phí ${period.tenKy} (${period.maKy})`
+      : `Thông báo thu phí ${period.tenKy} (${period.maKy})`;
+
+  const defaultMessage = `Kính gửi Quý cư dân, Ban Quản lý chung cư BlueMoon thông báo về khoản phí thuộc ${period.tenKy} (Hạn nộp: ${period.hanNop}). Quý cư dân vui lòng kiểm tra và hoàn tất đúng hạn.`;
+
+  const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const newItem = {
+    id: String(Date.now()),
+    tieuDe: (values.tieuDe || '').trim() || defaultTitle,
+    loaiThongBao: values.loaiThongBao,
+    targetStatus: values.targetStatus,
+    channels: values.channels,
+    phamViGui: values.phamViGui,
+    doiTuongNhan: targetLabel,
+    kyThuId: period.id,
+    maKy: period.maKy,
+    tenKy: period.tenKy,
+    noiDung: (values.noiDung || '').trim() || defaultMessage,
+    nguoiGui: user.fullName || 'Ban Quản Lý BlueMoon',
+    thoiGianGui: nowStr,
+    soLuongDaDoc: 0,
+    tongNguoiNhan: totalRecipients,
+  };
+
+  setNotifications((prev) => [newItem, ...prev]);
+  setIsModalOpen(false);
+  form.resetFields();
+  message.success(
+    `Đã đưa vào hàng đợi gửi tới ${totalRecipients} căn hộ qua kênh: ${values.channels.join(', ')}`
+  );
+};
 
   const columns = [
     {
@@ -291,21 +325,25 @@ export default function NotificationsPage({ currentUser }) {
               { value: 'NHAC_NO_QUA_HAN', label: 'Nhắc nợ quá hạn' },
             ]}
           />
-          <Button
+          {canSend &&(         <Button
             type="primary"
             icon={<PlusOutlined />}
             style={{ backgroundColor: PRIMARY_COLOR }}
             onClick={() => {
               form.setFieldsValue({
-                loaiThongBao: 'THONG_BAO_KY_THU',
-                phamViGui: 'TOAN_CHUNG_CU',
-                kyThuId: '301',
-              });
+  loaiThongBao: draft.loaiThongBao || 'THONG_BAO_KY_THU',
+  targetStatus: draft.loaiThongBao === 'NHAC_NO_QUA_HAN' ? 'OVERDUE_ONLY' : 'UNPAID_ONLY',
+  channels: ['IN_APP'],
+  phamViGui: 'TOAN_CHUNG_CU',
+  billingCycleId: draft.kyThuId || '301',
+  tieuDe: draft.tieuDe || '',
+  noiDung: draft.noiDung || '',
+});
               setIsModalOpen(true);
             }}
           >
             Lập thông báo mới
-          </Button>
+          </Button>)}
         </Space>
       </div>
 
@@ -418,21 +456,21 @@ export default function NotificationsPage({ currentUser }) {
             />
           </Form.Item>
 
-          {scopeValue === 'THEO_TOA_NHA' && (
-            <Form.Item
-              name="toaNha"
-              label="Chọn tòa nhà"
-              rules={[{ required: true, message: 'Vui lòng chọn tòa nhà' }]}
-            >
-              <Select
-                placeholder="Chọn tòa nhà"
-                options={[
-                  { value: 'Tòa A', label: 'Tòa A' },
-                  { value: 'Tòa B', label: 'Tòa B' },
-                ]}
-              />
-            </Form.Item>
-          )}
+{scopeValue === 'THEO_TOA_NHA' && (
+  <Form.Item
+    name="buildingId"
+    label="Chọn tòa nhà"
+    rules={[{ required: true, message: 'Vui lòng chọn tòa nhà' }]}
+  >
+    <Select
+      placeholder="Chọn tòa nhà"
+      options={BUILDINGS_LIST.map((b) => ({
+        value: b.id,
+        label: `${b.tenToa} (Mã ${b.maToa})`,
+      }))}
+    />
+  </Form.Item>
+)}
 
           {scopeValue === 'CAN_HO_CU_THE' && (
             <Form.Item
@@ -455,7 +493,7 @@ export default function NotificationsPage({ currentUser }) {
           <Form.Item
             name="tieuDe"
             label="Tiêu đề thông báo"
-            rules={[{ required: true, message: 'Vui lòng nhập tiêu đề' }]}
+            rules={[{message: 'Vui lòng nhập tiêu đề' }]}
           >
             <Input placeholder="VD: Thông báo thu phí dịch vụ kỳ KT-2026-12..." />
           </Form.Item>
@@ -463,7 +501,7 @@ export default function NotificationsPage({ currentUser }) {
           <Form.Item
             name="noiDung"
             label="Nội dung chi tiết"
-            rules={[{ required: true, message: 'Vui lòng nhập nội dung thông báo' }]}
+            rules={[{message: 'Vui lòng nhập nội dung thông báo' }]}
           >
             <TextArea rows={4} placeholder="Nhập nội dung chi tiết thông báo hoặc nhắc hạn..." />
           </Form.Item>
