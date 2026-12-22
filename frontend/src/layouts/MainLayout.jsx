@@ -31,6 +31,8 @@ import NotificationsPage from '../pages/s08/NotificationsPage';
 import ResidentNotificationsPage from '../pages/resident/ResidentNotificationsPage';
 import PaymentProofPage from '../pages/resident/PaymentProofPage';
 import PaymentReconcilePage from '../pages/s11/PaymentReconcilePage';
+import PaymentHistoryPage from '../pages/resident/PaymentHistoryPage';
+import FeeReportsPage from '../pages/s13/FeeReportsPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -215,6 +217,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <PaymentProofPage />
             ) : selectedKey === 'uc11-reconcile' ? (
               <PaymentReconcilePage currentUser={currentUser} />
+            ) : selectedKey === 'uc12-history' ? (
+              <PaymentHistoryPage />
+            ) : selectedKey === 'uc13-reports' ? (
+              <FeeReportsPage currentUser={currentUser} />
             ) : (
               children
             )}
