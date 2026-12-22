@@ -95,7 +95,7 @@ const INITIAL_RESIDENT_NOTIFICATIONS = [
   },
 ];
 
-export default function ResidentNotificationsPage() {
+export default function ResidentNotificationsPage({ onNavigate }) {
   const [items, setItems] = useState(INITIAL_RESIDENT_NOTIFICATIONS);
   const [apartmentFilter, setApartmentFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
@@ -269,15 +269,26 @@ export default function ResidentNotificationsPage() {
         open={Boolean(activeNoti)}
         onCancel={() => setActiveNoti(null)}
         footer={[
-          <Button
-            key="ok"
-            type="primary"
-            style={{ backgroundColor: PRIMARY_COLOR }}
-            onClick={() => setActiveNoti(null)}
-          >
-            Đã hiểu
-          </Button>,
-        ]}
+  onNavigate && (
+    <Button
+      key="pay"
+      onClick={() => {
+        setActiveNoti(null);
+        onNavigate('uc10-proof');
+      }}
+    >
+      Đi tới Gửi minh chứng thanh toán
+    </Button>
+  ),
+  <Button
+    key="ok"
+    type="primary"
+    style={{ backgroundColor: PRIMARY_COLOR }}
+    onClick={() => setActiveNoti(null)}
+  >
+    Đã hiểu
+  </Button>,
+]}
         width={620}
       >
         {activeNoti && (
