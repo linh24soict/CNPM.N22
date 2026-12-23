@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -26,9 +27,6 @@ import org.springframework.test.context.ActiveProfiles;
 class ResidencyIntegrationTests {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
-    @Autowired com.cnpmn22.backend.repository.NotificationInboxRepository notificationInbox;
-    @Autowired org.springframework.transaction.support.TransactionTemplate notificationTransaction;
-    @Autowired tools.jackson.databind.ObjectMapper notificationJson;
     @Autowired ResidencyRepository residency;
     @Autowired PasswordEncoder passwords;
     private final HttpClient client = HttpClient.newHttpClient();
@@ -293,23 +291,27 @@ class ResidencyIntegrationTests {
                 INSERT INTO PHAN_BO_THANH_TOAN(id_thanh_toan,id_khoan_nop,so_tien_phan_bo) VALUES (?,?,100)
                 """, payment, payable);
         String request = """
-                {"billingCycleId":%s,"channels":["IN_APP","EMAIL","SMS"],"targetStatus":"OVERDUE_ONLY"}
+                {"billingCycleId":%s,"targetStatus":"OVERDUE_ONLY"}
                 """.formatted(cycle);
         call(403, "POST", "/notifications/billing", request, eligible);
+        for (String channel : List.of("EMAIL", "SMS")) {
+            call(400, "POST", "/notifications/billing", """
+                    {"billingCycleId":%s,"channels":["%s"],"targetStatus":"OVERDUE_ONLY"}
+                    """.formatted(cycle, channel), accountant);
+        }
         String batch = call(201, "POST", "/notifications/billing", request, accountant);
-        assertThat(batch).contains("\"recipientCount\":1", "\"deliveryStatus\":\"QUEUED\"");
+        assertThat(batch).contains("\"recipientCount\":1", "\"deliveryStatus\":\"SENT\"");
         String batchId = field(batch, "batchId");
         assertThat(jdbc.queryForList("""
                 SELECT kenh_gui FROM GUI_THONG_BAO WHERE id_thong_bao=? AND id_can_ho=?
-                AND ((kenh_gui='EMAIL' AND trang_thai_gui='QUEUED' AND gui_luc IS NULL)
-                     OR (kenh_gui='IN_APP' AND trang_thai_gui='SENT' AND gui_luc IS NOT NULL))
-                """, String.class, batchId, apartments.getFirst())).containsExactlyInAnyOrder("IN_APP", "EMAIL");
+                  AND trang_thai_gui='SENT' AND gui_luc IS NOT NULL
+                """, String.class, batchId, apartments.getFirst())).containsExactly("IN_APP");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM GUI_THONG_BAO WHERE id_thong_bao=?",
-                Integer.class, batchId)).isEqualTo(2);
+                Integer.class, batchId)).isEqualTo(1);
         assertThat(call(200, "GET", "/notifications?billingCycleId=" + cycle, null, accountant))
-                .contains("\"totalItems\":1", "\"queuedDeliveries\":1", "\"sentDeliveries\":1");
+                .contains("\"totalItems\":1", "\"queuedDeliveries\":0", "\"sentDeliveries\":1");
         assertThat(call(200, "GET", "/notifications/" + batchId + "/deliveries", null, accountant))
-                .contains("\"totalItems\":2");
+                .contains("\"totalItems\":1");
         call(403, "GET", "/notifications/" + batchId, null, eligible);
         assertThat(call(200, "GET", "/me/notifications?read=false", null, eligible))
                 .contains("\"batchId\":\"" + batchId + "\"", "\"read\":false");
@@ -324,24 +326,6 @@ class ResidencyIntegrationTests {
                         "\"readApartmentCount\":1");
         assertThat(call(200, "GET", "/me/notifications/" + batchId, null, eligible)).contains("\"read\":true");
         call(404, "PATCH", "/me/notifications/999999999/read", null, eligible);
-        var payload = new java.util.concurrent.atomic.AtomicReference<String>();
-        var gateway = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        gateway.createContext("/email", exchange -> {
-            payload.set(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-            exchange.sendResponseHeaders(202, -1);
-            exchange.close();
-        });
-        gateway.start();
-        try {
-            new com.cnpmn22.backend.service.NotificationGatewayDispatcher(notificationInbox,
-                    notificationTransaction, notificationJson,
-                    "http://127.0.0.1:" + gateway.getAddress().getPort() + "/email", "", "").dispatch();
-            assertThat(payload.get()).contains("EMAIL", "REM-" + runId + "-0@example.test");
-            assertThat(call(200, "GET", "/notifications/" + batchId, null, accountant))
-                    .contains("\"queuedDeliveries\":0", "\"sentDeliveries\":2", "\"deliveryStatus\":\"SENT\"");
-        } finally {
-            gateway.stop(0);
-        }
         jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc=NULL WHERE id_can_ho=?", apartments.get(2));
         String scopedRequest = """
                 {"billingCycleId":%s,"channels":["IN_APP"],"targetStatus":"OVERDUE_ONLY",%s}
@@ -381,9 +365,19 @@ class ResidencyIntegrationTests {
         call(404, "GET", "/me/notifications/" + batchId, null, eligible);
         jdbc.update("UPDATE KY_THU SET han_nop=? WHERE id_ky_thu=?", today, cycle);
         call(409, "POST", "/notifications/billing", request, accountant);
-        jdbc.update("UPDATE KY_THU SET trang_thai='DA_CHOT',chot_luc=CURRENT_TIMESTAMP WHERE id_ky_thu=?", cycle);
-        String rejected = call(409, "POST", "/notifications/billing", request, accountant);
-        assertThat(rejected).contains("Billing cycle must be open");
+        jdbc.update("""
+                UPDATE KY_THU SET han_nop=?,trang_thai='DA_CHOT',chot_luc=CURRENT_TIMESTAMP WHERE id_ky_thu=?
+                """, today.minusDays(1), cycle);
+        String closedReminder = call(201, "POST", "/notifications/billing", request, accountant);
+        assertThat(closedReminder).contains("\"recipientCount\":2", "\"deliveryStatus\":\"SENT\"");
+        String closedNotice = call(201, "POST", "/notifications/billing", """
+                {"billingCycleId":%s,"targetStatus":"ALL"}
+                """.formatted(cycle), accountant);
+        assertThat(closedNotice).contains("\"recipientCount\":3", "\"deliveryStatus\":\"SENT\"");
+        assertThat(jdbc.queryForObject("SELECT SUM(so_tien) FROM KHOAN_PHAI_NOP WHERE id_ky_thu=?",
+                java.math.BigDecimal.class, cycle)).isEqualByComparingTo("300");
+        assertThat(jdbc.queryForObject("SELECT trang_thai FROM KY_THU WHERE id_ky_thu=?", String.class, cycle))
+                .isEqualTo("DA_CHOT");
     }
 
     private String seedAndLogin(String username, String role, String personId) throws Exception {

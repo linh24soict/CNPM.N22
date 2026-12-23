@@ -14,8 +14,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class BillingNotificationRepository {
     public record Cycle(String status, LocalDate dueDate, LocalDate today, boolean closed) {}
-    public record Recipient(long apartmentId, long accountId, String email, String phone) {}
-    public record Delivery(long apartmentId, long accountId, String channel, String address) {}
+    public record Recipient(long apartmentId, long accountId) {}
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
@@ -48,7 +47,7 @@ public class BillingNotificationRepository {
                      FROM PHAN_BO_THANH_TOAN p WHERE p.id_khoan_nop=k.id_khoan_nop)
                 """ : "";
         return named.query("""
-                SELECT DISTINCT q.id_can_ho, q.id_tai_khoan, p.email, p.dien_thoai
+                SELECT q.id_can_ho, q.id_tai_khoan
                 FROM QUYEN_CAN_HO q
                 JOIN TAI_KHOAN t ON t.id_tai_khoan=q.id_tai_khoan
                 JOIN CA_NHAN p ON p.id_ca_nhan=t.id_ca_nhan
@@ -62,7 +61,7 @@ public class BillingNotificationRepository {
                               JOIN KHOAN_PHAI_NOP k ON k.id_ap_dung=a.id_ap_dung
                               WHERE a.id_can_ho=q.id_can_ho AND k.id_ky_thu=:cycleId
                 """ + balanceFilter + ")" + scopeFilter + " ORDER BY q.id_can_ho,q.id_tai_khoan",
-                parameters, (rs, row) -> new Recipient(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)));
+                parameters, (rs, row) -> new Recipient(rs.getLong(1), rs.getLong(2)));
     }
 
     public long create(long cycleId, long actorId, String type, String title, String message) {
@@ -82,19 +81,15 @@ public class BillingNotificationRepository {
         return Objects.requireNonNull(key.getKey()).longValue();
     }
 
-    public void enqueue(long batchId, List<Delivery> deliveries) {
+    public void deliverInApp(long batchId, List<Recipient> recipients) {
         jdbc.batchUpdate("""
                 INSERT INTO GUI_THONG_BAO(id_thong_bao,id_can_ho,id_nguoi_nhan,kenh_gui,dia_chi_nhan,trang_thai_gui,gui_luc)
-                VALUES (?,?,?,?,?,?,CASE WHEN ? THEN CURRENT_TIMESTAMP END)
-                """, deliveries, 200, (statement, delivery) -> {
+                VALUES (?,?,?,'IN_APP',?,'SENT',CURRENT_TIMESTAMP)
+                """, recipients, 200, (statement, recipient) -> {
             statement.setLong(1, batchId);
-            statement.setLong(2, delivery.apartmentId());
-            statement.setLong(3, delivery.accountId());
-            statement.setString(4, delivery.channel());
-            statement.setString(5, delivery.address());
-            boolean inApp = "IN_APP".equals(delivery.channel());
-            statement.setString(6, inApp ? "SENT" : "QUEUED");
-            statement.setBoolean(7, inApp);
+            statement.setLong(2, recipient.apartmentId());
+            statement.setLong(3, recipient.accountId());
+            statement.setString(4, Long.toString(recipient.accountId()));
         });
     }
 }

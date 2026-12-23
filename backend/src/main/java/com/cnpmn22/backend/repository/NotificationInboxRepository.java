@@ -24,7 +24,6 @@ public class NotificationInboxRepository {
             boolean read, LocalDateTime readAt) {}
     public record Delivery(String deliveryId, String apartmentId, String apartmentCode,
             String accountId, String channel, String status, LocalDateTime sentAt, LocalDateTime readAt) {}
-    public record Outbound(long id, String address, String title, String message, boolean eligible) {}
 
     private static final String NOTICE_COLUMNS = """
             n.id_thong_bao,n.id_ky_thu,p.ma_ky,p.ten_ky,n.loai_thong_bao,n.tieu_de,n.noi_dung,
@@ -139,30 +138,6 @@ public class NotificationInboxRepository {
 
     private static String apartmentFilter(Long apartmentId) {
         return apartmentId == null ? "" : " AND g.id_can_ho=:apartmentId";
-    }
-
-    public Optional<Outbound> nextOutbound(String channel) {
-        return jdbc.query("""
-                SELECT g.id_luot_gui,g.dia_chi_nhan,n.tieu_de,n.noi_dung,
-                       EXISTS (SELECT 1 FROM QUYEN_CAN_HO q JOIN TAI_KHOAN t ON t.id_tai_khoan=q.id_tai_khoan
-                               WHERE t.trang_thai='HOAT_DONG' AND
-                """ + ACTIVE_GRANT + """
-                )
-                FROM GUI_THONG_BAO g JOIN THONG_BAO n ON n.id_thong_bao=g.id_thong_bao
-                WHERE g.kenh_gui=:channel AND g.trang_thai_gui='QUEUED'
-                ORDER BY g.id_luot_gui LIMIT 1 FOR UPDATE OF g SKIP LOCKED
-                """, new MapSqlParameterSource("channel", channel),
-                (rs, row) -> new Outbound(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getBoolean(5))).stream().findFirst();
-    }
-
-    public void finishOutbound(long id, boolean success) {
-        jdbc.update("""
-                UPDATE GUI_THONG_BAO SET trang_thai_gui=:status,
-                       gui_luc=CASE WHEN :success THEN CURRENT_TIMESTAMP END
-                WHERE id_luot_gui=:id AND trang_thai_gui='QUEUED'
-                """, new MapSqlParameterSource("id", id).addValue("status", success ? "SENT" : "FAILED")
-                .addValue("success", success));
     }
 
     private static final RowMapper<Notice> NOTICE = (rs, row) -> new Notice(
