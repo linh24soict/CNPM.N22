@@ -269,11 +269,7 @@ const mappedTypes = (catRes?.data?.items || []).map((c) => {
             chuHo: o.ownerName || '—',
             loaiKhoanThuId: '',
             tenKhoanThu: o.feeName,
-            nhomKhoanThu: String(o.feeCode || '').startsWith('Q-')
-              ? 'TU_NGUYEN'
-              : String(o.feeCode || '').includes('QL')
-              ? 'BAT_BUOC_QUAN_LY'
-              : 'BAT_BUOC_DICH_VU',
+nhomKhoanThu: String(o.feeCode || '').startsWith('Q-') ? 'TU_NGUYEN' : 'BAT_BUOC',
             soLuong: Number(o.quantity || 0),
             donGiaChot: Number(o.unitPrice || 0),
             thanhTien: Number(o.amount || 0),
@@ -605,7 +601,7 @@ const handleCreateConfig = async (values) => {
             {filteredFeeTypes.map((item) => {
               const isSelected = selectedFeeType?.id === item.id;
               const groupMeta = FEE_GROUP_META[item.nhomKhoanThu] || {
-                shortLabel: item.nhomKhoanThu,
+                label: item.nhomKhoanThu,
                 color: 'default',
               };
               return (
@@ -624,7 +620,7 @@ const handleCreateConfig = async (values) => {
                     <Text strong style={{ color: PRIMARY_COLOR }}>
                       {item.tenLoai}
                     </Text>
-                    <Tag color={groupMeta.color}>{groupMeta.shortLabel}</Tag>
+                    <Tag color={groupMeta.color}>{groupMeta.label}</Tag>
                   </Row>
                   <div style={{ marginTop: 4 }}>
                     <Text type="secondary" style={{ fontSize: 12 }}>
@@ -654,12 +650,19 @@ const handleCreateConfig = async (values) => {
                   size="small"
                   icon={<PlusOutlined />}
                   style={{ backgroundColor: PRIMARY_COLOR }}
-                                    onClick={() => {
+                  onClick={() => {
+                    const isVoluntary = selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN';
+                    const codeUpper = String(selectedFeeType?.maLoai || '').toUpperCase();
+                    const isStandardAreaFee = codeUpper === 'P-DVCC' || codeUpper === 'P-QLCC';
+
+                    configForm.resetFields();
                     configForm.setFieldsValue({
-                      cachTinh:
-                        selectedFeeType.nhomKhoanThu === 'TU_NGUYEN'
-                          ? 'SO_TIEN_TU_NGUYEN'
-                          : 'DIEN_TICH',
+                      cachTinh: isVoluntary
+                        ? 'SO_TIEN_TU_NGUYEN'
+                        : isStandardAreaFee
+                        ? 'DIEN_TICH'
+                        : undefined,
+                      donGia: isVoluntary ? 0 : undefined,
                       quyTacLamTron: 'LAM_TRON_NGHIN',
                       phamViApDung: 'TOAN_BO',
                       tuNgay: dayjs(),
@@ -696,12 +699,14 @@ const handleCreateConfig = async (values) => {
                   title: 'Đơn giá',
                   dataIndex: 'donGia',
                   key: 'donGia',
-                  render: (val, rec) =>
-                    rec.cachTinh === 'TU_NGUYEN' ? (
-                      <Tag color="blue">Tự nguyện theo hộ</Tag>
-                    ) : (
-                      <Text strong>{formatVND(val)} / m²</Text>
-                    ),
+render: (val, rec) =>
+  rec.cachTinh === 'SO_TIEN_TU_NGUYEN' || selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN' ? (
+    <Tag color="blue">Tự nguyện theo đợt</Tag>
+  ) : (
+    <Text strong>
+      {formatVND(val)} / {rec.cachTinh === 'SO_TIEN_CO_DINH' ? 'căn hộ' : 'm²'}
+    </Text>
+  ),
                 },
                 {
                   title: 'Cách tính',
@@ -1060,7 +1065,7 @@ const handleCreateConfig = async (values) => {
                 <Space direction="vertical" size={2}>
                   <Text strong>{rec.tenKhoanThu}</Text>
                   <Tag color={FEE_GROUP_META[rec.nhomKhoanThu]?.color || 'default'}>
-                    {FEE_GROUP_META[rec.nhomKhoanThu]?.shortLabel}
+                    {FEE_GROUP_META[rec.nhomKhoanThu]?.label}
                   </Tag>
                 </Space>
               ),
@@ -1154,7 +1159,7 @@ const handleCreateConfig = async (values) => {
         <Form
           form={feeTypeForm}
           layout="vertical"
-          initialValues={{ nhomKhoanThu: 'BAT_BUOC_DICH_VU' }}
+          initialValues={{ nhomKhoanThu: 'BAT_BUOC' }}
           onFinish={handleCreateFeeType}
         >
           <Form.Item
@@ -1264,55 +1269,7 @@ const handleCreateConfig = async (values) => {
                 }}
               </Form.Item>
             </Col>
-                rules={[
-                  {
-                    required: selectedFeeType?.nhomKhoanThu !== 'TU_NGUYEN',
-                    message: 'Nhập đơn giá',
-                  },
-                  {
-                    validator: (_, value) => {
-                      if (selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN' || value == null) {
-                        return Promise.resolve();
-                      }
-                      if (
-                        selectedFeeType?.nhomKhoanThu === 'BAT_BUOC_DICH_VU' &&
-                        (value < 2500 || value > 16500)
-                      ) {
-                        return Promise.reject(
-                          new Error('Phí dịch vụ phải nằm trong khoảng 2.500 – 16.500 đ/m²/tháng')
-                        );
-                      }
-                      if (
-                        selectedFeeType?.nhomKhoanThu === 'BAT_BUOC_QUAN_LY' &&
-                        value < 7000
-                      ) {
-                        return Promise.reject(
-                          new Error('Phí quản lý chung cư BlueMoon phải từ 7.000 đ/m²/tháng trở lên')
-                        );
-                      }
-                      return Promise.resolve();
-                    },
-                  },
-                ]}
-              >
-                <InputNumber
-                  style={{ width: '100%' }}
-                  min={0}
-                  step={500}
-                  disabled={selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN'}
-                  placeholder={
-                    selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN'
-                      ? 'Không cố định (Đóng góp tùy tâm)'
-                      : selectedFeeType?.nhomKhoanThu === 'BAT_BUOC_QUAN_LY'
-                      ? 'Từ 7.000 đ/m² trở lên'
-                      : '2.500 – 16.500 đ/m²'
-                  }
-                />
-              </Form.Item>
-
-            </Col>
-          </Row>
-
+                </Row>
           <Row gutter={16}>
             <Col xs={24} sm={12}>
                             <Form.Item
@@ -1396,25 +1353,7 @@ options={[
           </Form.Item>
 
           <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button                   onClick={() => {
-                    const isVoluntary = selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN';
-                    const codeUpper = String(selectedFeeType?.maLoai || '').toUpperCase();
-                    const isStandardAreaFee = codeUpper === 'P-DVCC' || codeUpper === 'P-QLCC';
-
-                    configForm.resetFields();
-                    configForm.setFieldsValue({
-                      cachTinh: isVoluntary
-                        ? 'SO_TIEN_TU_NGUYEN'
-                        : isStandardAreaFee
-                        ? 'DIEN_TICH'
-                        : undefined,
-                      donGia: isVoluntary ? 0 : undefined,
-                      quyTacLamTron: 'LAM_TRON_NGHIN',
-                      phamViApDung: 'TOAN_BO',
-                      tuNgay: dayjs(),
-                    });
-                    setIsAddConfigOpen(true);
-                  }}>Hủy</Button>
+<Button onClick={() => setIsAddConfigOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={{ backgroundColor: PRIMARY_COLOR }}>
               Lưu cấu hình
             </Button>
@@ -1471,7 +1410,7 @@ options={[
             <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
           </Form.Item>
           <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button onClick={() => setIsCreatePeriodOpen(false)}>Hủy</Button>
+<Button onClick={() => setIsAddConfigOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={{ backgroundColor: PRIMARY_COLOR }}>
               Tạo kỳ thu
             </Button>
