@@ -27,16 +27,19 @@ backend/src/main/resources/db/
 │   ├── V1__create_tables.sql
 │   ├── V2__create_procedures_and_triggers.sql
 │   ├── V3__add_auth_sessions.sql
-│   ├── V4__add_fee_tiers.sql
-│   ├── V5__support_accounting_payment_reconciliation.sql
-│   └── V6__round_fees_to_dong_or_thousand.sql
+│   ├── V4__enforce_unique_account_contact_email.sql
+│   ├── V5__add_building_apartment_details.sql
+│   ├── V6__add_fee_tiers.sql
+│   ├── V7__support_accounting_payment_reconciliation.sql
+│   └── V8__round_fees_to_dong_or_thousand.sql
 └── seeds/
     └── R__seed_initial_data.sql
 ```
 
 - `V1`: Tạo các bảng và indexes.
 - `V2`: Tạo stored procedures, functions và triggers.
-- `V6`: Giới hạn quy tắc làm tròn mới ở đồng/nghìn và cập nhật hàm tính phí gửi xe; quy tắc hai chữ số vẫn được hỗ trợ cho cấu hình cũ.
+- `V6`: Thêm các bậc giá cho cấu hình khoản thu.
+- `V8`: Giới hạn quy tắc làm tròn mới ở đồng/nghìn và cập nhật hàm tính phí gửi xe; quy tắc hai chữ số vẫn được hỗ trợ cho cấu hình cũ.
 - `R`: Thêm dữ liệu khởi tạo. Repeatable migration sẽ được chạy lại khi nội dung file thay đổi.
 
 Flyway lưu lịch sử migration trong bảng `flyway_schema_history`.
@@ -88,7 +91,7 @@ Spring MVC request errors use the standard Problem Details response. Align the a
 
 ## Fee APIs — S04 / S05
 
-The fee endpoints use the `/api` prefix. All fee prices and periods are managed against the MySQL schema created by Flyway, including `V4__add_fee_tiers.sql`.
+The fee endpoints use the `/api` prefix. All fee prices and periods are managed against the MySQL schema created by Flyway, including `V6__add_fee_tiers.sql`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

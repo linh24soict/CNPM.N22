@@ -419,7 +419,7 @@ class AuthIntegrationTests {
 
     @Test void detailedCollectionReportRequiresAccountingRoleAndCombinesFilters() throws Exception {
         LocalDate dueDate = LocalDate.now().plusDays(1);
-        jdbc.update("INSERT INTO TOA_NHA VALUES (7, 'A', 'Tòa A')");
+        jdbc.update("INSERT INTO TOA_NHA (id_toa, ma_toa, ten_toa) VALUES (7, 'A', 'Tòa A')");
         jdbc.update("INSERT INTO CAN_HO (id_can_ho, id_toa, ma_can_ho, dien_tich) VALUES (5, 7, 'A101', 75.000)");
         jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) "
                 + "VALUES (1, 'WATER', 'Water fee', 'DICH_VU')");
