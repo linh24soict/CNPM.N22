@@ -26,7 +26,7 @@ it('uses the receipt API for list filters, details and the PDF', async () => {
 
   const receipt = {
     receiptId: '9007199254740993', receiptNumber: 'BN-101',
-    apartmentCode: 'A-101', buildingName: 'BlueMoon', receivedAmount: 450000,
+    apartmentCode: 'A-101', buildingName: 'BlueMoon', receivedAmount: 450000, householdHeadName: 'Nguyễn Minh An',
   };
   const allocations = [{ paymentItemId: '34', periodName: 'Tháng 12', feeName: 'Phí quản lý', amount: 450000 }];
   const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
@@ -55,6 +55,7 @@ it('uses the receipt API for list filters, details and the PDF', async () => {
   await screen.findByText('BN-101');
   fireEvent.click(screen.getByRole('button', { name: /xem/i }));
   await screen.findByText('Phí quản lý');
+  expect(screen.getByText(/Nguyễn Minh An/)).toBeTruthy();
   expect(axiosClient.get).toHaveBeenCalledWith('/v1/receipts/BN-101/details');
 
   fireEvent.click(screen.getByRole('button', { name: /tải biên nhận PDF/i }));

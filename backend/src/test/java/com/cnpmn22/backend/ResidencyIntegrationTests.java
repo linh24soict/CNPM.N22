@@ -321,6 +321,63 @@ class ResidencyIntegrationTests {
         }
     }
 
+    @Test
+    void showsHouseholdHeadAtReceiptIssueDate() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String adminName = "receipt.household." + suffix;
+        String admin = seedAndLogin(adminName, "ADMIN", null);
+        String apartmentCode = "RC-" + suffix;
+        jdbc.update("""
+                INSERT INTO CAN_HO(id_toa,ma_can_ho,dien_tich,trang_thai,so_tang)
+                SELECT MIN(id_toa),?,75,'VACANT',1 FROM TOA_NHA
+                """, apartmentCode);
+        long apartment = jdbc.queryForObject("SELECT id_can_ho FROM CAN_HO WHERE ma_can_ho=?", Long.class, apartmentCode);
+        LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", LocalDate.class);
+        jdbc.update("INSERT INTO HO_GIA_DINH(id_can_ho,ma_ho,tu_ngay) VALUES (?,?,?)",
+                apartment, apartmentCode, today.minusDays(10));
+        long household = jdbc.queryForObject("SELECT id_ho FROM HO_GIA_DINH WHERE ma_ho=?", Long.class, apartmentCode);
+        String formerHead = "Nguyễn Minh An";
+        String currentHead = "Trần Thu Hà";
+        jdbc.update("INSERT INTO CA_NHAN(ho_ten,so_dinh_danh) VALUES (?,?),(?,?)",
+                formerHead, "RC-A-" + suffix, currentHead, "RC-B-" + suffix);
+        long formerHeadId = jdbc.queryForObject("SELECT id_ca_nhan FROM CA_NHAN WHERE so_dinh_danh=?",
+                Long.class, "RC-A-" + suffix);
+        long currentHeadId = jdbc.queryForObject("SELECT id_ca_nhan FROM CA_NHAN WHERE so_dinh_danh=?",
+                Long.class, "RC-B-" + suffix);
+        jdbc.update("""
+                INSERT INTO THANH_VIEN_HO(id_ho,id_ca_nhan,quan_he_voi_chu_ho,la_chu_ho,tu_ngay,den_ngay)
+                VALUES (?,?,'CHU_HO',TRUE,?,?)
+                """, household, formerHeadId, today.minusDays(10), today);
+        jdbc.update("""
+                INSERT INTO THANH_VIEN_HO(id_ho,id_ca_nhan,quan_he_voi_chu_ho,la_chu_ho,tu_ngay)
+                VALUES (?,?,'CHU_HO',TRUE,?)
+                """, household, currentHeadId, today);
+        String number = "PT-" + suffix;
+        var issuedAt = today.minusDays(1).atTime(12, 0);
+        jdbc.update("""
+                INSERT INTO THANH_TOAN(id_can_ho,id_nguoi_xac_nhan,nguon_giao_dich,ma_giao_dich_ngoai,
+                                      so_tien_thuc_nhan,nhan_luc,xac_nhan_luc)
+                SELECT ?,id_tai_khoan,'TEST',?,100,?,? FROM TAI_KHOAN WHERE ten_dang_nhap=?
+                """, apartment, number, issuedAt, issuedAt, adminName);
+        jdbc.update("""
+                INSERT INTO BIEN_NHAN(id_thanh_toan,so_bien_nhan,duong_dan_tep,phat_hanh_luc)
+                SELECT id_thanh_toan,?,?,? FROM THANH_TOAN WHERE ma_giao_dich_ngoai=?
+                """, number, "/api/v1/receipts/" + number, issuedAt, number);
+        String path = "/receipts/" + number;
+        assertThat(call(200, "GET", path + "/details", null, admin))
+                .contains("\"householdHeadName\":\"" + formerHead + "\"").doesNotContain(currentHead);
+        assertThat(call(200, "GET", "/receipts?keyword=" + number, null, admin))
+                .contains("\"householdHeadName\":\"" + formerHead + "\"").doesNotContain(currentHead);
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path + "/download"))
+                .header("Authorization", "Bearer " + admin).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.body())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("Chủ hộ: " + formerHead).doesNotContain(currentHead);
+        }
+    }
+
     private String seedAndLogin(String username, String role, String personId) throws Exception {
         jdbc.update("""
                 INSERT INTO TAI_KHOAN(ten_dang_nhap,mat_khau_bam,trang_thai,id_ca_nhan,tao_luc)

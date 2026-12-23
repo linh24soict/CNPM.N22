@@ -42,6 +42,7 @@ function toReceipt(item) {
     id: item.receiptId,
     soBienNhan: item.receiptNumber,
     maCanHo: item.apartmentCode,
+    chuHo: item.householdHeadName,
     tenToaNha: item.buildingName,
     soTienThucNhan: item.receivedAmount,
     nguonGiaoDich: item.source,
@@ -446,8 +447,8 @@ export default function PaymentHistoryPage() {
                   {activeReceipt.soBienNhan}
                 </Text>
               </Descriptions.Item>
-              <Descriptions.Item label="Căn hộ / Tòa nhà">
-                {activeReceipt.maCanHo} ({activeReceipt.tenToaNha})
+              <Descriptions.Item label="Căn hộ & Chủ hộ">
+                {activeReceipt.maCanHo} ({activeReceipt.tenToaNha}) — {activeReceipt.chuHo || '—'}
               </Descriptions.Item>
               <Descriptions.Item label="Nguồn giao dịch">
                 {PAYMENT_SOURCE_LABELS[activeReceipt.nguonGiaoDich] ||
