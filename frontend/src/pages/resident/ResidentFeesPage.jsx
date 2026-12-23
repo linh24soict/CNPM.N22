@@ -843,7 +843,7 @@ const [detailTx, setDetailTx] = useState(null);
               label: (
                 <Badge count={rejectedCount} offset={[10, 0]}>
                   <span>
-                    <HistoryOutlined /> Lịch sử thanh toán & Công nợ (US09)
+                    <HistoryOutlined /> Lịch sử thanh toán & Công nợ 
                   </span>
                 </Badge>
               ),
