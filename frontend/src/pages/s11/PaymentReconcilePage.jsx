@@ -20,6 +20,7 @@ import {
   Alert,
   Badge,
   message,
+  DatePicker,
 } from 'antd';
 import {
   CheckCircleOutlined,
@@ -40,9 +41,15 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 const RECONCILE_STATUS_META = {
-  CHO_XAC_NHAN: { label: 'Chờ đối soát', color: 'processing', icon: <ClockCircleOutlined /> },
-  DA_XAC_NHAN: { label: 'Đã xác nhận', color: 'success', icon: <CheckCircleOutlined /> },
-  TU_CHOI: { label: 'Đã từ chối', color: 'error', icon: <CloseCircleOutlined /> },
+  CHO_DOI_SOAT: { label: 'Chờ đối soát', color: 'processing', icon: <ClockCircleOutlined /> },
+  DA_CHAP_NHAN: { label: 'Đã chấp nhận', color: 'success', icon: <CheckCircleOutlined /> },
+  BI_TU_CHOI: { label: 'Bị từ chối', color: 'error', icon: <CloseCircleOutlined /> },
+};
+
+const PAYMENT_SOURCE_META = {
+  CHUYEN_KHOAN: 'Chuyển khoản',
+  VI_DIEN_TU: 'Ví điện tử',
+  TIEN_MAT: 'Tiền mặt',
 };
 
 const SAMPLE_RECEIPT_PREVIEW =
@@ -84,7 +91,7 @@ const INITIAL_RECONCILE_QUEUE = [
     noiDungChuyenKhoan: 'MBBank - A-101 nop not phan con lai phi quan ly T12',
     tenFileMinhChung: 'bien_lai_mbbank_A101_T12.png',
     anhMinhChungUrl: SAMPLE_RECEIPT_PREVIEW,
-    trangThaiDoiSoat: 'CHO_XAC_NHAN',
+    trangThaiDoiSoat: 'CHO_DOI_SOAT',
     nguoiDuyet: null,
     thoiGianDuyet: null,
     lyDoTuChoi: null,
@@ -112,7 +119,7 @@ const INITIAL_RECONCILE_QUEUE = [
     noiDungChuyenKhoan: 'VCB - B-205 thanh toan phi dich vu KT-2026-12',
     tenFileMinhChung: 'vcb_B205_KT202612.png',
     anhMinhChungUrl: SAMPLE_RECEIPT_PREVIEW,
-    trangThaiDoiSoat: 'CHO_XAC_NHAN',
+    trangThaiDoiSoat: 'CHO_DOI_SOAT',
     nguoiDuyet: null,
     thoiGianDuyet: null,
     lyDoTuChoi: null,
@@ -140,7 +147,7 @@ const INITIAL_RECONCILE_QUEUE = [
     noiDungChuyenKhoan: 'VCB - Can ho A-101 thanh toan phi dich vu KT-2026-11',
     tenFileMinhChung: 'vcb_A101_T11.png',
     anhMinhChungUrl: SAMPLE_RECEIPT_PREVIEW,
-    trangThaiDoiSoat: 'DA_XAC_NHAN',
+    trangThaiDoiSoat: 'DA_CHAP_NHAN',
     nguoiDuyet: 'Trần Thị Kế Toán',
     thoiGianDuyet: '2026-11-25 16:05:00',
     lyDoTuChoi: null,
@@ -168,7 +175,7 @@ const INITIAL_RECONCILE_QUEUE = [
     noiDungChuyenKhoan: 'Techcombank - A-101 chuyen phi dich vu T12',
     tenFileMinhChung: 'unc_tcb_A101_mo.jpg',
     anhMinhChungUrl: SAMPLE_RECEIPT_PREVIEW,
-    trangThaiDoiSoat: 'TU_CHOI',
+    trangThaiDoiSoat: 'BI_TU_CHOI',
     nguoiDuyet: 'Trần Thị Kế Toán',
     thoiGianDuyet: '2026-12-13 08:50:00',
     lyDoTuChoi:
@@ -203,6 +210,8 @@ export default function PaymentReconcilePage({ currentUser }) {
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [approveForm] = Form.useForm();
   const [rejectForm] = Form.useForm();
+  const [allocationsMap, setAllocationsMap] = useState({});
+  const watchedReceivedAmount = Number(Form.useWatch('soTienThucNhan', approveForm) || 0);
 
   const filteredRecords = useMemo(() => {
     return records.filter((item) => {
@@ -220,10 +229,10 @@ export default function PaymentReconcilePage({ currentUser }) {
   }, [records, statusFilter, periodFilter, keyword]);
 
   const stats = useMemo(() => {
-    const pendingCount = records.filter((r) => r.trangThaiDoiSoat === 'CHO_XAC_NHAN').length;
-    const confirmedList = records.filter((r) => r.trangThaiDoiSoat === 'DA_XAC_NHAN');
+    const pendingCount = records.filter((r) => r.trangThaiDoiSoat === 'CHO_DOI_SOAT').length;
+    const confirmedList = records.filter((r) => r.trangThaiDoiSoat === 'DA_CHAP_NHAN');
     const confirmedAmount = confirmedList.reduce((sum, r) => sum + (r.soTienThucNhan || 0), 0);
-    const rejectedCount = records.filter((r) => r.trangThaiDoiSoat === 'TU_CHOI').length;
+    const rejectedCount = records.filter((r) => r.trangThaiDoiSoat === 'BI_TU_CHOI').length;
     return {
       pendingCount,
       confirmedCount: confirmedList.length,
@@ -234,33 +243,84 @@ export default function PaymentReconcilePage({ currentUser }) {
 
   const openReviewModal = (record) => {
     setReviewRecord(record);
+    const initialReceived = Number(record.soTienKhaiBao || 0);
     approveForm.setFieldsValue({
-      soTienThucNhan: record.soTienKhaiBao,
+      soTienThucNhan: initialReceived,
+      receivedAt: dayjs(),
     });
+
+    // Khởi tạo phân bổ gợi ý theo thứ tự khoản nợ
+    let left = initialReceived;
+    const initAlloc = {};
+    (record.apartmentDebts || []).forEach((debtItem) => {
+      const take = Math.min(left, Number(debtItem.remainingAmount || 0));
+      initAlloc[debtItem.payableId] = take;
+      left -= take;
+    });
+    setAllocationsMap(initAlloc);
   };
 
-  const handleApproveTransaction = (values) => {
+  const handleAutoAllocate = () => {
+    if (!reviewRecord) return;
+    let left = Number(approveForm.getFieldValue('soTienThucNhan') || 0);
+    const nextAlloc = {};
+    (reviewRecord.apartmentDebts || []).forEach((debtItem) => {
+      const take = Math.min(left, Number(debtItem.remainingAmount || 0));
+      nextAlloc[debtItem.payableId] = take;
+      left -= take;
+    });
+    setAllocationsMap(nextAlloc);
+  };
+
+    const handleApproveTransaction = (values) => {
     if (!reviewRecord) return;
     const actualAmount = Number(values.soTienThucNhan);
-    const nowStr = dayjs().format('YYYY-MM-DD HH:mm:ss');
+    const debts = reviewRecord.apartmentDebts || [];
+    const totalDebt = debts.reduce((s, d) => s + Number(d.remainingAmount || 0), 0);
+    const totalAllocated = debts.reduce((s, d) => s + Number(allocationsMap[d.payableId] || 0), 0);
+
+    if (actualAmount > totalDebt) {
+      message.error(`Số tiền thực nhận (${formatVND(actualAmount)}) vượt quá tổng nợ của căn hộ (${formatVND(totalDebt)}).`);
+      return;
+    }
+    if (totalAllocated !== actualAmount) {
+      message.error(`Tổng tiền phân bổ (${formatVND(totalAllocated)}) phải bằng đúng số tiền thực nhận (${formatVND(actualAmount)}).`);
+      return;
+    }
+
+    const nowStr = values.receivedAt
+      ? values.receivedAt.format('YYYY-MM-DD HH:mm:ss')
+      : dayjs().format('YYYY-MM-DD HH:mm:ss');
+    const newReceiptNo = `BN-${dayjs().format('YYYYMMDD')}-${String(Math.floor(100 + Math.random() * 900))}`;
 
     setRecords((prev) =>
-      prev.map((item) =>
-        item.id === reviewRecord.id
-          ? {
-              ...item,
-              trangThaiDoiSoat: 'DA_XAC_NHAN',
-              soTienThucNhan: actualAmount,
-              soTienConNo: Math.max(0, item.soTienConNo - actualAmount),
-              nguoiDuyet: user.fullName || 'Kế toán BlueMoon',
-              thoiGianDuyet: nowStr,
-              lyDoTuChoi: null,
-            }
-          : item
-      )
+      prev.map((item) => {
+        if (item.id !== reviewRecord.id) return item;
+        const updatedDebts = (item.apartmentDebts || []).map((d) => {
+          const alloc = Number(allocationsMap[d.payableId] || 0);
+          return {
+            ...d,
+            paidAmount: Number(d.paidAmount || 0) + alloc,
+            remainingAmount: Math.max(0, Number(d.remainingAmount || 0) - alloc),
+          };
+        });
+        const newRemaining = updatedDebts.reduce((s, d) => s + d.remainingAmount, 0);
+
+        return {
+          ...item,
+          trangThaiDoiSoat: 'DA_CHAP_NHAN',
+          soTienThucNhan: actualAmount,
+          soTienConNo: newRemaining,
+          apartmentDebts: updatedDebts,
+          receiptNumber: newReceiptNo,
+          nguoiDuyet: user.fullName || 'Kế toán BlueMoon',
+          thoiGianDuyet: nowStr,
+          lyDoTuChoi: null,
+        };
+      })
     );
     message.success(
-      `Đã xác nhận giao dịch ${reviewRecord.maGiaoDich} (${formatVND(actualAmount)}) và cập nhật công nợ căn hộ ${reviewRecord.maCanHo}.`
+      `Đã xác nhận giao dịch ${reviewRecord.maGiaoDich} (${formatVND(actualAmount)}) và phát hành biên nhận ${newReceiptNo}.`
     );
     setReviewRecord(null);
   };
@@ -274,7 +334,7 @@ export default function PaymentReconcilePage({ currentUser }) {
         item.id === reviewRecord.id
           ? {
               ...item,
-              trangThaiDoiSoat: 'TU_CHOI',
+              trangThaiDoiSoat: 'BI_TU_CHOI',
               soTienThucNhan: 0,
               nguoiDuyet: user.fullName || 'Kế toán BlueMoon',
               thoiGianDuyet: nowStr,
@@ -338,7 +398,7 @@ export default function PaymentReconcilePage({ currentUser }) {
       render: (val, rec) => (
         <Space direction="vertical" size={0} style={{ textAlign: 'right' }}>
           <Text strong>{formatVND(val)}</Text>
-          {rec.soTienConNo > 0 && rec.trangThaiDoiSoat === 'CHO_XAC_NHAN' && (
+          {rec.soTienConNo > 0 && rec.trangThaiDoiSoat === 'CHO_DOI_SOAT' && (
             <Text type="secondary" style={{ fontSize: 11 }}>
               Nợ kỳ: {formatVND(rec.soTienConNo)}
             </Text>
@@ -385,7 +445,7 @@ export default function PaymentReconcilePage({ currentUser }) {
       width: 130,
       fixed: 'right',
       render: (_, rec) =>
-        rec.trangThaiDoiSoat === 'CHO_XAC_NHAN' && canReconcile ? (
+        rec.trangThaiDoiSoat === 'CHO_DOI_SOAT' && canReconcile ? (
           <Button
             type="primary"
             size="small"
@@ -497,9 +557,9 @@ export default function PaymentReconcilePage({ currentUser }) {
               onChange={setStatusFilter}
               options={[
                 { value: 'ALL', label: 'Tất cả trạng thái đối soát' },
-                { value: 'CHO_XAC_NHAN', label: 'Chờ đối soát' },
-                { value: 'DA_XAC_NHAN', label: 'Đã xác nhận' },
-                { value: 'TU_CHOI', label: 'Đã từ chối' },
+                { value: 'CHO_DOI_SOAT', label: 'Chờ đối soát' },
+                { value: 'DA_CHAP_NHAN', label: 'Đã xác nhận' },
+                { value: 'BI_TU_CHOI', label: 'Đã từ chối' },
               ]}
             />
           </Col>
@@ -523,135 +583,153 @@ export default function PaymentReconcilePage({ currentUser }) {
         width={760}
         destroyOnHidden
       >
-        {reviewRecord && (
-          <>
-            <Row gutter={[16, 16]}>
-              <Col xs={24} md={13}>
-                <Descriptions bordered column={1} size="small">
-                  <Descriptions.Item label="Căn hộ / Chủ hộ">
-                    <Text strong>
-                      {reviewRecord.maCanHo} ({reviewRecord.tenToaNha})
-                    </Text>{' '}
-                    — {reviewRecord.chuHo}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Khoản phí">
-                    {reviewRecord.tenKhoanThu} ({reviewRecord.maKy})
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Nghĩa vụ phải nộp kỳ">
-                    {formatVND(reviewRecord.soTienPhaiNop)} (Còn nợ:{' '}
-                    <Text type="danger" strong>
-                      {formatVND(reviewRecord.soTienConNo)}
-                    </Text>
-                    )
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Số tiền cư dân khai báo">
-                    <Text strong style={{ fontSize: 15, color: PRIMARY_COLOR }}>
-                      {formatVND(reviewRecord.soTienKhaiBao)}
-                    </Text>
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Ngân hàng & Mã bút toán">
-                    {reviewRecord.nganHangChuyen} —{' '}
-                    <Text code>{reviewRecord.maThamChieuNganHang}</Text>
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Thời gian chuyển">
-                    {reviewRecord.ngayThanhToan}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Nội dung CK">
-                    {reviewRecord.noiDungChuyenKhoan}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Trạng thái hiện tại">
-                    {(() => {
-                      const cfg = RECONCILE_STATUS_META[reviewRecord.trangThaiDoiSoat] || {};
-                      return (
-                        <Tag icon={cfg.icon} color={cfg.color}>
-                          {cfg.label}
-                        </Tag>
-                      );
-                    })()}
-                  </Descriptions.Item>
-                  {reviewRecord.nguoiDuyet && (
-                    <Descriptions.Item label="Người xử lý">
-                      {reviewRecord.nguoiDuyet} ({reviewRecord.thoiGianDuyet})
-                    </Descriptions.Item>
-                  )}
-                  {reviewRecord.lyDoTuChoi && (
-                    <Descriptions.Item label="Lý do từ chối">
-                      <Text type="danger" strong>
-                        {reviewRecord.lyDoTuChoi}
-                      </Text>
-                    </Descriptions.Item>
-                  )}
-                </Descriptions>
-              </Col>
+           {reviewRecord.trangThaiDoiSoat === 'CHO_DOI_SOAT' && canReconcile ? (
+           <>
+             <Divider orientation="left">Xác nhận thực nhận & Phân bổ công nợ căn hộ</Divider>
+             <Form form={approveForm} layout="vertical" onFinish={handleApproveTransaction}>
+               <Row gutter={16}>
+                 <Col xs={24} sm={12}>
+                   <Form.Item
+                     name="soTienThucNhan"
+                     label="Số tiền thực nhận vào tài khoản BQL (VNĐ)"
+                     rules={[
+                       { required: true, message: 'Vui lòng nhập số tiền thực nhận' },
+                       { type: 'number', min: 1, message: 'Số tiền phải lớn hơn 0 đ' },
+                     ]}
+                   >
+                     <InputNumber
+                       style={{ width: '100%' }}
+                       min={1}
+                       step={10000}
+                       formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                     />
+                   </Form.Item>
+                 </Col>
+                 <Col xs={24} sm={12}>
+                   <Form.Item
+                     name="receivedAt"
+                     label="Thời điểm thực nhận tiền"
+                     rules={[{ required: true, message: 'Chọn thời điểm thực nhận' }]}
+                   >
+                     <DatePicker showTime format="YYYY-MM-DD HH:mm:ss" style={{ width: '100%' }} />
+                   </Form.Item>
+                 </Col>
+               </Row>
 
-              <Col xs={24} md={11}>
-                <Card
-                  size="small"
-                  title={`Ảnh biên lai (${reviewRecord.tenFileMinhChung})`}
-                  style={{ textAlign: 'center' }}
-                >
-                  <Image
-                    src={reviewRecord.anhMinhChungUrl || SAMPLE_RECEIPT_PREVIEW}
-                    alt="Chứng từ thanh toán"
-                    style={{ maxHeight: 240, borderRadius: 6 }}
-                  />
-                  <div style={{ marginTop: 8 }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Bấm vào ảnh để phóng to kiểm tra số bút toán
-                    </Text>
-                  </div>
-                </Card>
-              </Col>
-            </Row>
+               <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                 <Text strong>Phân bổ tiền cho các khoản phải nộp của căn hộ {reviewRecord.maCanHo}:</Text>
+                 <Button size="small" onClick={handleAutoAllocate}>
+                   Tự động phân bổ theo thứ tự
+                 </Button>
+               </div>
 
-            {reviewRecord.trangThaiDoiSoat === 'CHO_XAC_NHAN' && canReconcile ? (
-              <>
-                <Divider />
-                <Form form={approveForm} layout="vertical" onFinish={handleApproveTransaction}>
-                  <Row gutter={16} align="bottom">
-                    <Col xs={24} sm={12}>
-                      <Form.Item
-                        name="soTienThucNhan"
-                        label="Xác nhận số tiền thực nhận vào tài khoản BQL (VNĐ)"
-                        rules={[
-                          { required: true, message: 'Vui lòng nhập số tiền thực nhận' },
-                          { type: 'number', min: 1000, message: 'Số tiền không hợp lệ' },
-                        ]}
-                      >
-                        <InputNumber
-                          style={{ width: '100%' }}
-                          min={1000}
-                          step={10000}
-                          formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                        />
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} sm={12} style={{ textAlign: 'right', paddingBottom: 24 }}>
-                      <Space>
-                        <Button
-                          danger
-                          icon={<CloseCircleOutlined />}
-                          onClick={() => setRejectModalOpen(true)}
-                        >
-                          Từ chối chứng từ
-                        </Button>
-                        <Button
-                          type="primary"
-                          htmlType="submit"
-                          icon={<CheckCircleOutlined />}
-                          style={{ backgroundColor: PRIMARY_COLOR }}
-                        >
-                          Xác nhận đã nhận tiền
-                        </Button>
-                      </Space>
-                    </Col>
-                  </Row>
-                </Form>
-              </>
-            ) : (
-              <div style={{ textAlign: 'right', marginTop: 16 }}>
-                <Button onClick={() => setReviewRecord(null)}>Đóng</Button>
-              </div>
+               <Table
+                 size="small"
+                 pagination={false}
+                 rowKey="payableId"
+                 dataSource={reviewRecord.apartmentDebts || []}
+                 style={{ marginBottom: 12 }}
+                 columns={[
+                   {
+                     title: 'Khoản phải nộp',
+                     key: 'name',
+                     render: (_, d) => (
+                       <span>
+                         {d.tenKhoanThu} <Text type="secondary">({d.maKy})</Text>
+                       </span>
+                     ),
+                   },
+                   {
+                     title: 'Còn nợ',
+                     dataIndex: 'remainingAmount',
+                     align: 'right',
+                     render: (v) => <Text type="danger">{formatVND(v)}</Text>,
+                   },
+                   {
+                     title: 'Số tiền phân bổ (VNĐ)',
+                     key: 'alloc',
+                     width: 180,
+                     align: 'right',
+                     render: (_, d) => (
+                       <InputNumber
+                         size="small"
+                         style={{ width: '100%' }}
+                         min={0}
+                         max={Number(d.remainingAmount || 0)}
+                         step={10000}
+                         value={allocationsMap[d.payableId] ?? 0}
+                         formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                         onChange={(val) =>
+                           setAllocationsMap((prev) => ({
+                             ...prev,
+                             [d.payableId]: Number(val || 0),
+                           }))
+                         }
+                       />
+                     ),
+                   },
+                 ]}
+               />
+
+               {(() => {
+                 const totalAlloc = (reviewRecord.apartmentDebts || []).reduce(
+                   (s, d) => s + Number(allocationsMap[d.payableId] || 0),
+                   0
+                 );
+                 const diff = watchedReceivedAmount - totalAlloc;
+                 return (
+                   <div style={{ marginBottom: 16 }}>
+                     <Text>
+                       Tổng đã phân bổ: <Text strong>{formatVND(totalAlloc)}</Text> / Thực nhận:{' '}
+                       <Text strong>{formatVND(watchedReceivedAmount)}</Text>
+                     </Text>
+                     {diff !== 0 && (
+                       <Text type="danger" style={{ marginLeft: 12 }}>
+                         (Chênh lệch: {formatVND(diff)} — Tổng phân bổ phải bằng tiền thực nhận)
+                       </Text>
+                     )}
+                   </div>
+                 );
+               })()}
+
+               <div style={{ textAlign: 'right' }}>
+                 <Space>
+                   <Button
+                     danger
+                     icon={<CloseCircleOutlined />}
+                     onClick={() => setRejectModalOpen(true)}
+                   >
+                     Từ chối chứng từ
+                   </Button>
+                   <Button
+                     type="primary"
+                     htmlType="submit"
+                     icon={<CheckCircleOutlined />}
+                     style={{ backgroundColor: PRIMARY_COLOR }}
+                   >
+                     Xác nhận đã nhận tiền
+                   </Button>
+                 </Space>
+               </div>
+             </Form>
+           </>
+         ) : (
+           <div style={{ textAlign: 'right', marginTop: 16 }}>
+             <Space>
+               {reviewRecord.trangThaiDoiSoat === 'DA_CHAP_NHAN' && reviewRecord.receiptNumber && (
+                 <Button
+                   type="primary"
+                   style={{ backgroundColor: PRIMARY_COLOR }}
+                   onClick={() =>
+                     window.open(`http://localhost:8080/api/v1/receipts/${reviewRecord.receiptNumber}`, '_blank')
+                   }
+                 >
+                   Xem / In biên nhận ({reviewRecord.receiptNumber})
+                 </Button>
+               )}
+               <Button onClick={() => setReviewRecord(null)}>Đóng</Button>
+             </Space>
+           </div>
             )}
           </>
         )}
