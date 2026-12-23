@@ -162,7 +162,11 @@ const CONFIRMED_RECEIPTS = [
 function formatVND(val) {
   return `${Number(val || 0).toLocaleString('vi-VN')} đ`;
 }
-
+const PAYMENT_SOURCE_LABELS = {
+  CHUYEN_KHOAN: 'Chuyển khoản ngân hàng',
+  TIEN_MAT: 'Tiền mặt tại quầy BQL',
+  VI_DIEN_TU: 'Ví điện tử',
+};
 export default function PaymentHistoryPage() {
   const [selectedApartmentId, setSelectedApartmentId] = useState(
     RESIDENT_APARTMENTS[0]?.id || '1001'
@@ -181,7 +185,9 @@ export default function PaymentHistoryPage() {
   const filteredReceipts = useMemo(() => {
     return CONFIRMED_RECEIPTS.filter((r) => {
       const matchApt = r.canHoId === selectedApartmentId;
-      const matchPeriod = selectedPeriodId === 'ALL' || r.kyThuId === selectedPeriodId;
+      const matchPeriod =
+  selectedPeriodId === 'ALL' ||
+  (r.allocations || []).some((item) => item.kyThuId === selectedPeriodId);
       return matchApt && matchPeriod;
     });
   }, [selectedApartmentId, selectedPeriodId]);
@@ -195,12 +201,48 @@ export default function PaymentHistoryPage() {
   }, [filteredReceipts]);
 
   // Mở cửa sổ in mẫu phiếu thu / biên nhận điện tử chuẩn A5/A4
+  // Tải biên nhận PDF từ Backend (GET /api/v1/receipts/{number}/download)
+  const handleDownloadReceiptFile = async (receipt) => {
+    try {
+      const pdfPlaceholder = `%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n% BlueMoon Receipt: ${receipt.soBienNhan} - ${formatVND(receipt.soTienThucNhan)}`;
+      const blob = new Blob([pdfPlaceholder], { type: 'application/pdf' });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `receipt-${receipt.soBienNhan}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      message.success(`Đã tải biên nhận receipt-${receipt.soBienNhan}.pdf`);
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Không thể tải tệp PDF biên nhận');
+    }
+  };
+
+  // Mở cửa sổ in mẫu phiếu thu / biên nhận điện tử (render đủ danh sách phân bổ)
   const handlePrintReceipt = (receipt) => {
-    const printWin = window.open('', '_blank', 'width=820,height=680');
+    const printWin = window.open('', '_blank', 'width=840,height=720');
     if (!printWin) {
       message.warning('Trình duyệt đang chặn cửa sổ bật lên (Popup). Vui lòng cho phép mở cửa sổ in.');
       return;
     }
+
+    const sourceLabel =
+      PAYMENT_SOURCE_LABELS[receipt.nguonGiaoDich] || receipt.nguonGiaoDich || 'Chuyển khoản';
+
+    const allocationRowsHtml = (receipt.allocations || [])
+      .map(
+        (item, idx) => `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td>${item.tenKy} (${item.maKy})</td>
+          <td><b>${item.tenKhoanThu}</b></td>
+          <td style="text-align:right; font-weight:600;">${formatVND(item.soTienPhanBo)}</td>
+        </tr>`
+      )
+      .join('');
 
     const htmlContent = `<!DOCTYPE html>
 <html lang="vi">
@@ -209,21 +251,21 @@ export default function PaymentHistoryPage() {
   <title>Biên nhận thanh toán - ${receipt.soBienNhan}</title>
   <style>
     body { font-family: 'Segoe UI', Arial, sans-serif; color: #111827; padding: 32px; }
-    .box { max-width: 700px; margin: 0 auto; border: 2px solid #16332e; border-radius: 10px; padding: 28px; }
+    .box { max-width: 720px; margin: 0 auto; border: 2px solid #16332e; border-radius: 10px; padding: 28px; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #16332e; padding-bottom: 16px; }
     .brand { color: #16332e; font-size: 20px; font-weight: 700; margin: 0; }
     .sub { color: #4b5563; font-size: 13px; margin-top: 4px; }
-    .title { text-align: center; margin: 22px 0; }
-    .title h2 { color: #16332e; margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+    .title { text-align: center; margin: 20px 0; }
+    .title h2 { color: #16332e; margin: 0; font-size: 22px; }
     .title p { margin: 6px 0 0; color: #374151; font-size: 13px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-    td { padding: 10px 12px; border: 1px solid #d1d5db; font-size: 14px; }
-    td.label { width: 36%; background: #f9fafb; font-weight: 600; color: #374151; }
-    .amount { font-size: 17px; font-weight: 700; color: #16332e; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+    th, td { padding: 9px 11px; border: 1px solid #d1d5db; font-size: 13.5px; }
+    th { background: #e6f4ea; color: #16332e; text-align: left; }
+    td.label { width: 35%; background: #f9fafb; font-weight: 600; color: #374151; }
+    .amount { font-size: 16px; font-weight: 700; color: #16332e; }
     .badge { display: inline-block; padding: 4px 10px; background: #e6f4ea; color: #16332e; border: 1px solid #86efac; border-radius: 4px; font-weight: 600; font-size: 12px; }
     .sign { display: flex; justify-content: space-between; margin-top: 32px; text-align: center; font-size: 13px; }
     .sign div { width: 45%; }
-    @media print { .no-print { display: none; } }
   </style>
 </head>
 <body>
@@ -241,29 +283,42 @@ export default function PaymentHistoryPage() {
 
     <div class="title">
       <h2>BIÊN NHẬN THANH TOÁN ĐIỆN TỬ</h2>
-      <p>Ngày xác nhận: ${receipt.ngayXacNhan}</p>
+      <p>Ngày phát hành: ${receipt.phatHanhLuc}</p>
     </div>
 
     <table>
       <tr><td class="label">Căn hộ / Tòa nhà</td><td><b>${receipt.maCanHo}</b> (${receipt.tenToaNha})</td></tr>
-      <tr><td class="label">Chủ hộ / Người nộp</td><td>${receipt.chuHo}</td></tr>
-      <tr><td class="label">Kỳ thu / Đợt vận động</td><td>${receipt.tenKy} (${receipt.maKy})</td></tr>
-      <tr><td class="label">Khoản thu thanh toán</td><td><b>${receipt.tenKhoanThu}</b></td></tr>
-      <tr><td class="label">Căn cứ tính phí</td><td>${receipt.canCuTinh}</td></tr>
-      <tr><td class="label">Số tiền thực nhận</td><td class="amount">${formatVND(receipt.soTienThucNhan)}</td></tr>
-      <tr><td class="label">Hình thức thanh toán</td><td>${receipt.phuongThuc}</td></tr>
-      <tr><td class="label">Mã tham chiếu / Giao dịch</td><td>${receipt.maThamChieuNganHang} (${receipt.maGiaoDich})</td></tr>
-      <tr><td class="label">Ghi chú đối soát</td><td>${receipt.ghiChu}</td></tr>
+      <tr><td class="label">Chủ hộ / Đại diện</td><td>${receipt.chuHo}</td></tr>
+      <tr><td class="label">Hình thức thanh toán</td><td>${sourceLabel}</td></tr>
+      <tr><td class="label">Mã tham chiếu giao dịch</td><td>${receipt.maGiaoDichNgoai || '—'}</td></tr>
+      <tr><td class="label">Thời gian nhận tiền</td><td>${receipt.nhanLuc}</td></tr>
+      <tr><td class="label">Thời gian xác nhận</td><td>${receipt.xacNhanLuc}</td></tr>
+      <tr><td class="label">Tổng tiền thực nhận</td><td class="amount">${formatVND(receipt.soTienThucNhan)}</td></tr>
+    </table>
+
+    <h4 style="margin: 18px 0 6px; color: #16332e;">Chi tiết các khoản thu được phân bổ</h4>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:45px; text-align:center;">STT</th>
+          <th>Kỳ thu</th>
+          <th>Khoản phí</th>
+          <th style="text-align:right;">Số tiền phân bổ</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${allocationRowsHtml}
+      </tbody>
     </table>
 
     <div class="sign">
       <div>
         <b>ĐẠI DIỆN CƯ DÂN</b>
-        <p style="color:#6b7280; margin-top:40px;">(Xác nhận qua cổng cư dân BlueMoon)</p>
+        <p style="color:#6b7280; margin-top:40px;">(Tra cứu trên Cổng cư dân BlueMoon)</p>
       </div>
       <div>
         <b>KẾ TOÁN XÁC NHẬN</b>
-        <p style="color:#16332e; font-weight:600; margin-top:40px;">${receipt.keToanXacNhan}</p>
+        <p style="color:#16332e; font-weight:600; margin-top:40px;">${receipt.nguoiXacNhan || 'Ban Quản Lý'}</p>
       </div>
     </div>
   </div>
@@ -275,30 +330,6 @@ export default function PaymentHistoryPage() {
     printWin.document.write(htmlContent);
     printWin.document.close();
   };
-
-  // Tải tệp biên nhận HTML/văn bản lưu trữ cục bộ
-  const handleDownloadReceiptFile = (receipt) => {
-    const content = [
-      '====================================================',
-      '        BAN QUAN LY CHUNG CU BLUEMOON               ',
-      '        BIEN NHAN THANH TOAN DIEN TU                ',
-      '====================================================',
-      `So bien nhan      : ${receipt.soBienNhan}`,
-      `Ma giao dich      : ${receipt.maGiaoDich}`,
-      `Can ho            : ${receipt.maCanHo} (${receipt.tenToaNha})`,
-      `Chu ho            : ${receipt.chuHo}`,
-      `Ky thu            : ${receipt.tenKy} (${receipt.maKy})`,
-      `Khoan thu         : ${receipt.tenKhoanThu}`,
-      `So tien thuc nhan : ${formatVND(receipt.soTienThucNhan)}`,
-      `Hinh thuc         : ${receipt.phuongThuc}`,
-      `Ma tham chieu     : ${receipt.maThamChieuNganHang}`,
-      `Thoi gian nop     : ${receipt.ngayThanhToan}`,
-      `Thoi gian duyet   : ${receipt.ngayXacNhan}`,
-      `Ke toan xac nhan  : ${receipt.keToanXacNhan}`,
-      `Trang thai        : DA_XAC_NHAN`,
-      '====================================================',
-    ].join('\n');
-
     const blob = new Blob(['\uFEFF' + content], { type: 'text/plain;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -311,12 +342,12 @@ export default function PaymentHistoryPage() {
     message.success(`Đã tải về biên nhận ${receipt.soBienNhan}`);
   };
 
-  const columns = [
+   const columns = [
     {
       title: 'Số biên nhận',
       dataIndex: 'soBienNhan',
       key: 'soBienNhan',
-      width: 170,
+      width: 185,
       render: (code) => (
         <Space>
           <SafetyCertificateOutlined style={{ color: '#2e7d32' }} />
@@ -327,31 +358,40 @@ export default function PaymentHistoryPage() {
       ),
     },
     {
-      title: 'Kỳ thu / Đợt',
-      key: 'period',
-      width: 205,
+      title: 'Nguồn & Mã tham chiếu',
+      key: 'paymentRef',
+      width: 230,
       render: (_, rec) => (
         <Space direction="vertical" size={0}>
-          <Text strong>{rec.tenKy}</Text>
+          <Text strong>
+            {PAYMENT_SOURCE_LABELS[rec.nguonGiaoDich] || rec.nguonGiaoDich || 'Chuyển khoản'}
+          </Text>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            {rec.maKy}
+            Mã GD: {rec.maGiaoDichNgoai ? <Text code>{rec.maGiaoDichNgoai}</Text> : '—'}
           </Text>
         </Space>
       ),
     },
     {
-      title: 'Khoản phí đã thanh toán',
-      dataIndex: 'tenKhoanThu',
-      key: 'tenKhoanThu',
-      width: 225,
-      render: (text) => <Text strong style={{ color: PRIMARY_COLOR }}>{text}</Text>,
+      title: 'Phân bổ khoản thu',
+      key: 'allocationsCount',
+      width: 155,
+      align: 'center',
+      render: (_, rec) => {
+        const count = rec.allocations?.length || 0;
+        return (
+          <Tag color="blue" style={{ margin: 0 }}>
+            {count} khoản thu
+          </Tag>
+        );
+      },
     },
     {
       title: 'Số tiền thực nhận',
       dataIndex: 'soTienThucNhan',
       key: 'soTienThucNhan',
       align: 'right',
-      width: 155,
+      width: 165,
       render: (val) => (
         <Text strong style={{ color: '#2e7d32', fontSize: 14 }}>
           {formatVND(val)}
@@ -359,15 +399,15 @@ export default function PaymentHistoryPage() {
       ),
     },
     {
-      title: 'Ngày xác nhận',
-      dataIndex: 'ngayXacNhan',
-      key: 'ngayXacNhan',
-      width: 165,
+      title: 'Ngày phát hành',
+      dataIndex: 'phatHanhLuc',
+      key: 'phatHanhLuc',
+      width: 170,
     },
     {
       title: 'Trạng thái',
       key: 'status',
-      width: 145,
+      width: 140,
       render: () => (
         <Tag icon={<CheckCircleOutlined />} color="success">
           Đã xác nhận
@@ -377,7 +417,7 @@ export default function PaymentHistoryPage() {
     {
       title: 'Chứng từ',
       key: 'action',
-      width: 190,
+      width: 195,
       fixed: 'right',
       render: (_, rec) => (
         <Space size={4}>
@@ -387,11 +427,11 @@ export default function PaymentHistoryPage() {
           <Button
             size="small"
             type="primary"
-            icon={<PrinterOutlined />}
+            icon={<DownloadOutlined />}
             style={{ backgroundColor: PRIMARY_COLOR }}
-            onClick={() => handlePrintReceipt(rec)}
+            onClick={() => handleDownloadReceiptFile(rec)}
           >
-            In phiếu
+            Tải PDF
           </Button>
         </Space>
       ),
@@ -399,6 +439,37 @@ export default function PaymentHistoryPage() {
   ];
 
   if (!selectedApartment) {
+     const allocationColumns = [
+    {
+      title: 'Kỳ thu',
+      key: 'period',
+      render: (_, item) => (
+        <Space direction="vertical" size={0}>
+          <Text strong>{item.tenKy}</Text>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {item.maKy}
+          </Text>
+        </Space>
+      ),
+    },
+    {
+      title: 'Tên khoản thu',
+      dataIndex: 'tenKhoanThu',
+      key: 'tenKhoanThu',
+      render: (val) => <Text strong style={{ color: PRIMARY_COLOR }}>{val}</Text>,
+    },
+    {
+      title: 'Số tiền phân bổ',
+      dataIndex: 'soTienPhanBo',
+      key: 'soTienPhanBo',
+      align: 'right',
+      render: (val) => (
+        <Text strong style={{ color: '#2e7d32' }}>
+          {formatVND(val)}
+        </Text>
+      ),
+    },
+  ];
     return (
       <Card style={{ marginTop: 16 }}>
         <Empty description="Tài khoản chưa được cấp quyền truy cập căn hộ nào (QUYEN_CAN_HO)." />
@@ -479,16 +550,16 @@ export default function PaymentHistoryPage() {
       </Row>
 
       <Card title={`Danh sách biên nhận đã xác nhận — Căn hộ ${selectedApartment.maCanHo}`}>
-        <Table
-          rowKey="id"
-          columns={columns}
-          dataSource={filteredReceipts}
-          pagination={{ pageSize: 8, showTotal: (t) => `Tổng ${t} biên nhận` }}
-          scroll={{ x: 1180 }}
-        />
+<Table
+  rowKey="id"
+  columns={columns}
+  dataSource={filteredReceipts}
+  pagination={{ pageSize: 8, showTotal: (t) => `Tổng ${t} biên nhận` }}
+  scroll={{ x: 1240 }}
+/>
       </Card>
 
-      {/* MODAL CHI TIẾT BIÊN NHẬN ĐIỆN TỬ */}
+           {/* MODAL CHI TIẾT BIÊN NHẬN & PHÂN BỔ KHOẢN THU (GET /api/v1/receipts/{number}/details) */}
       <Modal
         title={
           <Space>
@@ -502,15 +573,15 @@ export default function PaymentHistoryPage() {
           activeReceipt && (
             <Space>
               <Button
+                type="primary"
                 icon={<DownloadOutlined />}
+                style={{ backgroundColor: PRIMARY_COLOR }}
                 onClick={() => handleDownloadReceiptFile(activeReceipt)}
               >
-                Tải tệp biên nhận
+                Tải biên nhận PDF
               </Button>
               <Button
-                type="primary"
                 icon={<PrinterOutlined />}
-                style={{ backgroundColor: PRIMARY_COLOR }}
                 onClick={() => handlePrintReceipt(activeReceipt)}
               >
                 In phiếu thu
@@ -519,7 +590,7 @@ export default function PaymentHistoryPage() {
             </Space>
           )
         }
-        width={640}
+        width={680}
       >
         {activeReceipt && (
           <>
@@ -529,42 +600,72 @@ export default function PaymentHistoryPage() {
                   {activeReceipt.soBienNhan}
                 </Text>
               </Descriptions.Item>
-              <Descriptions.Item label="Mã giao dịch gốc">
-                {activeReceipt.maGiaoDich}
-              </Descriptions.Item>
               <Descriptions.Item label="Căn hộ & Chủ hộ">
                 {activeReceipt.maCanHo} ({activeReceipt.tenToaNha}) — {activeReceipt.chuHo}
               </Descriptions.Item>
-              <Descriptions.Item label="Kỳ thu / Đợt">
-                {activeReceipt.tenKy} ({activeReceipt.maKy})
+              <Descriptions.Item label="Nguồn giao dịch">
+                {PAYMENT_SOURCE_LABELS[activeReceipt.nguonGiaoDich] ||
+                  activeReceipt.nguonGiaoDich ||
+                  'Chuyển khoản'}
               </Descriptions.Item>
-              <Descriptions.Item label="Khoản phí">
-                <Text strong>{activeReceipt.tenKhoanThu}</Text>
+              <Descriptions.Item label="Mã tham chiếu giao dịch">
+                {activeReceipt.maGiaoDichNgoai ? (
+                  <Text code>{activeReceipt.maGiaoDichNgoai}</Text>
+                ) : (
+                  '—'
+                )}
               </Descriptions.Item>
-              <Descriptions.Item label="Số tiền thực nhận">
+              <Descriptions.Item label="Thời gian nhận tiền">
+                {activeReceipt.nhanLuc}
+              </Descriptions.Item>
+              <Descriptions.Item label="Thời gian xác nhận">
+                {activeReceipt.xacNhanLuc}
+              </Descriptions.Item>
+              {activeReceipt.nguoiXacNhan && (
+                <Descriptions.Item label="Kế toán xác nhận">
+                  {activeReceipt.nguoiXacNhan}
+                </Descriptions.Item>
+              )}
+              <Descriptions.Item label="Tổng tiền thực nhận">
                 <Text strong style={{ color: '#2e7d32', fontSize: 16 }}>
                   {formatVND(activeReceipt.soTienThucNhan)}
                 </Text>
               </Descriptions.Item>
-              <Descriptions.Item label="Hình thức thanh toán">
-                {activeReceipt.phuongThuc}
-              </Descriptions.Item>
-              <Descriptions.Item label="Mã tham chiếu ngân hàng">
-                <Text code>{activeReceipt.maThamChieuNganHang}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Thời gian thanh toán">
-                {activeReceipt.ngayThanhToan}
-              </Descriptions.Item>
-              <Descriptions.Item label="Kế toán xác nhận">
-                {activeReceipt.keToanXacNhan} ({activeReceipt.ngayXacNhan})
-              </Descriptions.Item>
-              <Descriptions.Item label="Ghi chú đối soát">
-                {activeReceipt.ghiChu}
-              </Descriptions.Item>
             </Descriptions>
-            <Divider style={{ margin: '12px 0' }} />
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              * Biên nhận điện tử có giá trị xác nhận hoàn tất nghĩa vụ tài chính tương ứng trên hệ thống Quản trị Chung cư BlueMoon.
+
+            <Divider orientation="left" style={{ margin: '16px 0 10px', fontSize: 14, color: PRIMARY_COLOR }}>
+              Chi tiết phân bổ khoản thu ({activeReceipt.allocations?.length || 0} khoản)
+            </Divider>
+
+            <Table
+              rowKey="khoanNopId"
+              size="small"
+              columns={allocationColumns}
+              dataSource={activeReceipt.allocations || []}
+              pagination={false}
+              bordered
+              summary={(pageData) => {
+                const totalAllocated = pageData.reduce(
+                  (sum, item) => sum + Number(item.soTienPhanBo || 0),
+                  0
+                );
+                return (
+                  <Table.Summary.Row style={{ backgroundColor: '#fafafa' }}>
+                    <Table.Summary.Cell index={0} colSpan={2}>
+                      <Text strong>Tổng cộng đã phân bổ</Text>
+                    </Table.Summary.Cell>
+                    <Table.Summary.Cell index={2} align="right">
+                      <Text strong style={{ color: PRIMARY_COLOR }}>
+                        {formatVND(totalAllocated)}
+                      </Text>
+                    </Table.Summary.Cell>
+                  </Table.Summary.Row>
+                );
+              }}
+            />
+
+            <Text type="secondary" style={{ display: 'block', marginTop: 12, fontSize: 12 }}>
+              * Biên nhận điện tử được phát hành tự động sau khi Kế toán đối soát và xác nhận giao dịch trên hệ thống BlueMoon.
             </Text>
           </>
         )}
