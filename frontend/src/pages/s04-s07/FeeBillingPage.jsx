@@ -45,21 +45,8 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 const FEE_GROUP_META = {
-  BAT_BUOC_DICH_VU: {
-    label: 'Phí dịch vụ chung cư (Bắt buộc - 2.500–16.500đ/m²)',
-    shortLabel: 'Phí dịch vụ (Bắt buộc)',
-    color: 'green',
-  },
-  BAT_BUOC_QUAN_LY: {
-    label: 'Phí quản lý chung cư (Bắt buộc - từ 7.000đ/m²)',
-    shortLabel: 'Phí quản lý (Bắt buộc)',
-    color: 'cyan',
-  },
-  TU_NGUYEN_DONG_GOP: {
-    label: 'Khoản đóng góp tự nguyện (Theo đợt)',
-    shortLabel: 'Đóng góp tự nguyện',
-    color: 'blue',
-  },
+  BAT_BUOC: { label: 'Khoản thu bắt buộc', color: 'green' },
+  TU_NGUYEN: { label: 'Đóng góp tự nguyện', color: 'blue' },
 };
 
 const CALC_METHOD_META = {
@@ -138,25 +125,18 @@ export default function FeeBillingPage({ currentUser }) {
         propertyApi.getApartments({ page: 1, size: 100 }),
       ]);
 
-      const mappedTypes = (catRes?.data?.items || []).map((c) => {
-        const isVol = c.group === 'TU_NGUYEN' || String(c.code || '').startsWith('Q-');
-        const isMgmt =
-          String(c.code || '').includes('QL') ||
-          String(c.name || '').toLowerCase().includes('quản lý');
-        return {
-          id: String(c.id),
-          maLoai: c.code,
-          tenLoai: c.name,
-          nhomKhoanThu: isVol
-            ? 'TU_NGUYEN_DONG_GOP'
-            : isMgmt
-            ? 'BAT_BUOC_QUAN_LY'
-            : 'BAT_BUOC_DICH_VU',
-          batBuoc: !isVol,
-          moTa: c.description || '',
-          trangThai: c.status === 'ACTIVE' ? 'DANG_AP_DUNG' : 'NGUNG_AP_DUNG',
-        };
-      });
+const mappedTypes = (catRes?.data?.items || []).map((c) => {
+  const isVol = c.group === 'TU_NGUYEN' || String(c.code || '').startsWith('Q-');
+  return {
+    id: String(c.id),
+    maLoai: c.code,
+    tenLoai: c.name,
+    nhomKhoanThu: isVol ? 'TU_NGUYEN' : 'BAT_BUOC',
+    batBuoc: !isVol,
+    moTa: c.description || '',
+    trangThai: c.status === 'ACTIVE' ? 'DANG_AP_DUNG' : 'NGUNG_AP_DUNG',
+  };
+});
 
       const mappedPeriods = (perRes?.data?.items || []).map((p) => ({
         id: String(p.id),
@@ -211,11 +191,7 @@ export default function FeeBillingPage({ currentUser }) {
             chuHo: o.ownerName || '—',
             loaiKhoanThuId: '',
             tenKhoanThu: o.feeName,
-            nhomKhoanThu: String(o.feeCode || '').startsWith('Q-')
-              ? 'TU_NGUYEN_DONG_GOP'
-              : String(o.feeCode || '').includes('QL')
-              ? 'BAT_BUOC_QUAN_LY'
-              : 'BAT_BUOC_DICH_VU',
+            nhomKhoanThu: String(o.feeCode || '').startsWith('Q-') ? 'TU_NGUYEN' : 'BAT_BUOC',
             soLuong: Number(o.quantity || 0),
             donGiaChot: Number(o.unitPrice || 0),
             thanhTien: Number(o.amount || 0),
@@ -294,7 +270,7 @@ export default function FeeBillingPage({ currentUser }) {
             loaiKhoanThuId: '',
             tenKhoanThu: o.feeName,
             nhomKhoanThu: String(o.feeCode || '').startsWith('Q-')
-              ? 'TU_NGUYEN_DONG_GOP'
+              ? 'TU_NGUYEN'
               : String(o.feeCode || '').includes('QL')
               ? 'BAT_BUOC_QUAN_LY'
               : 'BAT_BUOC_DICH_VU',
@@ -348,40 +324,43 @@ export default function FeeBillingPage({ currentUser }) {
 
   // Tab 1: Tạo loại khoản thu mới
    // Tab 1: Tạo loại khoản thu mới
-  const handleCreateFeeType = async (values) => {
-    try {
-      const isVoluntary = values.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP';
-      const res = await feeApi.createCategory({
-        code: values.maLoai.trim().toUpperCase(),
-        name: values.tenLoai.trim(),
-        group: isVoluntary ? 'TU_NGUYEN' : 'BAT_BUOC',
-        description: values.moTa?.trim() || '',
-      });
-      setIsAddFeeTypeOpen(false);
-      feeTypeForm.resetFields();
-      message.success(`Đã thêm khoản thu "${values.tenLoai.trim()}"`);
-      await loadInitialData();
-      if (res?.data?.id) setSelectedFeeTypeId(String(res.data.id));
-    } catch (err) {
-      message.error(err?.message || 'Thêm khoản thu thất bại');
-    }
-  };
+const handleCreateFeeType = async (values) => {
+  try {
+    const isVoluntary = values.nhomKhoanThu === 'TU_NGUYEN';
+    const res = await feeApi.createCategory({
+      code: values.maLoai.trim().toUpperCase(),
+      name: values.tenLoai.trim(),
+      group: isVoluntary ? 'TU_NGUYEN' : 'BAT_BUOC',
+      description: values.moTa?.trim() || '',
+    });
+    setIsAddFeeTypeOpen(false);
+    feeTypeForm.resetFields();
+    message.success(`Đã thêm khoản thu "${values.tenLoai.trim()}"`);
+    await loadInitialData();
+    if (res?.data?.id) setSelectedFeeTypeId(String(res.data.id));
+  } catch (err) {
+    message.error(err?.message || 'Thêm khoản thu thất bại');
+  }
+};
 
   // Tab 1: Thêm phiên bản cấu hình đơn giá mới
-  const handleCreateConfig = async (values) => {
-    if (!selectedFeeType) return;
-    const isVoluntary = selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP';
-    if (
-      selectedFeeType.nhomKhoanThu === 'BAT_BUOC_DICH_VU' &&
-      (values.donGia < 2500 || values.donGia > 16500)
-    ) {
-      message.warning('Phí dịch vụ chung cư theo quy định dao động từ 2.500 đến 16.500 đ/m²/tháng');
-      return;
-    }
-    if (selectedFeeType.nhomKhoanThu === 'BAT_BUOC_QUAN_LY' && values.donGia < 7000) {
-      message.warning('Phí quản lý chung cư BlueMoon áp dụng mức từ 7.000 đ/m²/tháng');
-      return;
-    }
+const handleCreateConfig = async (values) => {
+  if (!selectedFeeType) return;
+  const isVoluntary = selectedFeeType.nhomKhoanThu === 'TU_NGUYEN';
+  const codeUpper = String(selectedFeeType.maLoai || '').toUpperCase();
+  const nameLower = String(selectedFeeType.tenLoai || '').toLowerCase();
+
+  const isServiceFee = codeUpper === 'P-DVCC' || nameLower.includes('dịch vụ');
+  const isMgmtFee = codeUpper === 'P-QLCC' || nameLower.includes('quản lý');
+
+  if (isServiceFee && (values.donGia < 2500 || values.donGia > 16500)) {
+    message.warning('Phí dịch vụ chung cư theo quy định dao động từ 2.500 đến 16.500 đ/m²/tháng');
+    return;
+  }
+  if (isMgmtFee && values.donGia < 7000) {
+    message.warning('Phí quản lý chung cư BlueMoon áp dụng mức từ 7.000 đ/m²/tháng');
+    return;
+  }
 
     try {
       const cfgRes = await feeApi.createConfiguration(selectedFeeType.id, {
@@ -572,7 +551,7 @@ export default function FeeBillingPage({ currentUser }) {
 
     filteredObligations.forEach((item) => {
       totalApartmentSet.add(item.canHoId);
-      if (item.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP') {
+      if (item.nhomKhoanThu === 'TU_NGUYEN') {
         tongDongGopTuNguyen += item.daNop;
         if (item.daNop > 0) paidApartmentSet.add(item.canHoId);
       } else {
@@ -678,7 +657,7 @@ export default function FeeBillingPage({ currentUser }) {
                                     onClick={() => {
                     configForm.setFieldsValue({
                       cachTinh:
-                        selectedFeeType.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
+                        selectedFeeType.nhomKhoanThu === 'TU_NGUYEN'
                           ? 'SO_TIEN_TU_NGUYEN'
                           : 'DIEN_TICH',
                       quyTacLamTron: 'LAM_TRON_NGHIN',
@@ -1192,28 +1171,25 @@ export default function FeeBillingPage({ currentUser }) {
           >
             <Input placeholder="VD: Quỹ ủng hộ đồng bào lũ lụt" />
           </Form.Item>
-          <Form.Item
-            name="nhomKhoanThu"
-            label="Phân loại khoản thu theo quy định BlueMoon"
-            rules={[{ required: true }]}
-          >
-            <Select
-              options={[
-                {
-                  label: 'Phí dịch vụ chung cư (Bắt buộc - 2.500–16.500đ/m²/tháng)',
-                  value: 'BAT_BUOC_DICH_VU',
-                },
-                {
-                  label: 'Phí quản lý chung cư (Bắt buộc - từ 7.000đ/m²/tháng)',
-                  value: 'BAT_BUOC_QUAN_LY',
-                },
-                {
-                  label: 'Khoản đóng góp tự nguyện (Không bắt buộc - Thu theo đợt)',
-                  value: 'TU_NGUYEN_DONG_GOP',
-                },
-              ]}
-            />
-          </Form.Item>
+<Form.Item
+  name="nhomKhoanThu"
+  label="Nhóm khoản thu"
+  initialValue="BAT_BUOC"
+  rules={[{ required: true, message: 'Vui lòng chọn nhóm khoản thu' }]}
+>
+  <Select
+    options={[
+      {
+        label: 'Khoản thu bắt buộc (Thu định kỳ / Cố định theo căn hộ)',
+        value: 'BAT_BUOC',
+      },
+      {
+        label: 'Khoản đóng góp tự nguyện (Không bắt buộc - Thu theo đợt)',
+        value: 'TU_NGUYEN',
+      },
+    ]}
+  />
+</Form.Item>
           <Form.Item name="moTa" label="Mô tả chi tiết">
             <Input.TextArea rows={2} placeholder="Mục đích thu và căn cứ áp dụng..." />
           </Form.Item>
@@ -1247,17 +1223,55 @@ export default function FeeBillingPage({ currentUser }) {
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-                            <Form.Item
-                name="donGia"
-                label="Đơn giá (VNĐ/m²/tháng)"
+              <Form.Item
+                noStyle
+                shouldUpdate={(prev, cur) => prev.cachTinh !== cur.cachTinh}
+              >
+                {({ getFieldValue }) => {
+                  const isVoluntary = selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN';
+                  const method = getFieldValue('cachTinh');
+                  const label = isVoluntary
+                    ? 'Mức định trước (Tự nguyện)'
+                    : method === 'SO_TIEN_CO_DINH'
+                    ? 'Số tiền cố định (VNĐ/căn hộ)'
+                    : 'Đơn giá (VNĐ/m²/tháng)';
+
+                  return (
+                    <Form.Item
+                      name="donGia"
+                      label={label}
+                      rules={
+                        isVoluntary
+                          ? []
+                          : [{ required: true, message: 'Nhập đơn giá' }]
+                      }
+                    >
+                      <InputNumber
+                        min={isVoluntary ? 0 : 1}
+                        step={500}
+                        disabled={isVoluntary}
+                        placeholder={
+                          isVoluntary
+                            ? '0 (Cư dân đóng tùy tâm)'
+                            : method === 'SO_TIEN_CO_DINH'
+                            ? 'VD: 50000'
+                            : 'VD: 10500'
+                        }
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  );
+                }}
+              </Form.Item>
+            </Col>
                 rules={[
                   {
-                    required: selectedFeeType?.nhomKhoanThu !== 'TU_NGUYEN_DONG_GOP',
+                    required: selectedFeeType?.nhomKhoanThu !== 'TU_NGUYEN',
                     message: 'Nhập đơn giá',
                   },
                   {
                     validator: (_, value) => {
-                      if (selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP' || value == null) {
+                      if (selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN' || value == null) {
                         return Promise.resolve();
                       }
                       if (
@@ -1285,9 +1299,9 @@ export default function FeeBillingPage({ currentUser }) {
                   style={{ width: '100%' }}
                   min={0}
                   step={500}
-                  disabled={selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'}
+                  disabled={selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN'}
                   placeholder={
-                    selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'
+                    selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN'
                       ? 'Không cố định (Đóng góp tùy tâm)'
                       : selectedFeeType?.nhomKhoanThu === 'BAT_BUOC_QUAN_LY'
                       ? 'Từ 7.000 đ/m² trở lên'
@@ -1301,15 +1315,22 @@ export default function FeeBillingPage({ currentUser }) {
 
           <Row gutter={16}>
             <Col xs={24} sm={12}>
-              <Form.Item name="cachTinh" label="Phương thức tính">
+                            <Form.Item
+                name="cachTinh"
+                label="Phương thức tính"
+                rules={[{ required: true, message: 'Vui lòng chọn phương thức tính' }]}
+              >
                 <Select
-                  disabled={selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN_DONG_GOP'}
-options={[
-  { label: 'Theo diện tích căn hộ (m²)', value: 'DIEN_TICH' },
-  { label: 'Cố định theo căn hộ', value: 'SO_TIEN_CO_DINH' },
-  { label: 'Tự nguyện theo hộ đóng góp', value: 'SO_TIEN_TU_NGUYEN' },
-]}
-                  
+                  placeholder="Chọn phương thức tính"
+                  disabled={selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN'}
+                  options={
+                    selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN'
+                      ? [{ label: 'Tự nguyện theo hộ đóng góp', value: 'SO_TIEN_TU_NGUYEN' }]
+                      : [
+                          { label: 'Theo diện tích căn hộ (m²)', value: 'DIEN_TICH' },
+                          { label: 'Cố định theo căn hộ', value: 'SO_TIEN_CO_DINH' },
+                        ]
+                  }
                 />
               </Form.Item>
             </Col>
@@ -1375,7 +1396,25 @@ options={[
           </Form.Item>
 
           <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button onClick={() => setIsAddConfigOpen(false)}>Hủy</Button>
+            <Button                   onClick={() => {
+                    const isVoluntary = selectedFeeType?.nhomKhoanThu === 'TU_NGUYEN';
+                    const codeUpper = String(selectedFeeType?.maLoai || '').toUpperCase();
+                    const isStandardAreaFee = codeUpper === 'P-DVCC' || codeUpper === 'P-QLCC';
+
+                    configForm.resetFields();
+                    configForm.setFieldsValue({
+                      cachTinh: isVoluntary
+                        ? 'SO_TIEN_TU_NGUYEN'
+                        : isStandardAreaFee
+                        ? 'DIEN_TICH'
+                        : undefined,
+                      donGia: isVoluntary ? 0 : undefined,
+                      quyTacLamTron: 'LAM_TRON_NGHIN',
+                      phamViApDung: 'TOAN_BO',
+                      tuNgay: dayjs(),
+                    });
+                    setIsAddConfigOpen(true);
+                  }}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={{ backgroundColor: PRIMARY_COLOR }}>
               Lưu cấu hình
             </Button>
