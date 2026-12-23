@@ -215,6 +215,135 @@ class ResidencyIntegrationTests {
     }
 
     @Test
+    void showsAllocatedPaymentsAndPendingEvidenceWithinApartmentGrants() throws Exception {
+        String runId = UUID.randomUUID().toString().substring(0, 8);
+        String staffUsername = "finance.staff." + runId;
+        String accountant = seedAndLogin(staffUsername, "KE_TOAN", null);
+        String residentUsername = "finance.resident." + runId;
+        String nationalId = "FIN-" + runId;
+        jdbc.update("INSERT INTO CA_NHAN(ho_ten,so_dinh_danh) VALUES ('Finance Resident',?)", nationalId);
+        String person = jdbc.queryForObject("SELECT id_ca_nhan FROM CA_NHAN WHERE so_dinh_danh=?", String.class, nationalId);
+        String resident = seedAndLogin(residentUsername, "CU_DAN", person);
+        long account = jdbc.queryForObject("SELECT id_tai_khoan FROM TAI_KHOAN WHERE ten_dang_nhap=?",
+                Long.class, residentUsername);
+        LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", LocalDate.class);
+        String periodCode = "FIN-" + runId;
+        jdbc.update("""
+                INSERT INTO KY_THU(ma_ky,ten_ky,tu_ngay,den_ngay,han_nop,trang_thai)
+                VALUES (?, 'Finance test', ?, ?, ?, 'DANG_LAP')
+                """, periodCode, today.minusDays(10), today.plusDays(1), today.minusDays(2));
+        long period = jdbc.queryForObject("SELECT id_ky_thu FROM KY_THU WHERE ma_ky=?", Long.class, periodCode);
+
+        var apartments = jdbc.queryForList("""
+                SELECT DISTINCT a.id_can_ho FROM AP_DUNG_PHI a JOIN CAU_HINH_PHI c ON c.id_cau_hinh=a.id_cau_hinh
+                JOIN LOAI_KHOAN_THU f ON f.id_loai_thu=c.id_loai_thu WHERE f.ma_loai='PHI_QUAN_LY'
+                ORDER BY a.id_can_ho LIMIT 2
+                """, Long.class);
+        long visible = apartments.getFirst();
+        long hidden = apartments.getLast();
+        jdbc.update("""
+                INSERT INTO QUYEN_CAN_HO(id_tai_khoan,id_can_ho,cap_luc)
+                VALUES (?,?,CURRENT_TIMESTAMP)
+                """, account, visible);
+        for (long apartment : apartments) {
+            long application = jdbc.queryForObject("""
+                    SELECT a.id_ap_dung FROM AP_DUNG_PHI a JOIN CAU_HINH_PHI c ON c.id_cau_hinh=a.id_cau_hinh
+                    JOIN LOAI_KHOAN_THU f ON f.id_loai_thu=c.id_loai_thu
+                    WHERE a.id_can_ho=? AND f.ma_loai='PHI_QUAN_LY' AND c.phien_ban=1
+                    """, Long.class, apartment);
+            String feeGroup = jdbc.queryForObject(
+                    "SELECT nhom_khoan_thu FROM LOAI_KHOAN_THU WHERE ma_loai='PHI_QUAN_LY'", String.class);
+            jdbc.update("""
+                    INSERT INTO KHOAN_PHAI_NOP(id_ap_dung,id_ky_thu,so_luong_chot,don_gia_chot,so_tien,
+                                              nhom_thu_chot,can_cu_tinh_chot)
+                    VALUES (?,?,1,100,100,?,JSON_OBJECT())
+                    """, application, period, feeGroup);
+        }
+        long payable = jdbc.queryForObject("""
+                SELECT k.id_khoan_nop FROM KHOAN_PHAI_NOP k JOIN AP_DUNG_PHI a ON a.id_ap_dung=k.id_ap_dung
+                WHERE a.id_can_ho=? AND k.id_ky_thu=?
+                """, Long.class, visible, period);
+        jdbc.update("""
+                INSERT INTO THANH_TOAN(id_can_ho,id_nguoi_xac_nhan,nguon_giao_dich,ma_giao_dich_ngoai,
+                                      so_tien_thuc_nhan,nhan_luc,xac_nhan_luc)
+                SELECT ?,id_tai_khoan,'TEST',?,30,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+                FROM TAI_KHOAN WHERE ten_dang_nhap=?
+                """, visible, periodCode, staffUsername);
+        long payment = jdbc.queryForObject("SELECT id_thanh_toan FROM THANH_TOAN WHERE ma_giao_dich_ngoai=?",
+                Long.class, periodCode);
+        jdbc.update("""
+                INSERT INTO PHAN_BO_THANH_TOAN(id_thanh_toan,id_khoan_nop,so_tien_phan_bo) VALUES (?,?,30)
+                """, payment, payable);
+        boolean extendedEvidence = Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT COUNT(*) = 1 FROM information_schema.columns
+                WHERE table_schema=DATABASE() AND table_name='MINH_CHUNG' AND column_name='ly_do_tu_choi'
+                """, Boolean.class));
+        String rejectionReason = "Amount does not match proof";
+        if (extendedEvidence) {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_can_ho,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,gui_luc)
+                    VALUES (?,?,?,'Pending transfer',70,'CHO_DOI_SOAT',CURRENT_TIMESTAMP)
+                    """, payable, visible, account);
+        } else {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,gui_luc)
+                    VALUES (?,?,'Pending transfer',70,'CHO_DOI_SOAT',CURRENT_TIMESTAMP)
+                    """, payable, account);
+        }
+        String debt = "/resident/debt?periodId=" + period;
+        String history = "/resident/payment-history?periodId=" + period;
+        call(401, "GET", debt, null, null);
+        call(403, "GET", debt + "&apartmentId=" + hidden, null, resident);
+        call(403, "GET", history + "&apartmentId=" + hidden, null, resident);
+        assertThat(call(200, "GET", debt + "&overdueOnly=true&feeCode=PHI_QUAN_LY", null, resident))
+                .contains("\"totalDebt\":70", "\"overdueDebt\":70", "\"paidAmount\":30",
+                        "\"daysOverdue\":2", "PENDING_CONFIRM")
+                .doesNotContain("\"apartmentId\":\"" + hidden + "\"");
+        assertThat(call(200, "GET", debt, null, accountant)).contains("\"totalDebt\":170");
+        String confirmedHistory = history + "&feeCode=PHI_QUAN_LY&status=CONFIRMED&size=1";
+        assertThat(call(200, "GET", confirmedHistory, null, resident))
+                .contains("\"totalItems\":1", "\"amount\":30", "CONFIRMED", periodCode, "\"receiptNumber\":null");
+        String receiptNumber = "PT-" + runId;
+        jdbc.update("""
+                INSERT INTO BIEN_NHAN(id_thanh_toan,so_bien_nhan,duong_dan_tep,phat_hanh_luc)
+                VALUES (?,?,?,CURRENT_TIMESTAMP)
+                """, payment, receiptNumber, "/api/v1/receipts/" + receiptNumber);
+        assertThat(call(200, "GET", confirmedHistory, null, resident))
+                .contains("\"totalItems\":1", "\"receiptNumber\":\"" + receiptNumber + "\"")
+                .doesNotContain("Pending transfer");
+        if (extendedEvidence) {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_can_ho,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,ly_do_tu_choi,gui_luc)
+                    VALUES (?,?,?,'Rejected transfer',70,'BI_TU_CHOI',?,CURRENT_TIMESTAMP)
+                    """, payable, visible, account, rejectionReason);
+        } else {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,gui_luc)
+                    VALUES (?,?,'Rejected transfer',70,'BI_TU_CHOI',CURRENT_TIMESTAMP)
+                    """, payable, account);
+        }
+        assertThat(call(200, "GET", history + "&status=PENDING_CONFIRM", null, resident))
+                .contains("\"totalItems\":1", "PENDING_CONFIRM", "\"amount\":null", "\"transactionAmount\":70")
+                .doesNotContain("Pending transfer", "REJECTED");
+        assertThat(call(200, "GET", history + "&status=REJECTED", null, resident))
+                .contains("\"totalItems\":1", "REJECTED", "\"receiptNumber\":null",
+                        extendedEvidence ? "\"rejectionReason\":\"" + rejectionReason + "\"" : "\"rejectionReason\":null")
+                .doesNotContain("Rejected transfer");
+        assertThat(call(200, "GET", history + "&size=1", null, resident))
+                .contains("\"totalItems\":3", "\"totalPages\":3");
+        assertThat(call(200, "GET", history + "&feeCode=UNKNOWN", null, resident)).contains("\"totalItems\":0");
+        jdbc.update("UPDATE KY_THU SET han_nop=? WHERE id_ky_thu=?", today, period);
+        assertThat(call(200, "GET", debt + "&overdueOnly=true", null, resident)).contains("\"debts\":[]");
+        jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc=CURRENT_TIMESTAMP WHERE id_tai_khoan=?", account);
+        assertThat(call(200, "GET", debt, null, resident)).contains("\"debts\":[]");
+        assertThat(call(200, "GET", history, null, resident)).contains("\"totalItems\":0");
+    }
+
+    @Test
     void queuesOverdueRemindersOnlyForEligibleResidents() throws Exception {
         String runId = UUID.randomUUID().toString().substring(0, 8);
         String actor = "billing.accountant." + runId;
@@ -321,7 +450,7 @@ class ResidencyIntegrationTests {
         assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
                 .contains("\"updatedDeliveries\":1");
         assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
-                .contains("\"updatedDeliveries\":0");
+                .contains("\"updatedDeliveries\\":0");
         assertThat(call(200, "GET", "/notifications/" + batchId, null, accountant))
                 .contains("\"readRecipientCount\":1", "\"readApartmentCount\":1");
         assertThat(call(200, "GET", "/notifications/summary?billingCycleId=" + cycle, null, accountant))
