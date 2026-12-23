@@ -302,12 +302,16 @@ CREATE TABLE GUI_THONG_BAO (
   dia_chi_nhan    VARCHAR(180) NOT NULL,
   trang_thai_gui  VARCHAR(30)  NOT NULL,
   gui_luc         DATETIME NULL,
+  doc_luc         DATETIME(6) NULL,
   CONSTRAINT uq_gui_tb UNIQUE (id_thong_bao, id_can_ho, kenh_gui, dia_chi_nhan),
   CONSTRAINT fk_gtb_tb FOREIGN KEY (id_thong_bao)  REFERENCES THONG_BAO(id_thong_bao),
   CONSTRAINT fk_gtb_ch FOREIGN KEY (id_can_ho)     REFERENCES CAN_HO(id_can_ho),
   CONSTRAINT fk_gtb_tk FOREIGN KEY (id_nguoi_nhan) REFERENCES TAI_KHOAN(id_tai_khoan),
   CONSTRAINT ck_gui_thong_bao_dich CHECK (CHAR_LENGTH(TRIM(dia_chi_nhan)) > 0 AND CHAR_LENGTH(TRIM(kenh_gui)) > 0)
 ) ENGINE=InnoDB;
+
+CREATE INDEX ix_gtb_inbox ON GUI_THONG_BAO (id_nguoi_nhan, kenh_gui, id_thong_bao, doc_luc);
+CREATE INDEX ix_gtb_queue ON GUI_THONG_BAO (kenh_gui, trang_thai_gui, id_luot_gui);
 
 
 -- ---------- Chi muc cho khoang hieu luc va doi soat ----------

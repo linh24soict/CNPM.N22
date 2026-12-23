@@ -1,4 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import api from '../../api/axiosClient';
+import propertyApi from '../../api/propertyApi';
+import { loadPropertyOptions, toInboxItem } from '../../api/s08Notifications';
+import React, { useState, useEffect } from 'react';
 import {
   Card,
   List,
@@ -9,6 +12,7 @@ import {
   Button,
   Badge,
   Modal,
+  message,
   Row,
   Col,
   Empty,
@@ -27,106 +31,78 @@ const { Title, Text, Paragraph } = Typography;
 const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
-const RESIDENT_APARTMENTS = [
-  { id: '1001', maCanHo: 'A-101', tenToaNha: 'Tòa A' },
-  { id: '1003', maCanHo: 'B-205', tenToaNha: 'Tòa B' },
-];
-
-const INITIAL_RESIDENT_NOTIFICATIONS = [
-  {
-    id: '7001',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tieuDe: 'Thông báo thu phí dịch vụ & quản lý Kỳ tháng 12/2026 (KT-2026-12)',
-    loaiThongBao: 'THONG_BAO_KY_THU',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    noiDung:
-      'Kính gửi Quý cư dân căn hộ A-101, Ban Quản lý chung cư BlueMoon thông báo bảng kê phí dịch vụ (898.000 đ) và phí quản lý (599.000 đ) kỳ tháng 12/2026 đã được phát hành. Quý cư dân vui lòng kiểm tra tại mục "Khoản phải nộp & Công nợ" và hoàn tất thanh toán trước ngày 31/12/2026.',
-    nguoiGui: 'Nguyễn Văn Quản Lý',
-    thoiGianGui: '2026-12-01 08:30:00',
-    daDoc: false,
-  },
-  {
-    id: '7002',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tieuDe: 'Nhắc nợ quá hạn Kỳ thu phí tháng 12/2026 — Căn hộ B-205',
-    loaiThongBao: 'NHAC_NO_QUA_HAN',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    noiDung:
-      'Kính gửi Quý cư dân căn hộ B-205, khoản Phí dịch vụ chung cư kỳ KT-2026-12 với số tiền 1.155.000 đ hiện đang ở trạng thái Quá hạn. Quý cư dân vui lòng thực hiện chuyển khoản và tải biên lai tại mục "Gửi minh chứng thanh toán" trong thời gian sớm nhất.',
-    nguoiGui: 'Trần Thị Kế Toán',
-    thoiGianGui: '2026-12-20 09:15:00',
-    daDoc: false,
-  },
-  {
-    id: '7003',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tieuDe: 'Phát động Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026 (DOT-2026-Q4)',
-    loaiThongBao: 'THONG_BAO_KY_THU',
-    kyThuId: '302',
-    maKy: 'DOT-2026-Q4',
-    tenKy: 'Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026',
-    noiDung:
-      'Ban Quản Trị & Tổ dân phố phát động đợt đóng góp tự nguyện Quỹ Vì người nghèo & Biển đảo 2026 đến hết ngày 25/12/2026. Hộ gia đình có thể đăng ký mức đóng góp tùy tâm trực tiếp trên cổng cư dân.',
-    nguoiGui: 'Nguyễn Văn Quản Lý',
-    thoiGianGui: '2026-12-02 10:00:00',
-    daDoc: true,
-  },
-  {
-    id: '6905',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tieuDe: 'Xác nhận hoàn tất Kỳ thu phí tháng 11/2026 (KT-2026-11)',
-    loaiThongBao: 'THONG_BAO_KY_THU',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    noiDung:
-      'Cảm ơn Quý cư dân căn hộ A-101 đã hoàn tất thanh toán 898.000 đ cho kỳ thu phí tháng 11/2026. Biên nhận điện tử đã được lưu tại mục "Biên nhận & Lịch sử".',
-    nguoiGui: 'Trần Thị Kế Toán',
-    thoiGianGui: '2026-11-25 16:10:00',
-    daDoc: true,
-  },
-];
-
 export default function ResidentNotificationsPage({ onNavigate }) {
-  const [items, setItems] = useState(INITIAL_RESIDENT_NOTIFICATIONS);
+  const [items, setItems] = useState([]);
+  const [apartments, setApartments] = useState([]);
   const [apartmentFilter, setApartmentFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [readFilter, setReadFilter] = useState('ALL');
   const [activeNoti, setActiveNoti] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(false);
 
-  const unreadCount = useMemo(() => items.filter((i) => !i.daDoc).length, [items]);
+  useEffect(() => {
+    let active = true;
+    loadPropertyOptions(propertyApi.getApartments).then((options) => {
+      if (active) setApartments(options);
+    }).catch((error) => { if (active) message.error(error.message); });
+    return () => { active = false; };
+  }, []);
 
-  const filteredList = useMemo(() => {
-    return items.filter((item) => {
-      const matchApt = apartmentFilter === 'ALL' || item.canHoId === apartmentFilter;
-      const matchType = typeFilter === 'ALL' || item.loaiThongBao === typeFilter;
-      const matchRead =
-        readFilter === 'ALL' ||
-        (readFilter === 'UNREAD' && !item.daDoc) ||
-        (readFilter === 'READ' && item.daDoc);
-      return matchApt && matchType && matchRead;
-    });
-  }, [items, apartmentFilter, typeFilter, readFilter]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    Promise.all([
+      api.get('/v1/me/notifications', { params: {
+        apartmentId: apartmentFilter === 'ALL' ? undefined : apartmentFilter,
+        type: typeFilter === 'ALL' ? undefined : typeFilter,
+        read: readFilter === 'ALL' ? undefined : readFilter === 'READ',
+        page,
+        size: 8,
+      } }),
+      api.get('/v1/me/notifications', { params: { read: false, size: 1 } }),
+    ]).then(([inbox, unread]) => {
+      if (!active) return;
+      setItems(inbox.data.items.map(toInboxItem));
+      setTotal(inbox.data.pagination.totalItems);
+      setUnreadCount(unread.data.pagination.totalItems);
+    }).catch((error) => { if (active) message.error(error.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [apartmentFilter, typeFilter, readFilter, page, revision]);
 
-  const handleOpenDetail = (record) => {
-    setActiveNoti(record);
-    if (!record.daDoc) {
-      setItems((prev) =>
-        prev.map((item) => (item.id === record.id ? { ...item, daDoc: true } : item))
-      );
+  const refreshInbox = () => {
+    setPage(1);
+    setRevision((value) => value + 1);
+  };
+
+  const handleOpenDetail = async (record) => {
+    const path = '/v1/me/notifications/' + record.batchId;
+    const options = { params: { apartmentId: record.canHoId } };
+    try {
+      const { data } = await api.get(path, options);
+      const item = toInboxItem(data);
+      if (!item.daDoc) {
+        await api.patch(path + '/read', null, options);
+        item.daDoc = true;
+        refreshInbox();
+      }
+      setActiveNoti(item);
+    } catch (error) {
+      message.error(error.message);
     }
   };
 
-  const handleMarkAllRead = () => {
-    setItems((prev) => prev.map((item) => ({ ...item, daDoc: true })));
+  const handleMarkAllRead = async () => {
+    try {
+      await api.patch('/v1/me/notifications/read-all');
+      refreshInbox();
+    } catch (error) {
+      message.error(error.message);
+    }
   };
 
   return (
@@ -158,19 +134,19 @@ export default function ResidentNotificationsPage({ onNavigate }) {
         <Space wrap>
           <Select
             value={apartmentFilter}
-            onChange={setApartmentFilter}
+            onChange={(value) => { setApartmentFilter(value); setPage(1); }}
             style={{ width: 175 }}
             options={[
               { value: 'ALL', label: 'Tất cả căn hộ' },
-              ...RESIDENT_APARTMENTS.map((a) => ({
-                value: a.id,
-                label: `Căn hộ ${a.maCanHo}`,
+              ...apartments.map((a) => ({
+                value: String(a.id || a.apartmentId),
+                label: `Căn hộ ${a.code || a.apartmentCode}`,
               })),
             ]}
           />
           <Select
             value={typeFilter}
-            onChange={setTypeFilter}
+            onChange={(value) => { setTypeFilter(value); setPage(1); }}
             style={{ width: 175 }}
             options={[
               { value: 'ALL', label: 'Tất cả phân loại' },
@@ -180,7 +156,7 @@ export default function ResidentNotificationsPage({ onNavigate }) {
           />
           <Select
             value={readFilter}
-            onChange={setReadFilter}
+            onChange={(value) => { setReadFilter(value); setPage(1); }}
             style={{ width: 155 }}
             options={[
               { value: 'ALL', label: 'Tất cả trạng thái' },
@@ -197,12 +173,15 @@ export default function ResidentNotificationsPage({ onNavigate }) {
       </div>
 
       <Card>
-        {filteredList.length === 0 ? (
+        {!loading && items.length === 0 ? (
           <Empty description="Không có thông báo nào phù hợp bộ lọc" />
         ) : (
           <List
             itemLayout="vertical"
-            dataSource={filteredList}
+            dataSource={items}
+            rowKey='id'
+            loading={loading}
+            pagination={{ current: page, pageSize: 8, total, onChange: setPage, showSizeChanger: false }}
             renderItem={(item) => (
               <List.Item
                 onClick={() => handleOpenDetail(item)}
