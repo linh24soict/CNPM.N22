@@ -273,11 +273,24 @@ class ResidencyIntegrationTests {
         jdbc.update("""
                 INSERT INTO PHAN_BO_THANH_TOAN(id_thanh_toan,id_khoan_nop,so_tien_phan_bo) VALUES (?,?,30)
                 """, payment, payable);
-        jdbc.update("""
-                INSERT INTO MINH_CHUNG(id_khoan_nop,id_nguoi_gui,thong_tin_giao_dich,so_tien_khai_bao,trang_thai,gui_luc)
-                VALUES (?,?,'Pending transfer',70,'CHO_DOI_SOAT',CURRENT_TIMESTAMP)
-                """, payable, account);
-
+        boolean extendedEvidence = Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT COUNT(*) = 1 FROM information_schema.columns
+                WHERE table_schema=DATABASE() AND table_name='MINH_CHUNG' AND column_name='ly_do_tu_choi'
+                """, Boolean.class));
+        String rejectionReason = "Amount does not match proof";
+        if (extendedEvidence) {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_can_ho,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,gui_luc)
+                    VALUES (?,?,?,'Pending transfer',70,'CHO_DOI_SOAT',CURRENT_TIMESTAMP)
+                    """, payable, visible, account);
+        } else {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,gui_luc)
+                    VALUES (?,?,'Pending transfer',70,'CHO_DOI_SOAT',CURRENT_TIMESTAMP)
+                    """, payable, account);
+        }
         String debt = "/resident/debt?periodId=" + period;
         String history = "/resident/payment-history?periodId=" + period;
         call(401, "GET", debt, null, null);
@@ -288,18 +301,36 @@ class ResidencyIntegrationTests {
                         "\"daysOverdue\":2", "PENDING_CONFIRM")
                 .doesNotContain("\"apartmentId\":\"" + hidden + "\"");
         assertThat(call(200, "GET", debt, null, accountant)).contains("\"totalDebt\":170");
-        assertThat(call(200, "GET", history + "&feeCode=PHI_QUAN_LY&status=CONFIRMED&size=1", null, resident))
-                .contains("\"totalItems\":1", "\"amount\":30", "CONFIRMED", periodCode)
-                .doesNotContain("Pending transfer");
+        String confirmedHistory = history + "&feeCode=PHI_QUAN_LY&status=CONFIRMED&size=1";
+        assertThat(call(200, "GET", confirmedHistory, null, resident))
+                .contains("\"totalItems\":1", "\"amount\":30", "CONFIRMED", periodCode, "\"receiptNumber\":null");
+        String receiptNumber = "PT-" + runId;
         jdbc.update("""
-                INSERT INTO MINH_CHUNG(id_khoan_nop,id_nguoi_gui,thong_tin_giao_dich,so_tien_khai_bao,trang_thai,gui_luc)
-                VALUES (?,?,'Rejected transfer',70,'BI_TU_CHOI',CURRENT_TIMESTAMP)
-                """, payable, account);
+                INSERT INTO BIEN_NHAN(id_thanh_toan,so_bien_nhan,duong_dan_tep,phat_hanh_luc)
+                VALUES (?,?,?,CURRENT_TIMESTAMP)
+                """, payment, receiptNumber, "/api/v1/receipts/" + receiptNumber);
+        assertThat(call(200, "GET", confirmedHistory, null, resident))
+                .contains("\"totalItems\":1", "\"receiptNumber\":\"" + receiptNumber + "\"")
+                .doesNotContain("Pending transfer");
+        if (extendedEvidence) {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_can_ho,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,ly_do_tu_choi,gui_luc)
+                    VALUES (?,?,?,'Rejected transfer',70,'BI_TU_CHOI',?,CURRENT_TIMESTAMP)
+                    """, payable, visible, account, rejectionReason);
+        } else {
+            jdbc.update("""
+                    INSERT INTO MINH_CHUNG(id_khoan_nop,id_nguoi_gui,thong_tin_giao_dich,
+                                           so_tien_khai_bao,trang_thai,gui_luc)
+                    VALUES (?,?,'Rejected transfer',70,'BI_TU_CHOI',CURRENT_TIMESTAMP)
+                    """, payable, account);
+        }
         assertThat(call(200, "GET", history + "&status=PENDING_CONFIRM", null, resident))
                 .contains("\"totalItems\":1", "PENDING_CONFIRM", "\"amount\":null", "\"transactionAmount\":70")
                 .doesNotContain("Pending transfer", "REJECTED");
         assertThat(call(200, "GET", history + "&status=REJECTED", null, resident))
-                .contains("\"totalItems\":1", "REJECTED", "\"rejectionReason\":null")
+                .contains("\"totalItems\":1", "REJECTED", "\"receiptNumber\":null",
+                        extendedEvidence ? "\"rejectionReason\":\"" + rejectionReason + "\"" : "\"rejectionReason\":null")
                 .doesNotContain("Rejected transfer");
         assertThat(call(200, "GET", history + "&size=1", null, resident))
                 .contains("\"totalItems\":3", "\"totalPages\":3");

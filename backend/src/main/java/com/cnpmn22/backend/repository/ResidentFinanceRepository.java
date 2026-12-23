@@ -21,7 +21,8 @@ public class ResidentFinanceRepository {
     public record Payment(String entryId, String paymentId, String paymentItemId, String apartmentId, String apartmentCode,
             String periodId, String period, String feeCode, String feeName, BigDecimal amount,
             BigDecimal transactionAmount, String source, String externalReference, LocalDateTime paidAt,
-            LocalDateTime confirmedAt, HistoryStatus status, String evidenceId, String periodName, String rejectionReason) {}
+            LocalDateTime confirmedAt, HistoryStatus status, String evidenceId, String periodName, String rejectionReason,
+            String receiptNumber) {}
 
     private static final String ACTIVE_ACCESS = """
              AND EXISTS (SELECT 1 FROM QUYEN_CAN_HO q
@@ -39,6 +40,7 @@ public class ResidentFinanceRepository {
     private static final String CONFIRMED_HISTORY = PAYABLES + """
             JOIN PHAN_BO_THANH_TOAN pb ON pb.id_khoan_nop=k.id_khoan_nop
             JOIN THANH_TOAN t ON t.id_thanh_toan=pb.id_thanh_toan
+            LEFT JOIN BIEN_NHAN r ON r.id_thanh_toan=t.id_thanh_toan
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -104,7 +106,7 @@ public class ResidentFinanceRepository {
                             rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
                             rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getString(11), rs.getString(12),
                             rs.getObject(13, LocalDateTime.class), rs.getObject(14, LocalDateTime.class),
-                            entryStatus, confirmed ? null : sourceId, rs.getString(16), rs.getString(17));
+                            entryStatus, confirmed ? null : sourceId, rs.getString(16), rs.getString(17), rs.getString(18));
                 });
     }
 
@@ -114,7 +116,7 @@ public class ResidentFinanceRepository {
                 SELECT t.id_thanh_toan AS source_id,k.id_khoan_nop AS payable_id,h.id_can_ho,h.ma_can_ho,
                        p.id_ky_thu,p.ma_ky,f.ma_loai,f.ten_loai,pb.so_tien_phan_bo,t.so_tien_thuc_nhan,
                        t.nguon_giao_dich,t.ma_giao_dich_ngoai,t.nhan_luc AS event_at,t.xac_nhan_luc,
-                       'CONFIRMED' AS entry_status,p.ten_ky,NULL AS rejection_reason
+                       'CONFIRMED' AS entry_status,p.ten_ky,NULL AS rejection_reason,r.so_bien_nhan AS receipt_number
                 """ + CONFIRMED_HISTORY + conditions;
         if (status == HistoryStatus.CONFIRMED) return confirmed;
 
@@ -133,7 +135,7 @@ public class ResidentFinanceRepository {
                        p.id_ky_thu,p.ma_ky,f.ma_loai,f.ten_loai,NULL AS allocated_amount,m.so_tien_khai_bao,
                        %s AS payment_source,%s AS external_reference,m.gui_luc AS event_at,NULL AS confirmed_at,
                        CASE WHEN m.trang_thai='CHO_DOI_SOAT' THEN 'PENDING_CONFIRM' ELSE 'REJECTED' END AS entry_status,
-                       p.ten_ky,%s AS rejection_reason
+                       p.ten_ky,%s AS rejection_reason,NULL AS receipt_number
                 """.formatted(source, reference, rejectionReason)
                 + PAYABLES + " JOIN MINH_CHUNG m ON m.id_khoan_nop=k.id_khoan_nop" + conditions
                 + submitter + evidenceStatus;
@@ -145,7 +147,8 @@ public class ResidentFinanceRepository {
                            m.gui_luc AS event_at,NULL AS confirmed_at,
                            CASE WHEN m.trang_thai='CHO_DOI_SOAT' THEN 'PENDING_CONFIRM' ELSE 'REJECTED' END AS entry_status,
                            NULL AS period_name,
-                           CASE WHEN m.trang_thai='BI_TU_CHOI' THEN m.ly_do_tu_choi END AS rejection_reason
+                           CASE WHEN m.trang_thai='BI_TU_CHOI' THEN m.ly_do_tu_choi END AS rejection_reason,
+                           NULL AS receipt_number
                     FROM MINH_CHUNG m JOIN CAN_HO h ON h.id_can_ho=m.id_can_ho
                     """ + conditions + " AND m.id_khoan_nop IS NULL" + submitter + evidenceStatus;
         }

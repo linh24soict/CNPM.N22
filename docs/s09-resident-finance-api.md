@@ -14,3 +14,5 @@ For confirmed entries, amount is the amount allocated to the individual charge a
 For the UI, map CONFIRMED to DA_XAC_NHAN, PENDING_CONFIRM to CHO_XAC_NHAN, and REJECTED to TU_CHOI. Use entryId as the row key, externalReference or paymentId for the transaction reference, and periodName for the billing period label. An unconfirmed proof can be identified by evidenceId. The base schema returns a null rejectionReason. Once S11 columns exist, history includes the rejectionReason for rejected proofs and includes proofs submitted against an apartment without a payable. Unallocated proofs are omitted when filtering by period or fee. Residents see only proofs they submitted and only for apartments they can still access.
 
 S09 uses existing tables without a migration. It leaves the S05 /me/payables API and the S12 receipt workflow independent.
+
+Confirmed history includes receiptNumber when a BIEN_NHAN row exists. Use this value to open the S12 receipt APIs. Proof entries and confirmed payments without a receipt return null for receiptNumber.
