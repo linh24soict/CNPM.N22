@@ -102,6 +102,7 @@ export default function NotificationsPage({ currentUser }) {
     try {
       const draft = JSON.parse(rawDraft);
       form.setFieldsValue({
+        loaiThongBao: draft.loaiThongBao || 'THONG_BAO_KY_THU',
         targetStatus: draft.loaiThongBao === 'NHAC_NO_QUA_HAN' ? 'OVERDUE_ONLY' : 'UNPAID_ONLY',
         phamViGui: 'TOAN_CHUNG_CU',
         billingCycleId: draft.kyThuId ? String(draft.kyThuId) : undefined,
@@ -126,6 +127,7 @@ export default function NotificationsPage({ currentUser }) {
       await api.post('/v1/notifications/billing', {
         billingCycleId: values.billingCycleId,
         channels: ['IN_APP'],
+        type: values.loaiThongBao,
         targetStatus: values.targetStatus,
         buildingId: values.phamViGui === 'THEO_TOA_NHA' ? values.buildingId : undefined,
         apartmentId: values.phamViGui === 'CAN_HO_CU_THE' ? values.apartmentId : undefined,
@@ -269,6 +271,7 @@ export default function NotificationsPage({ currentUser }) {
               style={{ backgroundColor: PRIMARY_COLOR }}
               onClick={() => {
                 form.setFieldsValue({
+                  loaiThongBao: 'THONG_BAO_KY_THU',
                   targetStatus: 'UNPAID_ONLY',
                   phamViGui: 'TOAN_CHUNG_CU',
                   billingCycleId: undefined,
@@ -343,14 +346,13 @@ export default function NotificationsPage({ currentUser }) {
           <Row gutter={16}>
             <Col xs={24} sm={12}>
               <Form.Item
-                name="targetStatus"
-                label="Gửi thông báo cho"
-                rules={[{ required: true, message: 'Chọn đối tượng nhận' }]}
+                name="loaiThongBao"
+                label="Loại thông báo"
+                rules={[{ required: true, message: 'Vui lòng chọn loại thông báo' }]}
               >
                 <Select options={[
-                  { value: 'UNPAID_ONLY', label: 'Căn hộ còn dư nợ' },
-                  { value: 'OVERDUE_ONLY', label: 'Nhắc nợ căn hộ đã quá hạn' },
-                  { value: 'ALL', label: 'Tất cả căn hộ trong phạm vi' },
+                  { value: 'THONG_BAO_KY_THU', label: 'Thông báo kỳ thu' },
+                  { value: 'NHAC_NO_QUA_HAN', label: 'Nhắc nợ quá hạn' },
                 ]} />
               </Form.Item>
             </Col>
@@ -370,12 +372,23 @@ export default function NotificationsPage({ currentUser }) {
             </Col>
           </Row>
 
+          <Form.Item
+            name="targetStatus"
+            label="Điều kiện công nợ"
+            rules={[{ required: true, message: 'Vui lòng chọn điều kiện công nợ' }]}
+          >
+            <Select options={[
+              { value: 'UNPAID_ONLY', label: 'Chỉ căn hộ còn dư nợ' },
+              { value: 'OVERDUE_ONLY', label: 'Chỉ căn hộ đã quá hạn nộp' },
+              { value: 'ALL', label: 'Tất cả căn hộ trong phạm vi' },
+            ]} />
+          </Form.Item>
           {targetStatus === 'OVERDUE_ONLY' && (
             <Alert
               type="warning"
               showIcon
               style={{ marginBottom: 12 }}
-              message="Chế độ nhắc nợ quá hạn tự động lọc các căn hộ còn dư nợ > 0 trong phạm vi được chọn."
+              message="Chỉ gửi đến các căn hộ còn dư nợ sau hạn nộp của kỳ thu."
             />
           )}
 

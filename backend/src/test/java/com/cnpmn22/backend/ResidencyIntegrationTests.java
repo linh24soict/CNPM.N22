@@ -374,6 +374,12 @@ class ResidencyIntegrationTests {
                 {"billingCycleId":%s,"targetStatus":"ALL"}
                 """.formatted(cycle), accountant);
         assertThat(closedNotice).contains("\"recipientCount\":3", "\"deliveryStatus\":\"SENT\"");
+        String noticeToOverdueApartments = call(201, "POST", "/notifications/billing", """
+                {"billingCycleId":%s,"type":"THONG_BAO_KY_THU","targetStatus":"OVERDUE_ONLY"}
+                """.formatted(cycle), accountant);
+        assertThat(noticeToOverdueApartments).contains("\"recipientCount\":2");
+        assertThat(call(200, "GET", "/notifications/" + field(noticeToOverdueApartments, "batchId"), null, accountant))
+                .contains("\"type\":\"THONG_BAO_KY_THU\"");
         assertThat(jdbc.queryForObject("SELECT SUM(so_tien) FROM KHOAN_PHAI_NOP WHERE id_ky_thu=?",
                 java.math.BigDecimal.class, cycle)).isEqualByComparingTo("300");
         assertThat(jdbc.queryForObject("SELECT trang_thai FROM KY_THU WHERE id_ky_thu=?", String.class, cycle))

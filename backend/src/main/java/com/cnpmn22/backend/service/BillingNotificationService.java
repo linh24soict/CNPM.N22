@@ -15,10 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class BillingNotificationService {
     public enum Channel { IN_APP }
+    public enum NotificationType { THONG_BAO_KY_THU, NHAC_NO_QUA_HAN }
     public enum TargetStatus { ALL, UNPAID_ONLY, OVERDUE_ONLY }
 
     public record Request(@NotNull @Positive Long billingCycleId,
-            @Size(min = 1, max = 1) Set<@NotNull Channel> channels, TargetStatus targetStatus,
+            @Size(min = 1, max = 1) Set<@NotNull Channel> channels, NotificationType type, TargetStatus targetStatus,
             @Positive Long buildingId, @Positive Long apartmentId,
             @Size(max = 180) String title, @Size(max = 4000) String message) {}
     public record Batch(String batchId, String billingCycleId, long recipientCount, String deliveryStatus) {}
@@ -51,10 +52,13 @@ public class BillingNotificationService {
                 request.buildingId(), request.apartmentId());
         if (recipients.isEmpty()) throw conflict("No eligible recipients");
 
-        String type = overdue ? "NHAC_NO_QUA_HAN" : "THONG_BAO_KY_THU";
-        String title = defaultText(request.title(), overdue ? "Nhắc nợ quá hạn" : "Thông báo kỳ thu");
+        NotificationType type = request.type();
+        if (type == null) {
+            type = overdue ? NotificationType.NHAC_NO_QUA_HAN : NotificationType.THONG_BAO_KY_THU;
+        }
+        String title = defaultText(request.title(), type == NotificationType.NHAC_NO_QUA_HAN ? "Nhắc nợ quá hạn" : "Thông báo kỳ thu");
         String message = defaultText(request.message(), "Vui lòng đăng nhập BlueMoon để xem thông tin kỳ thu.");
-        long id = notifications.create(request.billingCycleId(), actorId, type, title, message);
+        long id = notifications.create(request.billingCycleId(), actorId, type.name(), title, message);
         notifications.deliverInApp(id, recipients);
         long count = recipients.stream().mapToLong(Recipient::accountId).distinct().count();
         return new Batch(Long.toString(id), request.billingCycleId().toString(), count, "SENT");

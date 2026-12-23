@@ -52,7 +52,7 @@ it('sends an In-App reminder for a closed cycle and reloads history', async () =
   await screen.findByRole('button', { name: /phát hành thông báo/i });
   fireEvent.click(screen.getByRole('button', { name: /phát hành thông báo/i }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/v1/notifications/billing', {
-    billingCycleId: '51', channels: ['IN_APP'], targetStatus: 'OVERDUE_ONLY',
+    billingCycleId: '51', channels: ['IN_APP'], type: 'NHAC_NO_QUA_HAN', targetStatus: 'OVERDUE_ONLY',
     buildingId: undefined, apartmentId: undefined, title: undefined, message: undefined,
   }));
   await waitFor(() => expect(api.get.mock.calls.filter(([path]) => path === '/v1/notifications')).toHaveLength(2));
