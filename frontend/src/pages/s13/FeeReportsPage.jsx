@@ -35,29 +35,29 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 const DEBT_STATUS_META = {
-  HOAN_THANH: { label: 'Đã hoàn thành', color: 'success' },
+  DA_THANH_TOAN: { label: 'Đã hoàn thành', color: 'success' },
   CON_NO_TRONG_HAN: { label: 'Còn nợ trong hạn', color: 'warning' },
-  QUA_HAN_THANH_TOAN: { label: 'Quá hạn thanh toán', color: 'error' },
+  QUA_HAN: { label: 'Quá hạn thanh toán', color: 'error' },
 };
 
-// Dữ liệu tổng hợp báo cáo thu phí & công nợ đồng bộ ID căn hộ (1001-1004) và kỳ thu (300, 301, 302) với S04-S12
+// Dữ liệu chi tiết theo từng khoản phải nộp (KHOAN_PHAI_NOP) khớp WBS US13
 const REPORT_RECORDS = [
   {
     id: '8001',
     kyThuId: '301',
     maKy: 'KT-2026-12',
     tenKy: 'Kỳ thu phí tháng 12/2026',
+    toaNhaId: '1',
+    tenToaNha: 'Tòa A',
     canHoId: '1001',
     maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
     chuHo: 'Nguyễn Văn An',
-    dienTich: 85.5,
-    phiDichVuPhaiThu: 898000,
-    phiQuanLyPhaiThu: 599000,
-    tongPhaiThuBatBuoc: 1497000,
-    daThuBatBuoc: 299000,
-    conNoBatBuoc: 1198000,
-    dongGopTuNguyen: 0,
+    loaiThuId: '10',
+    tenLoaiThu: 'Phí dịch vụ chung cư',
+    nhomKhoanThu: 'BAT_BUOC',
+    soTienPhaiThu: 898000,
+    soTienDaThu: 299000,
+    soTienConNo: 599000,
     hanNop: '2026-12-31',
     trangThaiCongNo: 'CON_NO_TRONG_HAN',
   },
@@ -66,133 +66,76 @@ const REPORT_RECORDS = [
     kyThuId: '301',
     maKy: 'KT-2026-12',
     tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1002',
-    maCanHo: 'A-102',
+    toaNhaId: '1',
     tenToaNha: 'Tòa A',
-    chuHo: 'Trần Thị Tuyết',
-    dienTich: 72.0,
-    phiDichVuPhaiThu: 756000,
-    phiQuanLyPhaiThu: 504000,
-    tongPhaiThuBatBuoc: 1260000,
-    daThuBatBuoc: 1260000,
-    conNoBatBuoc: 0,
-    dongGopTuNguyen: 200000,
+    canHoId: '1001',
+    maCanHo: 'A-101',
+    chuHo: 'Nguyễn Văn An',
+    loaiThuId: '11',
+    tenLoaiThu: 'Phí quản lý chung cư',
+    nhomKhoanThu: 'BAT_BUOC',
+    soTienPhaiThu: 599000,
+    soTienDaThu: 0,
+    soTienConNo: 599000,
     hanNop: '2026-12-31',
-    trangThaiCongNo: 'HOAN_THANH',
+    trangThaiCongNo: 'CON_NO_TRONG_HAN',
   },
   {
     id: '8003',
     kyThuId: '301',
     maKy: 'KT-2026-12',
     tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Lê Hoàng Nam',
-    dienTich: 110.0,
-    phiDichVuPhaiThu: 1155000,
-    phiQuanLyPhaiThu: 770000,
-    tongPhaiThuBatBuoc: 1925000,
-    daThuBatBuoc: 0,
-    conNoBatBuoc: 1925000,
-    dongGopTuNguyen: 500000,
+    toaNhaId: '1',
+    tenToaNha: 'Tòa A',
+    canHoId: '1002',
+    maCanHo: 'A-102',
+    chuHo: 'Trần Thị Tuyết',
+    loaiThuId: '10',
+    tenLoaiThu: 'Phí dịch vụ chung cư',
+    nhomKhoanThu: 'BAT_BUOC',
+    soTienPhaiThu: 756000,
+    soTienDaThu: 756000,
+    soTienConNo: 0,
     hanNop: '2026-12-31',
-    trangThaiCongNo: 'QUA_HAN_THANH_TOAN',
+    trangThaiCongNo: 'DA_THANH_TOAN',
   },
   {
     id: '8004',
     kyThuId: '301',
     maKy: 'KT-2026-12',
     tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1004',
-    maCanHo: 'B-206',
+    toaNhaId: '2',
     tenToaNha: 'Tòa B',
-    chuHo: 'Phạm Minh Đức',
-    dienTich: 64.5,
-    phiDichVuPhaiThu: 677000,
-    phiQuanLyPhaiThu: 452000,
-    tongPhaiThuBatBuoc: 1129000,
-    daThuBatBuoc: 1129000,
-    conNoBatBuoc: 0,
-    dongGopTuNguyen: 0,
+    canHoId: '1003',
+    maCanHo: 'B-205',
+    chuHo: 'Lê Hoàng Nam',
+    loaiThuId: '11',
+    tenLoaiThu: 'Phí quản lý chung cư',
+    nhomKhoanThu: 'BAT_BUOC',
+    soTienPhaiThu: 770000,
+    soTienDaThu: 0,
+    soTienConNo: 770000,
     hanNop: '2026-12-31',
-    trangThaiCongNo: 'HOAN_THANH',
+    trangThaiCongNo: 'QUA_HAN',
   },
   {
     id: '8005',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    dienTich: 85.5,
-    phiDichVuPhaiThu: 898000,
-    phiQuanLyPhaiThu: 599000,
-    tongPhaiThuBatBuoc: 1497000,
-    daThuBatBuoc: 1497000,
-    conNoBatBuoc: 0,
-    dongGopTuNguyen: 0,
-    hanNop: '2026-11-30',
-    trangThaiCongNo: 'HOAN_THANH',
-  },
-  {
-    id: '8006',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    canHoId: '1002',
-    maCanHo: 'A-102',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Trần Thị Tuyết',
-    dienTich: 72.0,
-    phiDichVuPhaiThu: 756000,
-    phiQuanLyPhaiThu: 504000,
-    tongPhaiThuBatBuoc: 1260000,
-    daThuBatBuoc: 1260000,
-    conNoBatBuoc: 0,
-    dongGopTuNguyen: 0,
-    hanNop: '2026-11-30',
-    trangThaiCongNo: 'HOAN_THANH',
-  },
-  {
-    id: '8007',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
+    kyThuId: '301',
+    maKy: 'KT-2026-12',
+    tenKy: 'Kỳ thu phí tháng 12/2026',
+    toaNhaId: '2',
+    tenToaNha: 'Tòa B',
     canHoId: '1003',
     maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
     chuHo: 'Lê Hoàng Nam',
-    dienTich: 110.0,
-    phiDichVuPhaiThu: 1155000,
-    phiQuanLyPhaiThu: 770000,
-    tongPhaiThuBatBuoc: 1925000,
-    daThuBatBuoc: 1500000,
-    conNoBatBuoc: 425000,
-    dongGopTuNguyen: 0,
-    hanNop: '2026-11-30',
-    trangThaiCongNo: 'QUA_HAN_THANH_TOAN',
-  },
-  {
-    id: '8008',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    canHoId: '1004',
-    maCanHo: 'B-206',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Phạm Minh Đức',
-    dienTich: 64.5,
-    phiDichVuPhaiThu: 677000,
-    phiQuanLyPhaiThu: 452000,
-    tongPhaiThuBatBuoc: 1129000,
-    daThuBatBuoc: 1129000,
-    conNoBatBuoc: 0,
-    dongGopTuNguyen: 300000,
-    hanNop: '2026-11-30',
-    trangThaiCongNo: 'HOAN_THANH',
+    loaiThuId: '20',
+    tenLoaiThu: 'Quỹ vì người nghèo & Biển đảo',
+    nhomKhoanThu: 'TU_NGUYEN',
+    soTienPhaiThu: 500000,
+    soTienDaThu: 500000,
+    soTienConNo: 0,
+    hanNop: '2026-12-31',
+    trangThaiCongNo: 'DA_THANH_TOAN',
   },
 ];
 
@@ -213,43 +156,38 @@ export default function FeeReportsPage({ currentUser }) {
 
   const [periodFilter, setPeriodFilter] = useState('301');
   const [buildingFilter, setBuildingFilter] = useState('ALL');
+  const [feeTypeFilter, setFeeTypeFilter] = useState('ALL');
   const [debtStatusFilter, setDebtStatusFilter] = useState('ALL');
   const [keyword, setKeyword] = useState('');
 
   const filteredRecords = useMemo(() => {
     return REPORT_RECORDS.filter((rec) => {
       const matchPeriod = periodFilter === 'ALL' || rec.kyThuId === periodFilter;
-      const matchBuilding = buildingFilter === 'ALL' || rec.tenToaNha === buildingFilter;
+      const matchBuilding = buildingFilter === 'ALL' || rec.toaNhaId === buildingFilter;
+      const matchFeeType = feeTypeFilter === 'ALL' || rec.loaiThuId === feeTypeFilter;
       const matchStatus = debtStatusFilter === 'ALL' || rec.trangThaiCongNo === debtStatusFilter;
       const q = keyword.trim().toLowerCase();
       const matchKw =
         !q ||
         rec.maCanHo.toLowerCase().includes(q) ||
         rec.chuHo.toLowerCase().includes(q) ||
-        rec.maKy.toLowerCase().includes(q);
-      return matchPeriod && matchBuilding && matchStatus && matchKw;
+        rec.tenLoaiThu.toLowerCase().includes(q);
+      return matchPeriod && matchBuilding && matchFeeType && matchStatus && matchKw;
     });
-  }, [periodFilter, buildingFilter, debtStatusFilter, keyword]);
+  }, [periodFilter, buildingFilter, feeTypeFilter, debtStatusFilter, keyword]);
 
-  // Tổng hợp KPI báo cáo
+  // Tổng hợp KPI báo cáo khớp công thức API S13
   const summary = useMemo(() => {
     let tongPhaiThu = 0;
     let tongDaThu = 0;
     let tongConNo = 0;
-    let tongTuNguyen = 0;
-    let soHoHoanThanh = 0;
-    let soHoConNo = 0;
+    let soKhoanConNo = 0;
 
     filteredRecords.forEach((r) => {
-      tongPhaiThu += r.tongPhaiThuBatBuoc;
-      tongDaThu += r.daThuBatBuoc;
-      tongConNo += r.conNoBatBuoc;
-      tongTuNguyen += r.dongGopTuNguyen;
-      if (r.conNoBatBuoc === 0) {
-        soHoHoanThanh += 1;
-      } else {
-        soHoConNo += 1;
-      }
+      tongPhaiThu += r.soTienPhaiThu;
+      tongDaThu += r.soTienDaThu;
+      tongConNo += r.soTienConNo;
+      if (r.soTienConNo > 0) soKhoanConNo += 1;
     });
 
     const tyLeThu = tongPhaiThu > 0 ? Math.round((tongDaThu / tongPhaiThu) * 1000) / 10 : 0;
@@ -258,10 +196,8 @@ export default function FeeReportsPage({ currentUser }) {
       tongPhaiThu,
       tongDaThu,
       tongConNo,
-      tongTuNguyen,
       tyLeThu,
-      soHoHoanThanh,
-      soHoConNo,
+      soKhoanConNo,
       tongBanGhi: filteredRecords.length,
     };
   }, [filteredRecords]);
@@ -270,25 +206,28 @@ export default function FeeReportsPage({ currentUser }) {
   const buildingSummary = useMemo(() => {
     const map = {};
     filteredRecords.forEach((r) => {
-      if (!map[r.tenToaNha]) {
-        map[r.tenToaNha] = {
-          key: r.tenToaNha,
+      if (!map[r.toaNhaId]) {
+        map[r.toaNhaId] = {
+          key: r.toaNhaId,
           tenToaNha: r.tenToaNha,
-          soCanHo: 0,
+          apartmentSet: new Set(),
           tongPhaiThu: 0,
           tongDaThu: 0,
           tongConNo: 0,
-          tongTuNguyen: 0,
         };
       }
-      map[r.tenToaNha].soCanHo += 1;
-      map[r.tenToaNha].tongPhaiThu += r.tongPhaiThuBatBuoc;
-      map[r.tenToaNha].tongDaThu += r.daThuBatBuoc;
-      map[r.tenToaNha].tongConNo += r.conNoBatBuoc;
-      map[r.tenToaNha].tongTuNguyen += r.dongGopTuNguyen;
+      map[r.toaNhaId].apartmentSet.add(r.canHoId);
+      map[r.toaNhaId].tongPhaiThu += r.soTienPhaiThu;
+      map[r.toaNhaId].tongDaThu += r.soTienDaThu;
+      map[r.toaNhaId].tongConNo += r.soTienConNo;
     });
     return Object.values(map).map((item) => ({
-      ...item,
+      key: item.key,
+      tenToaNha: item.tenToaNha,
+      soCanHo: item.apartmentSet.size,
+      tongPhaiThu: item.tongPhaiThu,
+      tongDaThu: item.tongDaThu,
+      tongConNo: item.tongConNo,
       tyLeHoanThanh:
         item.tongPhaiThu > 0 ? Math.round((item.tongDaThu / item.tongPhaiThu) * 1000) / 10 : 0,
     }));
@@ -307,13 +246,11 @@ export default function FeeReportsPage({ currentUser }) {
       'Tòa nhà',
       'Mã căn hộ',
       'Chủ hộ',
-      'Diện tích (m2)',
-      'Phí dịch vụ (VNĐ)',
-      'Phí quản lý (VNĐ)',
-      'Tổng phải thu bắt buộc (VNĐ)',
-      'Đã thu bắt buộc (VNĐ)',
-      'Còn nợ bắt buộc (VNĐ)',
-      'Đóng góp tự nguyện (VNĐ)',
+      'Loại khoản thu',
+      'Nhóm phí',
+      'Số tiền phải thu (VNĐ)',
+      'Đã thu (VNĐ)',
+      'Còn nợ (VNĐ)',
       'Hạn nộp',
       'Trạng thái công nợ',
     ];
@@ -324,13 +261,11 @@ export default function FeeReportsPage({ currentUser }) {
       `"${r.tenToaNha}"`,
       r.maCanHo,
       `"${r.chuHo}"`,
-      r.dienTich,
-      r.phiDichVuPhaiThu,
-      r.phiQuanLyPhaiThu,
-      r.tongPhaiThuBatBuoc,
-      r.daThuBatBuoc,
-      r.conNoBatBuoc,
-      r.dongGopTuNguyen,
+      `"${r.tenLoaiThu}"`,
+      r.nhomKhoanThu === 'TU_NGUYEN' ? 'Tự nguyện' : 'Bắt buộc',
+      r.soTienPhaiThu,
+      r.soTienDaThu,
+      r.soTienConNo,
       r.hanNop,
       `"${DEBT_STATUS_META[r.trangThaiCongNo]?.label || r.trangThaiCongNo}"`,
     ]);
@@ -349,11 +284,11 @@ export default function FeeReportsPage({ currentUser }) {
     message.success(`Đã xuất tệp báo cáo CSV (${filteredRecords.length} dòng dữ liệu)!`);
   };
 
-  const detailColumns = [
+   const detailColumns = [
     {
       title: 'Kỳ thu',
       key: 'period',
-      width: 155,
+      width: 150,
       render: (_, rec) => (
         <Space direction="vertical" size={0}>
           <Text strong>{rec.maKy}</Text>
@@ -373,47 +308,44 @@ export default function FeeReportsPage({ currentUser }) {
             {rec.maCanHo} ({rec.tenToaNha})
           </Text>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            {rec.chuHo} · {rec.dienTich} m²
+            {rec.chuHo}
           </Text>
         </Space>
       ),
     },
     {
-      title: 'Phí dịch vụ',
-      dataIndex: 'phiDichVuPhaiThu',
-      key: 'phiDichVuPhaiThu',
-      align: 'right',
-      width: 130,
-      render: (v) => formatVND(v),
+      title: 'Loại khoản thu',
+      key: 'feeType',
+      width: 225,
+      render: (_, rec) => (
+        <Space direction="vertical" size={2}>
+          <Text strong>{rec.tenLoaiThu}</Text>
+          <Tag color={rec.nhomKhoanThu === 'TU_NGUYEN' ? 'blue' : 'default'} style={{ width: 'fit-content' }}>
+            {rec.nhomKhoanThu === 'TU_NGUYEN' ? 'Tự nguyện' : 'Bắt buộc'}
+          </Tag>
+        </Space>
+      ),
     },
     {
-      title: 'Phí quản lý',
-      dataIndex: 'phiQuanLyPhaiThu',
-      key: 'phiQuanLyPhaiThu',
-      align: 'right',
-      width: 130,
-      render: (v) => formatVND(v),
-    },
-    {
-      title: 'Tổng phải thu',
-      dataIndex: 'tongPhaiThuBatBuoc',
-      key: 'tongPhaiThuBatBuoc',
+      title: 'Phải thu',
+      dataIndex: 'soTienPhaiThu',
+      key: 'soTienPhaiThu',
       align: 'right',
       width: 145,
       render: (v) => <Text strong>{formatVND(v)}</Text>,
     },
     {
       title: 'Đã thu (Đã duyệt)',
-      dataIndex: 'daThuBatBuoc',
-      key: 'daThuBatBuoc',
+      dataIndex: 'soTienDaThu',
+      key: 'soTienDaThu',
       align: 'right',
       width: 150,
       render: (v) => <Text style={{ color: '#2e7d32', fontWeight: 600 }}>{formatVND(v)}</Text>,
     },
     {
       title: 'Còn nợ',
-      dataIndex: 'conNoBatBuoc',
-      key: 'conNoBatBuoc',
+      dataIndex: 'soTienConNo',
+      key: 'soTienConNo',
       align: 'right',
       width: 145,
       render: (v) => (
@@ -421,14 +353,6 @@ export default function FeeReportsPage({ currentUser }) {
           {formatVND(v)}
         </Text>
       ),
-    },
-    {
-      title: 'Tự nguyện',
-      dataIndex: 'dongGopTuNguyen',
-      key: 'dongGopTuNguyen',
-      align: 'right',
-      width: 130,
-      render: (v) => (v > 0 ? <Text style={{ color: '#0958d9' }}>{formatVND(v)}</Text> : '-'),
     },
     {
       title: 'Trạng thái công nợ',
@@ -456,13 +380,13 @@ export default function FeeReportsPage({ currentUser }) {
       ),
     },
     {
-      title: 'Số lượt căn hộ',
+      title: 'Số căn hộ phát sinh phí',
       dataIndex: 'soCanHo',
       key: 'soCanHo',
       align: 'center',
     },
     {
-      title: 'Tổng phải thu bắt buộc',
+      title: 'Tổng phải thu',
       dataIndex: 'tongPhaiThu',
       key: 'tongPhaiThu',
       align: 'right',
@@ -487,17 +411,10 @@ export default function FeeReportsPage({ currentUser }) {
       ),
     },
     {
-      title: 'Quỹ tự nguyện',
-      dataIndex: 'tongTuNguyen',
-      key: 'tongTuNguyen',
-      align: 'right',
-      render: (v) => formatVND(v),
-    },
-    {
       title: 'Tỷ lệ hoàn thành thu',
       dataIndex: 'tyLeHoanThanh',
       key: 'tyLeHoanThanh',
-      width: 210,
+      width: 220,
       render: (percent) => (
         <Progress
           percent={percent}
@@ -526,22 +443,19 @@ export default function FeeReportsPage({ currentUser }) {
           summary={() => (
             <Table.Summary fixed>
               <Table.Summary.Row style={{ backgroundColor: '#fafafa', fontWeight: 700 }}>
-                <Table.Summary.Cell index={0} colSpan={4}>
-                  TỔNG CỘNG THEO BỘ LỌC ({summary.tongBanGhi} bản ghi)
+                <Table.Summary.Cell index={0} colSpan={3}>
+                  TỔNG CỘNG THEO BỘ LỌC ({summary.tongBanGhi} khoản thu)
                 </Table.Summary.Cell>
-                <Table.Summary.Cell index={4} align="right">
+                <Table.Summary.Cell index={3} align="right">
                   {formatVND(summary.tongPhaiThu)}
                 </Table.Summary.Cell>
-                <Table.Summary.Cell index={5} align="right">
+                <Table.Summary.Cell index={4} align="right">
                   <Text style={{ color: '#2e7d32' }}>{formatVND(summary.tongDaThu)}</Text>
                 </Table.Summary.Cell>
-                <Table.Summary.Cell index={6} align="right">
+                <Table.Summary.Cell index={5} align="right">
                   <Text style={{ color: '#cf1322' }}>{formatVND(summary.tongConNo)}</Text>
                 </Table.Summary.Cell>
-                <Table.Summary.Cell index={7} align="right">
-                  <Text style={{ color: '#0958d9' }}>{formatVND(summary.tongTuNguyen)}</Text>
-                </Table.Summary.Cell>
-                <Table.Summary.Cell index={8} />
+                <Table.Summary.Cell index={6} />
               </Table.Summary.Row>
             </Table.Summary>
           )}
@@ -635,13 +549,13 @@ export default function FeeReportsPage({ currentUser }) {
             />
           </Card>
         </Col>
-        <Col xs={24} sm={12} lg={6}>
+                <Col xs={24} sm={12} lg={6}>
           <Card style={{ borderLeft: '4px solid #0958d9' }}>
             <Statistic
-              title="Quỹ đóng góp tự nguyện"
-              value={summary.tongTuNguyen}
-              suffix="đ"
-              prefix={<DownloadOutlined />}
+              title="Khoản thu còn nợ / Tổng khoản"
+              value={`${summary.soKhoanConNo} / ${summary.tongBanGhi}`}
+              suffix="khoản"
+              prefix={<BarChartOutlined />}
               valueStyle={{ color: '#0958d9', fontSize: 20 }}
             />
           </Card>
@@ -649,18 +563,18 @@ export default function FeeReportsPage({ currentUser }) {
       </Row>
 
       <Card>
-        {/* BỘ LỌC ĐA ĐIỀU KIỆN */}
+        {/* BỘ LỌC 5 TIÊU CHÍ THEO WBS: CĂN HỘ, KỲ, TÒA NHÀ, LOẠI PHÍ, TRẠNG THÁI */}
         <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-          <Col xs={24} md={7}>
+          <Col xs={24} md={6}>
             <Input
               allowClear
               prefix={<SearchOutlined />}
-              placeholder="Tìm mã căn hộ, chủ hộ, mã kỳ..."
+              placeholder="Tìm mã căn hộ, chủ hộ..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
             />
           </Col>
-          <Col xs={24} md={6}>
+          <Col xs={24} md={5}>
             <Select
               style={{ width: '100%' }}
               value={periodFilter}
@@ -672,34 +586,46 @@ export default function FeeReportsPage({ currentUser }) {
               ]}
             />
           </Col>
-          <Col xs={24} md={5}>
+          <Col xs={24} md={4}>
             <Select
               style={{ width: '100%' }}
               value={buildingFilter}
               onChange={setBuildingFilter}
               options={[
                 { value: 'ALL', label: 'Tất cả tòa nhà' },
-                { value: 'Tòa A', label: 'Tòa A' },
-                { value: 'Tòa B', label: 'Tòa B' },
+                { value: '1', label: 'Tòa A' },
+                { value: '2', label: 'Tòa B' },
               ]}
             />
           </Col>
-          <Col xs={24} md={6}>
+          <Col xs={24} md={4}>
+            <Select
+              style={{ width: '100%' }}
+              value={feeTypeFilter}
+              onChange={setFeeTypeFilter}
+              options={[
+                { value: 'ALL', label: 'Tất cả loại phí' },
+                { value: '10', label: 'Phí dịch vụ chung cư' },
+                { value: '11', label: 'Phí quản lý chung cư' },
+                { value: '20', label: 'Quỹ tự nguyện' },
+              ]}
+            />
+          </Col>
+          <Col xs={24} md={5}>
             <Select
               style={{ width: '100%' }}
               suffixIcon={<FilterOutlined />}
               value={debtStatusFilter}
               onChange={setDebtStatusFilter}
               options={[
-                { value: 'ALL', label: 'Tất cả trạng thái công nợ' },
-                { value: 'HOAN_THANH', label: 'Đã hoàn thành' },
+                { value: 'ALL', label: 'Tất cả trạng thái' },
+                { value: 'DA_THANH_TOAN', label: 'Đã hoàn thành' },
                 { value: 'CON_NO_TRONG_HAN', label: 'Còn nợ trong hạn' },
-                { value: 'QUA_HAN_THANH_TOAN', label: 'Quá hạn thanh toán' },
+                { value: 'QUA_HAN', label: 'Quá hạn thanh toán' },
               ]}
             />
           </Col>
         </Row>
-
         <Tabs defaultActiveKey="detail-table" items={tabItems} />
       </Card>
     </div>
