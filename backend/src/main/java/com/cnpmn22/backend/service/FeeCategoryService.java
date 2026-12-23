@@ -31,6 +31,11 @@ public class FeeCategoryService {
     }
 
     @Transactional(readOnly = true)
+    public List<FeeCategoryResponse> listActiveVoluntaryCategories() {
+        return repository.findActiveVoluntaryCategories(LocalDate.now());
+    }
+
+    @Transactional(readOnly = true)
     public FeeCategoryResponse get(long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu"));
@@ -59,6 +64,21 @@ public class FeeCategoryService {
     public List<FeeConfigurationResponse> listConfigurations(long id) {
         get(id);
         return repository.findConfigurations(id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FeeConfigurationResponse> listActiveVoluntaryConfigurations(long id) {
+        FeeCategoryResponse category = get(id);
+        if (!"TU_NGUYEN".equalsIgnoreCase(category.group())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu tự nguyện");
+        }
+        LocalDate today = LocalDate.now();
+        return repository.findConfigurations(id).stream()
+                .filter(configuration -> List.of("SO_TIEN_TU_NGUYEN", "SO_TIEN_CO_DINH")
+                        .contains(configuration.calculationMethod()))
+                .filter(configuration -> !configuration.validFrom().isAfter(today))
+                .filter(configuration -> configuration.validTo() == null || today.isBefore(configuration.validTo()))
+                .toList();
     }
 
     @Transactional
@@ -148,6 +168,13 @@ public class FeeCategoryService {
     @Transactional
     public java.util.Map<String, Object> registerVoluntary(long categoryId, long configurationId,
             long periodId, long apartmentId, BigDecimal requestedAmount, long accountId) {
+        return registerVoluntary(categoryId, configurationId, periodId, apartmentId, requestedAmount,
+                accountId, false);
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> registerVoluntary(long categoryId, long configurationId,
+            long periodId, long apartmentId, BigDecimal requestedAmount, long accountId, boolean staffRecorded) {
         var target = repository.registrationTarget(categoryId, configurationId, periodId);
         if (target == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Không tìm thấy loại thu, cấu hình hoặc kỳ thu");
@@ -160,7 +187,11 @@ public class FeeCategoryService {
                 || (target.configEnd() != null && target.periodEnd().isAfter(target.configEnd()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Kỳ đăng ký đã đóng hoặc ngoài hiệu lực cấu hình");
         }
-        if (!repository.residentCanAccess(accountId, apartmentId)) {
+        if (staffRecorded) {
+            if (!repository.apartmentExists(apartmentId)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy căn hộ");
+            }
+        } else if (!repository.residentCanAccess(accountId, apartmentId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền với căn hộ này");
         }
         BigDecimal amount;
@@ -179,6 +210,8 @@ public class FeeCategoryService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Căn hộ đã đăng ký khoản thu trong kỳ này");
         }
         long payableId = repository.register(categoryId, configurationId, periodId, apartmentId, amount, target);
+        repository.logVoluntaryRegistration(accountId, payableId, categoryId, configurationId, periodId,
+                apartmentId, amount, staffRecorded);
         return java.util.Map.of("payableId", Long.toString(payableId), "apartmentId", Long.toString(apartmentId),
                 "periodId", Long.toString(periodId), "amount", amount);
     }

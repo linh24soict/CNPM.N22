@@ -3,6 +3,7 @@ package com.cnpmn22.backend;
 import java.net.URI;
 import java.net.http.*;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.regex.Pattern;
 import java.util.concurrent.CompletableFuture;
 import java.sql.Timestamp;
@@ -55,6 +56,10 @@ class AuthIntegrationTests {
 
     @BeforeEach
     void accounts() {
+        jdbc.update("DELETE FROM NHAT_KY_HE_THONG");
+        jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
+        jdbc.update("DELETE FROM CAU_HINH_PHI");
+        jdbc.update("DELETE FROM LOAI_KHOAN_THU");
         jdbc.update("DELETE FROM KHOAN_PHAI_NOP");
         jdbc.update("DELETE FROM AP_DUNG_PHI");
         jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
@@ -68,6 +73,7 @@ class AuthIntegrationTests {
         jdbc.update("DELETE FROM VAI_TRO");
         jdbc.update("DELETE FROM QUYEN_CAN_HO");
         jdbc.update("DELETE FROM CAN_HO");
+        jdbc.update("DELETE FROM TOA_NHA");
         jdbc.update("DELETE FROM CA_NHAN");
         jdbc.update("INSERT INTO VAI_TRO VALUES (1,'CU_DAN','Cu dan'), (2,'KE_TOAN','Ke toan'), (3,'ADMIN','Admin'), (4,'QUAN_LY','Manager')");
         jdbc.update("INSERT INTO TAI_KHOAN(id_tai_khoan,ten_dang_nhap,mat_khau_bam,trang_thai,tao_luc) "
@@ -330,6 +336,65 @@ class AuthIntegrationTests {
         assertThat(request("GET", "/api/v1/me/payables", null, accountant).statusCode()).isEqualTo(403);
     }
 
+    @Test void residentsSeeOnlyActiveVoluntaryCategoriesAndConfigurations() throws Exception {
+        LocalDate yesterday = LocalDate.now().minusDays(1);
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) VALUES "
+                + "(1, 'QUY', 'Quỹ tự nguyện', 'TU_NGUYEN'), (2, 'WIFI', 'Phí Wi-Fi', 'DINH_KY')");
+        jdbc.update("INSERT INTO CAU_HINH_PHI "
+                + "(id_cau_hinh, id_loai_thu, phien_ban, don_gia, cach_tinh, chu_ky, quy_tac_lam_tron, tu_ngay, den_ngay) "
+                + "VALUES (10, 1, 1, 0, 'SO_TIEN_TU_NGUYEN', 'THANG', 'LAM_TRON_DONG', ?, NULL), "
+                + "(11, 1, 2, 300000, 'SO_TIEN_CO_DINH', 'THANG', 'LAM_TRON_DONG', ?, NULL), "
+                + "(20, 2, 1, 300000, 'DIEN_TICH', 'THANG', 'LAM_TRON_DONG', ?, NULL)",
+                yesterday, tomorrow, yesterday);
+
+        String resident = token();
+        var categories = request("GET", "/api/v1/fee-categories", null, resident);
+        assertThat(categories.statusCode()).isEqualTo(200);
+        assertThat(categories.body()).contains("Quỹ tự nguyện").doesNotContain("Phí Wi-Fi");
+
+        var configs = request("GET", "/api/v1/fee-categories/1/configurations", null, resident);
+        assertThat(configs.statusCode()).isEqualTo(200);
+        assertThat(configs.body()).contains("SO_TIEN_TU_NGUYEN", "id\":\"10\"")
+                .doesNotContain("SO_TIEN_CO_DINH");
+        assertThat(request("GET", "/api/v1/fee-categories/2/configurations", null, resident).statusCode())
+                .isEqualTo(404);
+
+        String manager = managerToken();
+        assertThat(request("GET", "/api/v1/fee-categories", null, manager).body())
+                .contains("Quỹ tự nguyện", "Phí Wi-Fi");
+        assertThat(request("GET", "/api/v1/fee-categories/2/configurations", null, manager).statusCode())
+                .isEqualTo(200);
+    }
+
+    @Test void accountantCanRecordVoluntaryRegistrationAndIsAudited() throws Exception {
+        LocalDate periodStart = LocalDate.now().withDayOfMonth(1);
+        LocalDate periodEnd = periodStart.plusMonths(1);
+        LocalDate dueDate = LocalDate.now().plusDays(5);
+        jdbc.update("INSERT INTO CAN_HO (id_can_ho, ma_can_ho, dien_tich) VALUES (5, 'A-105', 75.000)");
+        jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) "
+                + "VALUES (1, 'QUY', 'Quỹ tự nguyện', 'TU_NGUYEN')");
+        jdbc.update("INSERT INTO CAU_HINH_PHI "
+                + "(id_cau_hinh, id_loai_thu, phien_ban, don_gia, cach_tinh, chu_ky, quy_tac_lam_tron, tu_ngay) "
+                + "VALUES (10, 1, 1, 0, 'SO_TIEN_TU_NGUYEN', 'THANG', 'LAM_TRON_DONG', ?)", periodStart);
+        jdbc.update("INSERT INTO KY_THU (id_ky_thu, ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai) "
+                + "VALUES (20, 'VOLUNTARY-TEST', 'Voluntary test', ?, ?, ?, 'DANG_MO')",
+                periodStart, periodEnd, dueDate);
+
+        String accountant = accountantToken();
+        var response = request("POST", "/api/v1/fee-categories/1/registrations",
+                """
+                {"configurationId":10,"periodId":20,"apartmentId":5,"amount":25000}
+                """, accountant);
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(response.body()).contains("25000", "\"apartmentId\":\"5\"");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM KHOAN_PHAI_NOP", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM NHAT_KY_HE_THONG "
+                + "WHERE id_tai_khoan = 99999 AND hanh_dong = 'GHI_NHAN_TU_NGUYEN_HO'", Integer.class))
+                .isEqualTo(1);
+    }
+
     @Test void residentPayablesAreLimitedToCurrentlyAssignedApartmentsAndIncludeCalculationDetails()
             throws Exception {
         jdbc.update("INSERT INTO CAN_HO (id_can_ho, ma_can_ho, dien_tich) VALUES "
@@ -365,6 +430,46 @@ class AuthIntegrationTests {
                 "\"dueDate\":\"2026-01-15\"", "\"feeCode\":\"AREA\"", "\"feeCode\":\"PARK\"",
                 "\"cach_tinh\":\"DIEN_TICH_BAC_THANG\"", "\"quy_tac_lam_tron\":\"LAM_TRON_DONG\"")
                 .doesNotContain("A-206");
+    }
+
+    @Test void detailedCollectionReportRequiresAccountingRoleAndCombinesFilters() throws Exception {
+        LocalDate dueDate = LocalDate.now().plusDays(1);
+        jdbc.update("INSERT INTO TOA_NHA (id_toa, ma_toa, ten_toa) VALUES (7, 'A', 'Tòa A')");
+        jdbc.update("INSERT INTO CAN_HO (id_can_ho, id_toa, ma_can_ho, dien_tich) VALUES (5, 7, 'A101', 75.000)");
+        jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) "
+                + "VALUES (1, 'WATER', 'Water fee', 'DICH_VU')");
+        jdbc.update("INSERT INTO CAU_HINH_PHI "
+                + "(id_cau_hinh, id_loai_thu, don_gia, cach_tinh, quy_tac_lam_tron, tu_ngay) "
+                + "VALUES (11, 1, 1000, 'DIEN_TICH', 'LAM_TRON_DONG', '2026-01-01')");
+        jdbc.update("INSERT INTO AP_DUNG_PHI (id_ap_dung, id_cau_hinh, id_can_ho, tu_ngay) "
+                + "VALUES (21, 11, 5, '2026-01-01')");
+        jdbc.update("INSERT INTO KY_THU "
+                + "(id_ky_thu, ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai) "
+                + "VALUES (20, '2026-12', 'Tháng 12/2026', '2026-12-01', '2027-01-01', ?, 'DANG_THU')", dueDate);
+        jdbc.update("INSERT INTO KHOAN_PHAI_NOP "
+                + "(id_khoan_nop, id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien, "
+                + "nhom_thu_chot, can_cu_tinh_chot) VALUES (30, 21, 20, 1, 1000, 1000, 'DICH_VU', '{}')");
+        jdbc.update("INSERT INTO PHAN_BO_THANH_TOAN VALUES (40, 30, 300)");
+
+        assertThat(request("GET", "/api/v1/accounting/collection-reports/items", null, null).statusCode())
+                .isEqualTo(401);
+        assertThat(request("GET", "/api/v1/accounting/collection-reports/items", null, token()).statusCode())
+                .isEqualTo(403);
+        String accountant = accountantToken();
+        var summary = request("GET", "/api/v1/accounting/collection-reports?periodId=20&buildingId=7",
+                null, accountant);
+        assertThat(summary.statusCode()).isEqualTo(200);
+        assertThat(summary.body()).contains("\"receivableAmount\":1000", "\"collectedAmount\":300",
+                "\"outstandingAmount\":700");
+        var response = request("GET", "/api/v1/accounting/collection-reports/items"
+                + "?periodId=20&buildingId=7&feeTypeId=1&apartmentId=5&keyword=A10&status=CON_NO_TRONG_HAN",
+                null, accountant);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("\"payableId\":\"30\"", "\"periodId\":\"20\"",
+                "\"buildingId\":\"7\"", "\"apartmentCode\":\"A101\"", "\"feeTypeId\":\"1\"",
+                "\"receivableAmount\":1000", "\"collectedAmount\":300", "\"outstandingAmount\":700",
+                "\"dueDate\":\"" + dueDate + "\"", "\"status\":\"CON_NO_TRONG_HAN\"");
     }
 
     @Test void wrongPasswordAndUnknownUserHaveSameError() throws Exception {
