@@ -450,7 +450,7 @@ class ResidencyIntegrationTests {
         assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
                 .contains("\"updatedDeliveries\":1");
         assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
-                .contains("\"updatedDeliveries\\":0");
+                .contains("\"updatedDeliveries\":0");
         assertThat(call(200, "GET", "/notifications/" + batchId, null, accountant))
                 .contains("\"readRecipientCount\":1", "\"readApartmentCount\":1");
         assertThat(call(200, "GET", "/notifications/summary?billingCycleId=" + cycle, null, accountant))
