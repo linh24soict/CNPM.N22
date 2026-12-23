@@ -47,9 +47,11 @@ export default function NotificationsPage({ currentUser }) {
     }
   }, [currentUser]);
   const canSend = ['ADMIN', 'ACCOUNTANT', 'MANAGER'].includes(user?.role);
-const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
+  const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   const [notifications, setNotifications] = useState([]);
   const [deliveries, setDeliveries] = useState([]);
+  const [deliveryPage, setDeliveryPage] = useState(1);
+  const [deliveryTotal, setDeliveryTotal] = useState(0);
   const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [stats, setStats] = useState({});
   const [periods, setPeriods] = useState([]);
@@ -67,33 +69,27 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   const scopeValue = Form.useWatch('phamViGui', form);
   const targetStatus = Form.useWatch('targetStatus', form);
 
-    useEffect(() => {
-    if (!canViewHistory || !selectedNoti?.id) {
-      setDeliveries([]);
-      return;
-    }
+  const selectedBatchId = selectedNoti?.id;
+
+  useEffect(() => {
+    if (!canViewHistory || !selectedBatchId) return;
     let active = true;
     setDeliveriesLoading(true);
-    api
-      .get(`/v1/notifications/${selectedNoti.id}/deliveries`, {
-        params: { page: 1, size: 100 },
-      })
-      .then((res) => {
-        if (!active) return;
-        const rawItems = res?.data?.items || res?.data || [];
-        setDeliveries(Array.isArray(rawItems) ? rawItems : []);
-      })
-      .catch((error) => {
-        if (active) message.error(error?.message || 'Không tải được trạng thái gửi theo từng căn');
-      })
-      .finally(() => {
-        if (active) setDeliveriesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [canViewHistory, selectedNoti]);
-
+    api.get(`/v1/notifications/${selectedBatchId}/deliveries`, {
+      params: { page: deliveryPage, size: 5 },
+    }).then(({ data }) => {
+      if (!active) return;
+      setDeliveries(data.items);
+      setDeliveryTotal(data.pagination.totalItems);
+    }).catch((error) => {
+      if (!active) return;
+      setDeliveries([]);
+      message.error(error?.message || 'Không tải được trạng thái gửi theo từng căn');
+    }).finally(() => {
+      if (active) setDeliveriesLoading(false);
+    });
+    return () => { active = false; };
+  }, [canViewHistory, selectedBatchId, deliveryPage]);
   useEffect(() => {
     if (!canSend) return;
     let active = true;
@@ -182,6 +178,9 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   const openDetail = async (record) => {
     try {
       const { data } = await api.get('/v1/notifications/' + record.id);
+      setDeliveryPage(1);
+      setDeliveryTotal(0);
+      setDeliveries([]);
       setSelectedNoti(toBatch(data));
     } catch (error) {
       message.error(error.message);
@@ -265,23 +264,18 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
 
   if (!canSend) return <Alert type="info" message="Mục thông báo dành cho quản trị viên và kế toán." />;
   const deliveryStatusMeta = {
-    DA_GUI: { label: 'Đã gửi', color: 'green' },
     SENT: { label: 'Đã gửi', color: 'green' },
-    DA_DOC: { label: 'Đã đọc', color: 'blue' },
     READ: { label: 'Đã đọc', color: 'blue' },
-    CHO_GUI: { label: 'Chờ gửi', color: 'orange' },
-    PENDING: { label: 'Chờ gửi', color: 'orange' },
-    THAT_BAI: { label: 'Thất bại', color: 'red' },
+    QUEUED: { label: 'Chờ gửi', color: 'orange' },
     FAILED: { label: 'Thất bại', color: 'red' },
   };
-
   const deliveryColumns = [
     {
       title: 'Căn hộ',
       key: 'apartment',
       width: 110,
       render: (_, rec) => (
-        <Text strong>{rec.apartmentCode || rec.maCanHo || rec.apartmentId || '—'}</Text>
+        <Text strong>{rec.apartmentCode || '—'}</Text>
       ),
     },
     {
@@ -289,14 +283,14 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
       key: 'recipient',
       width: 170,
       render: (_, rec) =>
-        rec.recipientName || rec.fullName || rec.destination || rec.diaChiNhan || 'Cư dân căn hộ',
+        rec.recipientName || 'Cư dân căn hộ',
     },
     {
       title: 'Trạng thái',
       key: 'status',
       width: 120,
       render: (_, rec) => {
-        const raw = rec.deliveryStatus || rec.status || rec.trangThaiGui || 'DA_GUI';
+        const raw = rec.readAt ? 'READ' : rec.status;
         const cfg = deliveryStatusMeta[raw] || { label: raw, color: 'default' };
         return <Tag color={cfg.color}>{cfg.label}</Tag>;
       },
@@ -305,7 +299,7 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
       title: 'Thời gian gửi',
       key: 'sentAt',
       width: 165,
-      render: (_, rec) => rec.sentAt || rec.guiLuc || '—',
+      render: (_, rec) => rec.sentAt?.replace('T', ' ') || '—',
     },
   ];
 
@@ -624,12 +618,19 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
               Trạng thái gửi theo từng căn hộ
             </Typography.Title>
             <Table
-              rowKey={(rec, idx) => String(rec.deliveryId || rec.id || `${rec.apartmentId}-${idx}`)}
+              rowKey="deliveryId"
               columns={deliveryColumns}
               dataSource={deliveries}
               loading={deliveriesLoading}
               size="small"
-              pagination={{ pageSize: 5, showTotal: (t) => `Tổng ${t} lượt gửi` }}
+              pagination={{
+                current: deliveryPage,
+                pageSize: 5,
+                total: deliveryTotal,
+                onChange: setDeliveryPage,
+                showSizeChanger: false,
+                showTotal: (count) => `Tổng ${count} lượt gửi`,
+              }}
               scroll={{ x: 660 }}
             />
           </>

@@ -73,3 +73,36 @@ it('opens and marks a resident notification read for its own apartment', async (
   fireEvent.click(screen.getByRole('button', { name: /đánh dấu đã đọc hết/i }));
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/v1/me/notifications/read-all'));
 });
+
+
+it('loads delivery pages and displays the recipient and read state', async () => {
+  const batch = { notice, apartmentCount: 6, readApartmentCount: 1 };
+  const path = '/v1/notifications/' + notice.batchId;
+  api.get.mockImplementation(async (url, config) => {
+    if (url === path + '/deliveries') {
+      const page = config.params.page;
+      return { data: {
+        items: [{
+          deliveryId: page === 1 ? '42' : '43', apartmentCode: page === 1 ? 'A-101' : 'A-102',
+          recipientName: page === 1 ? 'Nguyễn Minh An' : 'Trần Thu Hà',
+          status: 'SENT', readAt: page === 1 ? '2026-12-23T08:00:00' : null,
+        }],
+        pagination: { totalItems: 6 },
+      } };
+    }
+    if (url === path) return { data: batch };
+    if (url.endsWith('/summary')) return { data: { batchCount: 1 } };
+    return { data: { items: [batch], pagination: { totalItems: 1 } } };
+  });
+  render(<NotificationsPage currentUser={{ role: 'ACCOUNTANT' }} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: /chi tiết/i }));
+  await screen.findByText('Nguyễn Minh An');
+  expect(screen.getByText('Đã đọc')).toBeTruthy();
+  expect(api.get).toHaveBeenCalledWith(path + '/deliveries', { params: { page: 1, size: 5 } });
+
+  fireEvent.click(screen.getByTitle('2').querySelector('a'));
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith(path + '/deliveries', { params: { page: 2, size: 5 } }));
+  await screen.findByText('Trần Thu Hà');
+  expect(screen.getByText('Đã gửi')).toBeTruthy();
+});

@@ -23,7 +23,7 @@ public class NotificationInboxRepository {
     public record InboxItem(Notice notice, String deliveryId, String apartmentId, String apartmentCode,
             boolean read, LocalDateTime readAt) {}
     public record Delivery(String deliveryId, String apartmentId, String apartmentCode,
-            String accountId, String channel, String status, LocalDateTime sentAt, LocalDateTime readAt) {}
+            String accountId, String channel, String status, LocalDateTime sentAt, LocalDateTime readAt, String recipientName) {}
 
     private static final String NOTICE_COLUMNS = """
             n.id_thong_bao,n.id_ky_thu,p.ma_ky,p.ten_ky,n.loai_thong_bao,n.tieu_de,%s,
@@ -101,12 +101,15 @@ public class NotificationInboxRepository {
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM GUI_THONG_BAO WHERE id_thong_bao=:id",
                 parameters, Long.class);
         List<Delivery> rows = jdbc.query("""
-                SELECT g.id_luot_gui,g.id_can_ho,h.ma_can_ho,g.id_nguoi_nhan,g.kenh_gui,g.trang_thai_gui,g.gui_luc,g.doc_luc
+                SELECT g.id_luot_gui,g.id_can_ho,h.ma_can_ho,g.id_nguoi_nhan,g.kenh_gui,g.trang_thai_gui,g.gui_luc,g.doc_luc,
+                       p.ho_ten
                 FROM GUI_THONG_BAO g JOIN CAN_HO h ON h.id_can_ho=g.id_can_ho
+                LEFT JOIN TAI_KHOAN t ON t.id_tai_khoan=g.id_nguoi_nhan
+                LEFT JOIN CA_NHAN p ON p.id_ca_nhan=t.id_ca_nhan
                 WHERE g.id_thong_bao=:id ORDER BY g.id_luot_gui LIMIT :size OFFSET :offset
                 """, parameters, (rs, row) -> new Delivery(rs.getString(1), rs.getString(2), rs.getString(3),
                 rs.getString(4), rs.getString(5), rs.getString(6), rs.getObject(7, LocalDateTime.class),
-                rs.getObject(8, LocalDateTime.class)));
+                rs.getObject(8, LocalDateTime.class), rs.getString(9)));
         return page(rows, total, page, size);
     }
 
