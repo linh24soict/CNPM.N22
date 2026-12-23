@@ -25,13 +25,18 @@ Flyway tự động chạy migrations khi Spring Boot khởi động:
 backend/src/main/resources/db/
 ├── migration/
 │   ├── V1__create_tables.sql
-│   └── V2__create_procedures_and_triggers.sql
+│   ├── V2__create_procedures_and_triggers.sql
+│   ├── V3__add_auth_sessions.sql
+│   ├── V4__add_fee_tiers.sql
+│   ├── V5__support_accounting_payment_reconciliation.sql
+│   └── V6__round_fees_to_dong_or_thousand.sql
 └── seeds/
     └── R__seed_initial_data.sql
 ```
 
 - `V1`: Tạo các bảng và indexes.
 - `V2`: Tạo stored procedures, functions và triggers.
+- `V6`: Giới hạn quy tắc làm tròn mới ở đồng/nghìn và cập nhật hàm tính phí gửi xe; quy tắc hai chữ số vẫn được hỗ trợ cho cấu hình cũ.
 - `R`: Thêm dữ liệu khởi tạo. Repeatable migration sẽ được chạy lại khi nội dung file thay đổi.
 
 Flyway lưu lịch sử migration trong bảng `flyway_schema_history`.
@@ -80,6 +85,49 @@ Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted frontend origins
 Production allows no cross-origin requests by default. Development allows Vite on `http://localhost:5173` and `http://127.0.0.1:5173`.
 
 Spring MVC request errors use the standard Problem Details response. Align the authentication error contract when integrating the S00 security layer.
+
+## Fee APIs — S04 / S05
+
+The fee endpoints use the `/api` prefix. All fee prices and periods are managed against the MySQL schema created by Flyway, including `V4__add_fee_tiers.sql`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` / `POST` | `/api/v1/fee-categories` | List or create fee categories |
+| `GET` / `PUT` | `/api/v1/fee-categories/{id}` | Read or update a category |
+| `GET` / `POST` | `/api/v1/fee-categories/{id}/configurations` | List or add a versioned price configuration |
+| `POST` | `/api/v1/fee-configurations/{configurationId}/applications` | Apply a configuration to apartment IDs |
+| `GET` / `POST` | `/api/v1/fee-periods` | List or create collection periods |
+| `GET` / `PUT` | `/api/v1/fee-periods/{id}` | Read or update an open period |
+| `POST` | `/api/v1/fee-periods/{id}/close` | Close a collection period |
+| `GET` | `/api/v1/fee-periods/{periodId}/obligations` | List generated obligations, optionally filtered by `buildingId` |
+| `POST` | `/api/v1/fee-periods/{periodId}/area-fees/preview` | Preview recurring area charges, optionally filtered by `buildingId` |
+| `POST` | `/api/v1/fee-periods/{periodId}/area-fees` | Generate charges for the period, optionally filtered by `buildingId` |
+
+Fee management responses use the common `{ success, message, data, timestamp }` envelope. Read-only fee endpoints allow `ADMIN`, `ACCOUNTANT`, and `MANAGER`; changes are limited to `ADMIN` and `ACCOUNTANT`.
+| `GET` | `/api/v1/me/payables` | List the signed-in resident's payables, optionally filtered by `periodId` |
+
+Fee category/configuration management, period management, fee application, and area-fee preview/generation require the `ACCOUNTANT` or `ADMIN` role. `GET /api/v1/me/payables` requires the `RESIDENT` role and scopes results to apartments currently granted to the signed-in account; it does not accept an apartment ID from the caller. Its response groups fee lines by apartment and period and includes each due date, the payable amount, the stored calculation basis, and totals. The optional `periodId` filters the result to one collection period.
+
+Period requests use `code`, `name`, `startDate`, `endDate`, and `dueDate`. S05 currently requires a monthly interval `[day 1, day 1 of next month)`; periods cannot overlap. A period with generated payables cannot have its date range changed, and a closed period cannot be edited or billed again.
+
+Fee configuration requests use `unitPrice`, `calculationMethod`, `tierMode`, `cycle`, `roundingRule`, `validFrom`, optional `validTo`, and optional `tiers`. Use `DIEN_TICH` for a flat price per square meter, or `DIEN_TICH_BAC_THANG` with `LUY_TIEN` or `CHON_BAC`. Tier bounds are contiguous `[from, to)` ranges; the final tier has `to: null`. Supported rounding values are `LAM_TRON_DONG` (nearest dong) and `LAM_TRON_NGHIN` (nearest thousand dong), using half-up rounding.
+
+Voluntary fees are regular `LOAI_KHOAN_THU` rows with `group: "TU_NGUYEN"`; they do not use a separate campaign table. Configure `calculationMethod` as `SO_TIEN_TU_NGUYEN` with `unitPrice: 0` for resident-entered amounts, or `SO_TIEN_CO_DINH` with a positive `unitPrice` for a secretary-fixed amount. Neither mode is automatically applied to all apartments. A resident registers an apartment, configuration, and collection period through `POST /api/fee-categories/{categoryId}/registrations`:
+
+```json
+{
+  "configurationId": 42,
+  "periodId": 8,
+  "apartmentId": 101,
+  "amount": 25000
+}
+```
+
+For `SO_TIEN_CO_DINH`, omit `amount`; the configured price is used. Registration creates the apartment fee application and its `KHOAN_PHAI_NOP` row, so payment and reconciliation use the existing payable flow. The endpoint requires a resident JWT with active access to the apartment and rejects duplicate registrations or closed/expired periods.
+
+Creating a new price version carries forward the apartments already assigned to the prior version starting on the new effective date. A newly created category with no prior applications must be explicitly assigned using the applications endpoint. Generated rows snapshot area, rate, rounding, and tier breakdown in `KHOAN_PHAI_NOP`; repeating generation skips existing rows.
+
+New fee configurations accept `LAM_TRON_DONG` (half-up to one dong) or `LAM_TRON_NGHIN` (half-up to one thousand dong). For example, `456400` rounds to `456000`, while `456500` rounds to `457000`. Existing immutable `LAM_TRON_2_SO` configurations retain their historical two-decimal calculation; this legacy value is rejected for new configurations. The repeatable seed also inserts one open period for the current month (`DEMO-YYYY-MM`) and gives `resident.demo` active access to apartment A101 so the demo payables can be read.
 
 ## Kiểm thử
 
