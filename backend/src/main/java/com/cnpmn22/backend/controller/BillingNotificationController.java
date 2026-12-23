@@ -24,7 +24,7 @@ public class BillingNotificationController {
     }
 
     @PostMapping("/billing")
-    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNTANT')")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<Batch> billing(@Valid @RequestBody Request request, JwtAuthenticationToken auth) {
         return ApiResponse.ok("Billing notifications created",

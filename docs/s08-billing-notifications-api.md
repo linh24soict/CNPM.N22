@@ -1,6 +1,6 @@
 # S08 Billing notifications
 
-All routes use /api/v1. ADMIN and ACCOUNTANT manage billing notifications. RESIDENT can read their own in-app notifications for apartments with active access.
+All routes use /api/v1. ADMIN, MANAGER and ACCOUNTANT can send billing notifications. ADMIN and ACCOUNTANT can view staff notification history, summary and deliveries. RESIDENT can read their own in-app notifications for apartments with active access.
 
 | Method and path | Purpose |
 | --- | --- |

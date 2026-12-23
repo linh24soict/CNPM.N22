@@ -368,7 +368,9 @@ class ResidencyIntegrationTests {
         jdbc.update("""
                 UPDATE KY_THU SET han_nop=?,trang_thai='DA_CHOT',chot_luc=CURRENT_TIMESTAMP WHERE id_ky_thu=?
                 """, today.minusDays(1), cycle);
-        String closedReminder = call(201, "POST", "/notifications/billing", request, accountant);
+        String manager = seedAndLogin("reminder.manager." + runId, "QUAN_LY", null);
+        String closedReminder = call(201, "POST", "/notifications/billing", request, manager);
+        call(403, "GET", "/notifications?billingCycleId=" + cycle, null, manager);
         assertThat(closedReminder).contains("\"recipientCount\":2", "\"deliveryStatus\":\"SENT\"");
         String closedNotice = call(201, "POST", "/notifications/billing", """
                 {"billingCycleId":%s,"targetStatus":"ALL"}
