@@ -8,7 +8,7 @@ All routes use /api/v1. ADMIN, MANAGER and ACCOUNTANT can send billing notificat
 | GET /notifications | List batches with recipient, read and delivery counts. Supports billingCycleId, type, page and size. |
 | GET /notifications/summary | Aggregate batch and apartment read counts. Optionally filter by billingCycleId. |
 | GET /notifications/{id} | Get the contents and counts for one batch. |
-| GET /notifications/{id}/deliveries | Page the per-apartment, per-account and per-channel delivery status without returning contact addresses. |
+| GET /notifications/{id}/deliveries | Page the delivery status by apartment, account and channel. Returns recipientName when available and readAt when read. Contact addresses are omitted. |
 | GET /me/notifications | Page the resident inbox by apartment delivery. Supports apartmentId, type, read (true or false), page and size. Use deliveryId as the UI row key. |
 | GET /me/notifications/{id} | Open a resident notification by batch ID. Pass apartmentId when the batch reached multiple apartments. |
 | PATCH /me/notifications/{id}/read | Mark a resident notification as read. Pass apartmentId to mark only that apartment, or omit it to mark all accessible apartments in this batch. Repeating the request is safe. |

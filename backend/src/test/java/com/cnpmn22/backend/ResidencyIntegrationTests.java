@@ -311,7 +311,7 @@ class ResidencyIntegrationTests {
         assertThat(call(200, "GET", "/notifications?billingCycleId=" + cycle, null, accountant))
                 .contains("\"totalItems\":1", "\"queuedDeliveries\":0", "\"sentDeliveries\":1");
         assertThat(call(200, "GET", "/notifications/" + batchId + "/deliveries", null, accountant))
-                .contains("\"totalItems\":1");
+                .contains("\"totalItems\":1", "\"recipientName\":\"Billing Resident\"");
         call(403, "GET", "/notifications/" + batchId, null, eligible);
         assertThat(call(200, "GET", "/me/notifications?read=false", null, eligible))
                 .contains("\"batchId\":\"" + batchId + "\"", "\"read\":false",

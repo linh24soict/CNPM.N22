@@ -40,7 +40,6 @@ const { Title, Text } = Typography;
 
 const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
-
 const FEE_GROUP_META = {
   BAT_BUOC: { label: 'Khoản thu bắt buộc', color: 'green' },
   TU_NGUYEN: { label: 'Đóng góp tự nguyện', color: 'blue' },
@@ -60,104 +59,6 @@ const RECONCILE_STATUS_META = {
   TU_CHOI: { label: 'Từ chối đối soát', color: 'error', icon: <ExclamationCircleOutlined /> },
 };
 
-// Dữ liệu GIAO_DICH_THANH_TOAN đồng bộ với KHOAN_PHAI_NOP & daNop của US07 (US09)
-const INITIAL_PAYMENT_HISTORY = [
-  {
-    id: '9001',
-    maGiaoDich: 'GD-20261125-001',
-    khoanPhaiNopId: '4006',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí dịch vụ chung cư',
-    soTienGiaoDich: 898000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-11-25 14:20:00',
-    trangThaiDoiSoat: 'DA_XAC_NHAN',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-11-25 16:05:00',
-    ghiChu: 'VCB - Can ho A-101 thanh toan phi dich vu KT-2026-11',
-    lyDoTuChoi: null,
-  },
-  {
-    id: '9002',
-    maGiaoDich: 'GD-20261205-011',
-    khoanPhaiNopId: '4002',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí quản lý chung cư',
-    soTienGiaoDich: 299000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-12-05 09:45:00',
-    trangThaiDoiSoat: 'DA_XAC_NHAN',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-12-05 11:10:00',
-    ghiChu: 'MBBank - A-101 nop dot 1 phi quan ly T12',
-    lyDoTuChoi: null,
-  },
-  {
-    id: '9003',
-    maGiaoDich: 'GD-20261215-018',
-    khoanPhaiNopId: '4002',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí quản lý chung cư',
-    soTienGiaoDich: 300000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-12-15 20:15:00',
-    trangThaiDoiSoat: 'CHO_XAC_NHAN',
-    nguoiDuyet: null,
-    ngayDuyet: null,
-    ghiChu: 'MBBank - A-101 nop not phan con lai phi quan ly T12',
-    lyDoTuChoi: null,
-  },
-  {
-    id: '9004',
-    maGiaoDich: 'GD-20261212-007',
-    khoanPhaiNopId: '4001',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí dịch vụ chung cư',
-    soTienGiaoDich: 500000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-12-12 18:30:00',
-    trangThaiDoiSoat: 'TU_CHOI',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-12-13 08:50:00',
-    ghiChu: 'Techcombank - A-101 chuyen phi dich vu T12',
-    lyDoTuChoi: 'Ảnh biên lai mờ số tham chiếu giao dịch và số tiền (500.000đ) chưa khớp khoản phải nộp (898.000đ). Vui lòng gửi lại minh chứng rõ nét.',
-  },
-  {
-    id: '9005',
-    maGiaoDich: 'GD-20261201-003',
-    khoanPhaiNopId: '4004',
-    kyThuId: '302',
-    maKy: 'DOT-2026-Q4',
-    tenKy: 'Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tenKhoanThu: 'Quỹ vì người nghèo & Biển đảo',
-    soTienGiaoDich: 500000,
-    phuongThuc: 'TIEN_MAT',
-    ngayThanhToan: '2026-12-01 10:15:00',
-    trangThaiDoiSoat: 'DA_XAC_NHAN',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-12-01 10:15:00',
-    ghiChu: 'Nộp tiền mặt trực tiếp tại văn phòng BQL',
-    lyDoTuChoi: null,
-  },
-];
 
 function formatVND(val) {
   return `${Number(val || 0).toLocaleString('vi-VN')} đ`;
@@ -197,6 +98,11 @@ export default function ResidentFeesPage({ currentUser }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
 const [historyStatusFilter, setHistoryStatusFilter] = useState('ALL');
 const [detailTx, setDetailTx] = useState(null);
+    const [overdueDebt, setOverdueDebt] = useState(0);
+  const [historyList, setHistoryList] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotal, setHistoryTotal] = useState(0);
   const [detailRecord, setDetailRecord] = useState(null);
   const [voluntaryAmount, setVoluntaryAmount] = useState(200000);
 
@@ -332,7 +238,94 @@ const [detailTx, setDetailTx] = useState(null);
   useEffect(() => {
     fetchPayablesData();
   }, [fetchPayablesData]);
+  useEffect(() => {
+    if (!selectedApartmentId || !feeApi.getResidentDebt) return;
+    let active = true;
+    feeApi
+      .getResidentDebt({ apartmentId: selectedApartmentId })
+      .then((res) => {
+        if (!active) return;
+        setOverdueDebt(Number(res?.data?.overdueDebt || 0));
+      })
+      .catch(() => {
+        if (active) setOverdueDebt(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedApartmentId]);
+    useEffect(() => {
+    if (!selectedApartmentId || !feeApi.getResidentPaymentHistory) return;
+    let active = true;
+    setHistoryLoading(true);
 
+    const statusParamMap = {
+      DA_XAC_NHAN: 'CONFIRMED',
+      CHO_XAC_NHAN: 'PENDING_CONFIRM',
+      TU_CHOI: 'REJECTED',
+    };
+
+    const uiStatusMap = {
+      CONFIRMED: 'DA_XAC_NHAN',
+      PENDING_CONFIRM: 'CHO_XAC_NHAN',
+      REJECTED: 'TU_CHOI',
+    };
+
+    feeApi
+      .getResidentPaymentHistory({
+        apartmentId: selectedApartmentId,
+        periodId: selectedPeriodId === 'ALL' ? undefined : selectedPeriodId,
+        status: historyStatusFilter === 'ALL' ? undefined : statusParamMap[historyStatusFilter],
+        page: historyPage,
+        size: 8,
+      })
+      .then((res) => {
+        if (!active) return;
+        const rawItems = res?.data?.items || [];
+        const totalItems =
+          res?.data?.pagination?.totalItems ?? res?.data?.total ?? rawItems.length;
+
+        const mapped = rawItems.map((item, idx) => {
+          const allocated = item.amount != null ? Number(item.amount) : null;
+          const fullTx = Number(item.transactionAmount || 0);
+          return {
+            id: String(item.entryId || item.paymentId || item.evidenceId || idx),
+            maGiaoDich:
+              item.externalReference ||
+              (item.paymentId ? `TT-${item.paymentId}` : `MC-${item.evidenceId}`),
+            kyThuId: item.periodId ? String(item.periodId) : null,
+            maKy: item.periodCode || '',
+            tenKy: item.periodName || '',
+            canHoId: selectedApartmentId,
+            maCanHo: selectedApartment?.maCanHo || '',
+            tenKhoanThu: item.feeName || item.feeCode || 'Nộp tiền theo căn hộ',
+            soTienPhanBo: allocated,
+            tongTienGiaoDich: fullTx,
+            soTienGiaoDich: allocated ?? fullTx,
+            phuongThuc: item.paymentMethod || item.source || 'CHUYEN_KHOAN',
+            ngayThanhToan: item.paidAt || '—',
+            trangThaiDoiSoat: uiStatusMap[item.status] || item.status,
+            nguoiDuyet: null,
+            ngayDuyet: item.confirmedAt || null,
+            ghiChu: null,
+            lyDoTuChoi: item.rejectionReason || null,
+          };
+        });
+
+        setHistoryList(mapped);
+        setHistoryTotal(Number(totalItems));
+      })
+      .catch((err) => {
+        if (active) message.error(err?.message || 'Không tải được lịch sử thanh toán');
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedApartmentId, selectedApartment, selectedPeriodId, historyStatusFilter, historyPage]);
   const selectedApartment = useMemo(
     () =>
       apartments.find((a) => a.id === selectedApartmentId) ||
@@ -350,24 +343,10 @@ const [detailTx, setDetailTx] = useState(null);
     });
   }, [feeList, selectedApartmentId, selectedPeriodId, statusFilter]);
 
-  // Lịch sử thanh toán theo căn hộ & kỳ thu - Tab 2 US09
-  const apartmentHistory = useMemo(() => {
-    return INITIAL_PAYMENT_HISTORY.filter((tx) => {
-      const matchApt = tx.canHoId === selectedApartmentId;
-      const matchPeriod = selectedPeriodId === 'ALL' || tx.kyThuId === selectedPeriodId;
-      const matchStatus =
-        historyStatusFilter === 'ALL' || tx.trangThaiDoiSoat === historyStatusFilter;
-      return matchApt && matchPeriod && matchStatus;
-    });
-  }, [selectedApartmentId, selectedPeriodId, historyStatusFilter]);
-
-  const rejectedCount = useMemo(
-    () =>
-      INITIAL_PAYMENT_HISTORY.filter(
-        (tx) => tx.canHoId === selectedApartmentId || (selectedApartment?.maCanHo && tx.maCanHo === selectedApartment.maCanHo)
-      ).length,
-    [selectedApartmentId]
-  );
+const rejectedCount = useMemo(
+  () => historyList.filter((tx) => tx.trangThaiDoiSoat === 'TU_CHOI').length,
+  [historyList]
+);
 
   // Tổng hợp số liệu US07: Tổng phải thanh toán, Đã thanh toán, Còn phải nộp
   const summary = useMemo(() => {
@@ -770,9 +749,9 @@ const [detailTx, setDetailTx] = useState(null);
               prefix={<ExclamationCircleOutlined />}
               valueStyle={{ color: summary.conPhaiNop > 0 ? '#cf1322' : '#2e7d32' }}
             />
-            {summary.noQuaHan > 0 && (
+            {overdueDebt > 0 && (
               <Text type="danger" style={{ fontSize: 12 }}>
-                Trong đó quá hạn: {formatVND(summary.noQuaHan)}
+                Trong đó nợ quá hạn: {formatVND(overdueDebt)}
               </Text>
             )}
           </Card>
@@ -837,7 +816,7 @@ const [detailTx, setDetailTx] = useState(null);
               label: (
                 <Badge count={rejectedCount} offset={[10, 0]}>
                   <span>
-                    <HistoryOutlined /> Lịch sử thanh toán & Công nợ (US09)
+                    <HistoryOutlined /> Lịch sử thanh toán & Công nợ 
                   </span>
                 </Badge>
               ),
@@ -869,14 +848,21 @@ const [detailTx, setDetailTx] = useState(null);
                       />
                     </Col>
                   </Row>
-
-                  <Table
-                    rowKey="id"
-                    columns={tab2Columns}
-                    dataSource={apartmentHistory}
-                    pagination={{ pageSize: 8, showTotal: (t) => `Tổng ${t} giao dịch` }}
-                    scroll={{ x: 1120 }}
-                  />
+<Table
+  rowKey="id"
+  columns={tab2Columns}
+  dataSource={historyList}
+  loading={historyLoading}
+  pagination={{
+    current: historyPage,
+    pageSize: 8,
+    total: historyTotal,
+    showSizeChanger: false,
+    onChange: setHistoryPage,
+    showTotal: (t) => `Tổng ${t} giao dịch`,
+  }}
+  scroll={{ x: 1120 }}
+/>
                 </>
               ),
             },
@@ -1037,6 +1023,8 @@ const [detailTx, setDetailTx] = useState(null);
             )}
           </Descriptions>
         )}
+      </Modal>
+
       {/* MODAL ĐĂNG KÝ ĐÓNG GÓP TỰ NGUYỆN MỚI */}
       <Modal
         title="Đăng ký đóng góp quỹ tự nguyện"
@@ -1099,7 +1087,6 @@ const [detailTx, setDetailTx] = useState(null);
             />
           </div>
         </Space>
-      </Modal>
       </Modal>
     </div>
   );
