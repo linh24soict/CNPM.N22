@@ -52,7 +52,7 @@ const FEE_GROUP_META = {
 const CALC_METHOD_META = {
   DIEN_TICH: 'Theo diện tích căn hộ (m²)',
   DIEN_TICH_BAC_THANG: 'Theo diện tích bậc thang (m²)',
-  SO_TIEN_CO_DINH: 'Cố định theo căn hộ',
+  CO_DINH: 'Cố định theo căn hộ',
   SO_TIEN_TU_NGUYEN: 'Tự nguyện theo hộ đóng góp',
 };
 
@@ -704,7 +704,7 @@ render: (val, rec) =>
     <Tag color="blue">Tự nguyện theo đợt</Tag>
   ) : (
     <Text strong>
-      {formatVND(val)} / {rec.cachTinh === 'SO_TIEN_CO_DINH' ? 'căn hộ' : 'm²'}
+      {formatVND(val)} / {rec.cachTinh === 'CO_DINH' ? 'căn hộ' : 'm²'}
     </Text>
   ),
                 },
@@ -1237,7 +1237,7 @@ render: (val, rec) =>
                   const method = getFieldValue('cachTinh');
                   const label = isVoluntary
                     ? 'Mức định trước (Tự nguyện)'
-                    : method === 'SO_TIEN_CO_DINH'
+                    : method === 'CO_DINH'
                     ? 'Số tiền cố định (VNĐ/căn hộ)'
                     : 'Đơn giá (VNĐ/m²/tháng)';
 
@@ -1258,7 +1258,7 @@ render: (val, rec) =>
                         placeholder={
                           isVoluntary
                             ? '0 (Cư dân đóng tùy tâm)'
-                            : method === 'SO_TIEN_CO_DINH'
+                            : method === 'CO_DINH'
                             ? 'VD: 50000'
                             : 'VD: 10500'
                         }
@@ -1285,7 +1285,7 @@ render: (val, rec) =>
                       ? [{ label: 'Tự nguyện theo hộ đóng góp', value: 'SO_TIEN_TU_NGUYEN' }]
                       : [
                           { label: 'Theo diện tích căn hộ (m²)', value: 'DIEN_TICH' },
-                          { label: 'Cố định theo căn hộ', value: 'SO_TIEN_CO_DINH' },
+                          { label: 'Cố định theo căn hộ', value: 'CO_DINH' },
                         ]
                   }
                 />
