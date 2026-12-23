@@ -326,22 +326,6 @@ export default function PaymentHistoryPage() {
 </body>
 </html>`;
 
-    printWin.document.open();
-    printWin.document.write(htmlContent);
-    printWin.document.close();
-  };
-    const blob = new Blob(['\uFEFF' + content], { type: 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `BienNhan_${receipt.soBienNhan}_${receipt.maCanHo}.txt`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    message.success(`Đã tải về biên nhận ${receipt.soBienNhan}`);
-  };
-
    const columns = [
     {
       title: 'Số biên nhận',
@@ -438,8 +422,7 @@ export default function PaymentHistoryPage() {
     },
   ];
 
-  if (!selectedApartment) {
-     const allocationColumns = [
+   const allocationColumns = [
     {
       title: 'Kỳ thu',
       key: 'period',
@@ -456,7 +439,11 @@ export default function PaymentHistoryPage() {
       title: 'Tên khoản thu',
       dataIndex: 'tenKhoanThu',
       key: 'tenKhoanThu',
-      render: (val) => <Text strong style={{ color: PRIMARY_COLOR }}>{val}</Text>,
+      render: (val) => (
+        <Text strong style={{ color: PRIMARY_COLOR }}>
+          {val}
+        </Text>
+      ),
     },
     {
       title: 'Số tiền phân bổ',
@@ -470,6 +457,8 @@ export default function PaymentHistoryPage() {
       ),
     },
   ];
+
+  if (!selectedApartment) {
     return (
       <Card style={{ marginTop: 16 }}>
         <Empty description="Tài khoản chưa được cấp quyền truy cập căn hộ nào (QUYEN_CAN_HO)." />
@@ -494,11 +483,12 @@ export default function PaymentHistoryPage() {
             Biên nhận điện tử & Lịch sử chứng từ (US12)
           </Title>
           <Text type="secondary">
-            Tra cứu các biên nhận thanh toán đã được Kế toán xác nhận (DA_XAC_NHAN) và in phiếu thu điện tử
+            Tra cứu các biên nhận thanh toán đã được Kế toán xác nhận (DA_XAC_NHAN) và tải phiếu thu PDF
           </Text>
         </div>
 
         <Space wrap>
+
           <HomeOutlined style={{ color: PRIMARY_COLOR }} />
           <Text strong>Căn hộ:</Text>
           <Select
@@ -672,4 +662,4 @@ export default function PaymentHistoryPage() {
       </Modal>
     </div>
   );
-}
+}}
