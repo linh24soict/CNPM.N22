@@ -42,11 +42,15 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 const RECONCILE_STATUS_META = {
-  DA_XAC_NHAN: { label: 'Đã xác nhận', color: 'success', icon: <CheckCircleOutlined /> },
-  CHO_XAC_NHAN: { label: 'Chờ kế toán duyệt', color: 'processing', icon: <ClockCircleOutlined /> },
-  TU_CHOI: { label: 'Từ chối đối soát', color: 'error', icon: <ExclamationCircleOutlined /> },
+  DA_CHAP_NHAN: { label: 'Đã xác nhận', color: 'success', icon: <CheckCircleOutlined /> },
+  CHO_DOI_SOAT: { label: 'Chờ kế toán duyệt', color: 'processing', icon: <ClockCircleOutlined /> },
+  BI_TU_CHOI: { label: 'Từ chối đối soát', color: 'error', icon: <ExclamationCircleOutlined /> },
 };
-
+const PAYMENT_SOURCE_OPTIONS = [
+  { value: 'CHUYEN_KHOAN', label: 'Chuyển khoản ngân hàng' },
+  { value: 'VI_DIEN_TU', label: 'Ví điện tử (MoMo, ZaloPay, VNPay...)' },
+  { value: 'TIEN_MAT', label: 'Tiền mặt tại quầy BQL' },
+];
 // Danh sách căn hộ cư dân được cấp quyền qua QUYEN_CAN_HO (ID chuỗi ánh xạ BIGINT)
 const RESIDENT_APARTMENTS = [
   { id: '1001', maCanHo: 'A-101', tenToaNha: 'Tòa A', chuHo: 'Nguyễn Văn An', dienTich: 85.5 },
@@ -146,7 +150,7 @@ const INITIAL_SUBMISSIONS = [
     noiDungChuyenKhoan: 'MBBank - A-101 nop not phan con lai phi quan ly T12',
     tenFileMinhChung: 'bien_lai_mbbank_A101_T12.png',
     anhMinhChungUrl: SAMPLE_RECEIPT_PREVIEW,
-    trangThaiDoiSoat: 'CHO_XAC_NHAN',
+    trangThaiDoiSoat: 'CHO_DOI_SOAT',
     lyDoTuChoi: null,
   },
   {
@@ -165,7 +169,7 @@ const INITIAL_SUBMISSIONS = [
     noiDungChuyenKhoan: 'Techcombank - A-101 chuyen phi dich vu T12',
     tenFileMinhChung: 'unc_tcb_A101_mo.jpg',
     anhMinhChungUrl: SAMPLE_RECEIPT_PREVIEW,
-    trangThaiDoiSoat: 'TU_CHOI',
+    trangThaiDoiSoat: 'BI_TU_CHOI',
     lyDoTuChoi:
       'Ảnh biên lai mờ số tham chiếu giao dịch và số tiền (500.000 đ) chưa khớp khoản phải nộp (898.000 đ). Vui lòng gửi lại minh chứng rõ nét.',
   },
@@ -211,17 +215,28 @@ export default function PaymentProofPage() {
     setSelectedApartmentId(aptId);
     form.resetFields(['khoanPhaiNopId', 'soTienChuyen', 'noiDungChuyenKhoan']);
   };
-
-  const handleObligationChange = (obId) => {
-    const ob = apartmentObligations.find((item) => item.id === obId);
-    const apt = selectedApartment;
-    if (ob && apt) {
-      form.setFieldsValue({
-        soTienChuyen: ob.batBuoc ? ob.conNo : 200000,
-        noiDungChuyenKhoan: `${apt.maCanHo} nop ${ob.tenKhoanThu} ${ob.maKy}`,
-      });
-    }
-  };
+ const selectedSource = Form.useWatch('nguonGiaoDich', form) || 'CHUYEN_KHOAN';
+  const isRefCodeRequired = selectedSource === 'CHUYEN_KHOAN' || selectedSource === 'VI_DIEN_TU';
+const handleObligationChange = (obId) => {
+  if (!obId) {
+    // Nộp gộp: gợi ý bằng tổng nợ các khoản bắt buộc của căn hộ
+    const totalDebt = apartmentObligations
+      .filter((o) => o.batBuoc)
+      .reduce((sum, o) => sum + Number(o.conNo || 0), 0);
+    form.setFieldsValue({
+      declaredAmount: totalDebt > 0 ? totalDebt : undefined,
+      noiDungChuyenKhoan: `${selectedApartment?.maCanHo} nop gop phi`,
+    });
+    return;
+  }
+  const ob = apartmentObligations.find((item) => item.id === obId);
+  if (ob && selectedApartment) {
+    form.setFieldsValue({
+      declaredAmount: ob.batBuoc ? ob.conNo : 200000,
+      noiDungChuyenKhoan: `${selectedApartment.maCanHo} nop ${ob.tenKhoanThu} ${ob.maKy}`,
+    });
+  }
+};
 
   const handleBeforeUpload = (file) => {
     const isImage = file.type.startsWith('image/');
@@ -246,39 +261,46 @@ export default function PaymentProofPage() {
         uid: file.uid,
         name: file.name,
         status: 'done',
+        originFileObj: file,
       },
     ]);
     return false;
   };
 
   const handleSubmitProof = (values) => {
-    if (fileList.length === 0) {
-      message.warning('Vui lòng tải lên ảnh chụp biên lai / ủy nhiệm chi trước khi gửi');
+    if (fileList.length === 0 && !values.noiDungChuyenKhoan?.trim()) {
+      message.warning('Vui lòng tải lên ảnh biên lai hoặc nhập nội dung giao dịch');
       return;
     }
-    const ob = apartmentObligations.find((item) => item.id === values.khoanPhaiNopId);
-    if (!ob || !selectedApartment) return;
+    if (!selectedApartment) return;
+
+    const ob = values.khoanPhaiNopId
+      ? apartmentObligations.find((item) => item.id === values.khoanPhaiNopId)
+      : null;
 
     const nowStr = dayjs().format('YYYYMMDD');
     const randSuffix = String(Math.floor(100 + Math.random() * 900));
+    const refCode = values.maThamChieuNganHang ? values.maThamChieuNganHang.trim().toUpperCase() : null;
+    const rawInfo = `[${PAYMENT_SOURCE_META[values.nguonGiaoDich] || values.nguonGiaoDich}${refCode ? ` | ${refCode}` : ''}] ${values.noiDungChuyenKhoan.trim()}`;
 
     const newProof = {
       id: String(Date.now()),
       maGiaoDich: `GD-${nowStr}-${randSuffix}`,
-      khoanPhaiNopId: ob.id,
+      khoanPhaiNopId: ob ? ob.id : null,
       canHoId: selectedApartment.id,
       maCanHo: selectedApartment.maCanHo,
-      maKy: ob.maKy,
-      tenKy: ob.tenKy,
-      tenKhoanThu: ob.tenKhoanThu,
+      maKy: ob ? ob.maKy : 'NOP-GOP',
+      tenKy: ob ? ob.tenKy : 'Nộp gộp công nợ căn hộ',
+      tenKhoanThu: ob ? ob.tenKhoanThu : 'Nộp gộp nhiều khoản phí',
+      nguonGiaoDich: values.nguonGiaoDich,
       soTienChuyen: Number(values.soTienChuyen),
-      nganHangChuyen: values.nganHangChuyen,
-      maThamChieuNganHang: values.maThamChieuNganHang.trim().toUpperCase(),
+      nganHangChuyen: PAYMENT_SOURCE_META[values.nguonGiaoDich] || values.nguonGiaoDich,
+      maThamChieuNganHang: refCode || '—',
       ngayThanhToan: values.ngayThanhToan.format('YYYY-MM-DD HH:mm:ss'),
-      noiDungChuyenKhoan: values.noiDungChuyenKhoan.trim(),
-      tenFileMinhChung: fileList[0].name,
+      noiDungChuyenKhoan: rawInfo.slice(0, 255),
+      tenFileMinhChung: fileList[0]?.name || 'khong_dinh_kem_tep',
       anhMinhChungUrl: previewImageUrl || SAMPLE_RECEIPT_PREVIEW,
-      trangThaiDoiSoat: 'CHO_XAC_NHAN',
+      trangThaiDoiSoat: 'CHO_DOI_SOAT',
       lyDoTuChoi: null,
     };
 
@@ -478,25 +500,28 @@ export default function PaymentProofPage() {
               form={form}
               layout="vertical"
               initialValues={{
-                nganHangChuyen: 'Vietcombank',
+                nguonGiaoDich: 'CHUYEN_KHOAN',
                 ngayThanhToan: dayjs(),
               }}
               onFinish={handleSubmitProof}
             >
               <Form.Item
                 name="khoanPhaiNopId"
-                label="Chọn khoản phải nộp / đợt đóng góp"
-                rules={[{ required: true, message: 'Vui lòng chọn khoản phí cần thanh toán' }]}
+                label="Chọn khoản phải nộp / đợt đóng góp (Có thể để trống nếu nộp gộp cả căn hộ)"
               >
                 <Select
-                  placeholder="Chọn khoản phải nộp của căn hộ..."
+                  allowClear
+                  placeholder="Chọn khoản phải nộp hoặc chọn Nộp gộp cả căn hộ..."
                   onChange={handleObligationChange}
-                  options={apartmentObligations.map((ob) => ({
-                    value: ob.id,
-                    label: ob.batBuoc
-                      ? `${ob.tenKhoanThu} (${ob.maKy}) — Còn nợ: ${formatVND(ob.conNo)}`
-                      : `${ob.tenKhoanThu} (${ob.maKy}) — Đóng góp tùy tâm`,
-                  }))}
+                  options={[
+                    { value: '', label: 'Nộp gộp nhiều khoản phí còn nợ của căn hộ' },
+                    ...apartmentObligations.map((ob) => ({
+                      value: ob.id,
+                      label: ob.batBuoc
+                        ? `${ob.tenKhoanThu} (${ob.maKy}) — Còn nợ: ${formatVND(ob.conNo)}`
+                        : `${ob.tenKhoanThu} (${ob.maKy}) — Đóng góp tùy tâm`,
+                    })),
+                  ]}
                 />
               </Form.Item>
 
@@ -541,19 +566,15 @@ export default function PaymentProofPage() {
               <Row gutter={16}>
                 <Col xs={24} sm={12}>
                   <Form.Item
-                    name="nganHangChuyen"
-                    label="Ngân hàng chuyển đi"
-                    rules={[{ required: true, message: 'Vui lòng chọn ngân hàng' }]}
+                    name="nguonGiaoDich"
+                    label="Nguồn giao dịch"
+                    rules={[{ required: true, message: 'Vui lòng chọn nguồn giao dịch' }]}
                   >
                     <Select
                       options={[
-                        { value: 'Vietcombank', label: 'Vietcombank (VCB)' },
-                        { value: 'MBBank', label: 'MBBank (MB)' },
-                        { value: 'Techcombank', label: 'Techcombank (TCB)' },
-                        { value: 'BIDV', label: 'BIDV' },
-                        { value: 'VietinBank', label: 'VietinBank' },
-                        { value: 'ACB', label: 'ACB' },
-                        { value: 'Khác', label: 'Ngân hàng / Ví điện tử khác' },
+                        { value: 'CHUYEN_KHOAN', label: 'Chuyển khoản ngân hàng' },
+                        { value: 'VI_DIEN_TU', label: 'Ví điện tử (MoMo, ZaloPay, VNPay)' },
+                        { value: 'TIEN_MAT', label: 'Tiền mặt tại quầy BQL' },
                       ]}
                     />
                   </Form.Item>
@@ -561,10 +582,20 @@ export default function PaymentProofPage() {
                 <Col xs={24} sm={12}>
                   <Form.Item
                     name="maThamChieuNganHang"
-                    label="Mã giao dịch / Số bút toán ngân hàng"
-                    rules={[{ required: true, message: 'Nhập mã tham chiếu trên biên lai' }]}
+                    label="Mã giao dịch ngoài / Số bút toán"
+                    rules={
+                      isRefCodeRequired
+                        ? [{ required: true, message: 'Bắt buộc nhập mã bút toán với chuyển khoản / ví điện tử' }]
+                        : []
+                    }
                   >
-                    <Input placeholder="VD: FT2635491820" />
+                    <Input
+                      placeholder={
+                        isRefCodeRequired
+                          ? 'VD: FT2635491820 (Bắt buộc)'
+                          : 'Có thể để trống nếu nộp tiền mặt'
+                      }
+                    />
                   </Form.Item>
                 </Col>
               </Row>
