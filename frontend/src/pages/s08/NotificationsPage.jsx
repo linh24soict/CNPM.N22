@@ -49,7 +49,6 @@ export default function NotificationsPage({ currentUser }) {
   const canSend = ['ADMIN', 'ACCOUNTANT', 'MANAGER'].includes(user?.role);
 const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   const [notifications, setNotifications] = useState([]);
-    const [selectedNoti, setSelectedNoti] = useState(null);
   const [deliveries, setDeliveries] = useState([]);
   const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [stats, setStats] = useState({});
