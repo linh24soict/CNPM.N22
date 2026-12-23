@@ -109,3 +109,4 @@ class MySqlConnectionTests {
                 .isEqualByComparingTo("457.01");
     }
 }
+

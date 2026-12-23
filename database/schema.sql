@@ -17,6 +17,10 @@ CREATE TABLE TOA_NHA (
   ten_toa     VARCHAR(100) NOT NULL,
   dia_chi     VARCHAR(255) NULL,
   trang_thai  VARCHAR(30) NOT NULL DEFAULT 'DANG_HOAT_DONG',
+  tong_so_tang INT NULL,
+  mo_ta VARCHAR(500) NULL,
+  tao_luc DATETIME(6) NULL,
+  cap_nhat_luc DATETIME(6) NULL,
   CONSTRAINT ck_toa_nha_ma CHECK (CHAR_LENGTH(TRIM(ma_toa)) > 0),
   CONSTRAINT ck_toa_nha_ten CHECK (CHAR_LENGTH(TRIM(ten_toa)) > 0),
   CONSTRAINT ck_toa_nha_trang_thai CHECK (trang_thai IN
@@ -30,6 +34,10 @@ CREATE TABLE CAN_HO (
   dien_tich   DECIMAL(10,2) NOT NULL,
   trang_thai  VARCHAR(30) NOT NULL,
   so_tang     INT NOT NULL,
+  loai_can_ho VARCHAR(30) NULL,
+  ghi_chu VARCHAR(500) NULL,
+  tao_luc DATETIME(6) NULL,
+  cap_nhat_luc DATETIME(6) NULL,
   CONSTRAINT uq_can_ho_toa_ma UNIQUE (id_toa, ma_can_ho),
   CONSTRAINT fk_can_ho_toa FOREIGN KEY (id_toa) REFERENCES TOA_NHA(id_toa),
   CONSTRAINT ck_can_ho_dien_tich CHECK (dien_tich > 0)
@@ -42,6 +50,8 @@ CREATE TABLE CA_NHAN (
   so_dinh_danh  VARCHAR(25) NULL UNIQUE,
   dien_thoai    VARCHAR(20) NULL,
   email         VARCHAR(150) NULL,
+  gioi_tinh    VARCHAR(12) NULL,
+  xoa_luc      DATETIME(6) NULL,
   CONSTRAINT uq_ca_nhan_email UNIQUE (email)
 ) ENGINE=InnoDB;
 
@@ -301,6 +311,7 @@ CREATE TABLE GUI_THONG_BAO (
 
 
 -- ---------- Chi muc cho khoang hieu luc va doi soat ----------
+CREATE INDEX ix_bd_hieu_luc ON BIEN_DONG_CU_TRU (ngay_hieu_luc, id_bien_dong);
 CREATE INDEX ix_tv_ca_nhan_ngay ON THANH_VIEN_HO (id_ca_nhan, tu_ngay, den_ngay);
 CREATE INDEX ix_tv_chu_ho_ngay ON THANH_VIEN_HO (id_ho, la_chu_ho, tu_ngay, den_ngay);
 CREATE INDEX ix_ap_dung_can_ho_ngay ON AP_DUNG_PHI (id_can_ho, tu_ngay, den_ngay);
