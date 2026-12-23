@@ -49,7 +49,7 @@ public class AreaFeeRepository {
                 JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = c.id_loai_thu
                 WHERE a.tu_ngay <= :periodStart AND (a.den_ngay IS NULL OR a.den_ngay > :periodStart)
                   AND c.tu_ngay <= :periodStart AND (c.den_ngay IS NULL OR c.den_ngay > :periodStart)
-                  AND c.cach_tinh IN ('DIEN_TICH', 'DIEN_TICH_BAC_THANG')
+                  AND c.cach_tinh IN ('DIEN_TICH', 'DIEN_TICH_BAC_THANG', 'CO_DINH')
                 """ + buildingFilter + """
                 ORDER BY h.id_can_ho, l.id_loai_thu
                 """, new MapSqlParameterSource().addValue("periodStart", periodStart).addValue("periodId", periodId)
@@ -86,17 +86,17 @@ public class AreaFeeRepository {
                         : null);
     }
 
-    public Long insertPayable(Candidate candidate, Period period, BigDecimal unitPrice,
+    public Long insertPayable(Candidate candidate, Period period, BigDecimal quantity, BigDecimal unitPrice,
             BigDecimal amount, String snapshot) {
         var parameters = new MapSqlParameterSource().addValue("applicationId", candidate.applicationId())
-                .addValue("periodId", period.id()).addValue("area", candidate.area())
+                .addValue("periodId", period.id()).addValue("quantity", quantity)
                 .addValue("unitPrice", unitPrice).addValue("amount", amount)
                 .addValue("feeGroup", candidate.feeGroup()).addValue("snapshot", snapshot);
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update("""
                 INSERT INTO KHOAN_PHAI_NOP
                   (id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien, nhom_thu_chot, can_cu_tinh_chot)
-                VALUES (:applicationId, :periodId, :area, :unitPrice, :amount, :feeGroup, :snapshot)
+                VALUES (:applicationId, :periodId, :quantity, :unitPrice, :amount, :feeGroup, :snapshot)
                 """, parameters, keyHolder, new String[] { "id_khoan_nop" });
         Number key = keyHolder.getKey();
         if (key == null) throw new IllegalStateException("Không lấy được mã khoản phải nộp vừa tạo");

@@ -115,6 +115,14 @@ public class FeeCategoryService {
             }
             return;
         }
+        if ("CO_DINH".equals(request.calculationMethod())) {
+            if (request.unitPrice() == null || request.unitPrice().signum() <= 0
+                    || request.tierMode() != null || (request.tiers() != null && !request.tiers().isEmpty())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Phí cố định bắt buộc cần đơn giá lớn hơn 0 và không nhận bậc giá");
+            }
+            return;
+        }
         List<FeeTierRequest> tiers = request.tiers() == null ? List.of() : request.tiers();
         if ("DIEN_TICH".equals(request.calculationMethod())) {
             if (!tiers.isEmpty() || request.tierMode() != null || request.unitPrice() == null) {
