@@ -46,7 +46,8 @@ export default function NotificationsPage({ currentUser }) {
       return { fullName: 'Ban Quản Lý BlueMoon', role: 'MANAGER' };
     }
   }, [currentUser]);
-  const canSend = ['ADMIN', 'ACCOUNTANT'].includes(user.role);
+  const canSend = ['ADMIN', 'ACCOUNTANT', 'MANAGER'].includes(user?.role);
+const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   const [notifications, setNotifications] = useState([]);
   const [stats, setStats] = useState({});
   const [periods, setPeriods] = useState([]);
@@ -78,7 +79,7 @@ export default function NotificationsPage({ currentUser }) {
   }, [canSend]);
 
   useEffect(() => {
-    if (!canSend) return;
+    if (!canViewHistory) return;
     let active = true;
     setLoading(true);
     Promise.all([
@@ -92,7 +93,7 @@ export default function NotificationsPage({ currentUser }) {
     }).catch((error) => { if (active) message.error(error.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [canSend, typeFilter, page, revision]);
+  }, [canViewHistory, typeFilter, page, revision]);
 
   useEffect(() => {
     if (!canSend) return;
@@ -136,9 +137,11 @@ export default function NotificationsPage({ currentUser }) {
       });
       setIsModalOpen(false);
       form.resetFields();
-      setPage(1);
-      setTypeFilter('ALL');
-      setRevision((value) => value + 1);
+      if (canViewHistory) {
+        setPage(1);
+        setTypeFilter('ALL');
+        setRevision((value) => value + 1);
+      }
       message.success('Đã gửi thông báo trong ứng dụng');
     } catch (error) {
       message.error(error.message);
@@ -254,16 +257,18 @@ export default function NotificationsPage({ currentUser }) {
           </Text>
         </div>
         <Space wrap>
-          <Select
-            value={typeFilter}
-            onChange={(value) => { setTypeFilter(value); setPage(1); }}
-            style={{ width: 200 }}
-            options={[
-              { value: 'ALL', label: 'Tất cả loại thông báo' },
-              { value: 'THONG_BAO_KY_THU', label: 'Thông báo kỳ thu' },
-              { value: 'NHAC_NO_QUA_HAN', label: 'Nhắc nợ quá hạn' },
-            ]}
-          />
+                   {canViewHistory && (
+            <Select
+              value={typeFilter}
+              onChange={(value) => { setTypeFilter(value); setPage(1); }}
+              style={{ width: 200 }}
+              options={[
+                { value: 'ALL', label: 'Tất cả loại thông báo' },
+                { value: 'THONG_BAO_KY_THU', label: 'Thông báo kỳ thu' },
+                { value: 'NHAC_NO_QUA_HAN', label: 'Nhắc nợ quá hạn' },
+              ]}
+            />
+          )}
           {canSend && (
             <Button
               type="primary"
@@ -286,54 +291,88 @@ export default function NotificationsPage({ currentUser }) {
           )}
         </Space>
       </div>
+      {canViewHistory ? (
+        <>
+          <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+            <Col xs={24} sm={8}>
+              <Card style={{ borderLeft: `4px solid ${PRIMARY_COLOR}` }}>
+                <Statistic
+                  title="Tổng thông báo đã phát hành"
+                  value={summary.totalSent}
+                  suffix="bản tin"
+                  prefix={<BellOutlined />}
+                  valueStyle={{ color: PRIMARY_COLOR }}
+                />
+              </Card>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Card style={{ borderLeft: '4px solid #cf1322' }}>
+                <Statistic
+                  title="Đợt nhắc nợ quá hạn đã gửi"
+                  value={summary.overdueCount}
+                  suffix="đợt"
+                  prefix={<WarningOutlined />}
+                  valueStyle={{ color: '#cf1322' }}
+                />
+              </Card>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Card style={{ borderLeft: '4px solid #2e7d32', backgroundColor: ACCENT_BG }}>
+                <Statistic
+                  title="Tỷ lệ căn hộ đã đọc thông báo"
+                  value={summary.readPercent}
+                  suffix="%"
+                  prefix={<CheckCircleOutlined />}
+                  valueStyle={{ color: '#2e7d32' }}
+                />
+              </Card>
+            </Col>
+          </Row>
 
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={8}>
-          <Card style={{ borderLeft: `4px solid ${PRIMARY_COLOR}` }}>
-            <Statistic
-              title="Tổng thông báo đã phát hành"
-              value={summary.totalSent}
-              suffix="bản tin"
-              prefix={<BellOutlined />}
-              valueStyle={{ color: PRIMARY_COLOR }}
+          <Card title="Lịch sử thông báo & nhắc hạn đã gửi">
+            <Table
+              rowKey="id"
+              columns={columns}
+              dataSource={notifications}
+              loading={loading}
+              pagination={{ current: page, pageSize: 8, total, showSizeChanger: false, onChange: setPage }}
+              scroll={{ x: 960 }}
             />
           </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card style={{ borderLeft: '4px solid #cf1322' }}>
-            <Statistic
-              title="Đợt nhắc nợ quá hạn đã gửi"
-              value={summary.overdueCount}
-              suffix="đợt"
-              prefix={<WarningOutlined />}
-              valueStyle={{ color: '#cf1322' }}
+        </>
+      ) : (
+        canSend && (
+          <Card
+            title="Phát hành thông báo & Nhắc hạn thanh toán"
+            style={{ borderTop: `3px solid ${PRIMARY_COLOR}` }}
+          >
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="Vai trò Quản lý (MANAGER) được quyền lập và phát hành thông báo tới cư dân. Lịch sử đối soát đã gửi chỉ hiển thị với Quản trị viên và Kế toán."
             />
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              style={{ backgroundColor: PRIMARY_COLOR }}
+              onClick={() => {
+                form.setFieldsValue({
+                  loaiThongBao: 'THONG_BAO_KY_THU',
+                  targetStatus: 'UNPAID_ONLY',
+                  phamViGui: 'TOAN_CHUNG_CU',
+                  billingCycleId: undefined,
+                  tieuDe: '',
+                  noiDung: '',
+                });
+                setIsModalOpen(true);
+              }}
+            >
+              Soạn & Gửi thông báo ngay
+            </Button>
           </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card style={{ borderLeft: '4px solid #2e7d32', backgroundColor: ACCENT_BG }}>
-            <Statistic
-              title="Tỷ lệ căn hộ đã đọc thông báo"
-              value={summary.readPercent}
-              suffix="%"
-              prefix={<CheckCircleOutlined />}
-              valueStyle={{ color: '#2e7d32' }}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      <Card title="Lịch sử thông báo & nhắc hạn đã gửi">
-        <Table
-          rowKey="id"
-          columns={columns}
-          dataSource={notifications}
-          loading={loading}
-          pagination={{ current: page, pageSize: 8, total, showSizeChanger: false, onChange: setPage }}
-          scroll={{ x: 960 }}
-        />
-      </Card>
-
+        )
+      )}
       <Modal
         title="Soạn & Phát hành thông báo tới cư dân"
         open={isModalOpen}
@@ -468,7 +507,7 @@ export default function NotificationsPage({ currentUser }) {
           </Space>
         </Form>
       </Modal>
-
+      {canViewHistory && (
       <Modal
         title="Chi tiết thông báo đã phát hành"
         open={Boolean(selectedNoti)}
@@ -508,6 +547,7 @@ export default function NotificationsPage({ currentUser }) {
           </Descriptions>
         )}
       </Modal>
+      )}
     </div>
   );
 }
