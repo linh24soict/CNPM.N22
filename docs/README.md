@@ -18,6 +18,7 @@ Introduction and objectives of the project.
 
 ## 4. API Documentation
 Backend API descriptions and usage instructions.
+- [S11: Đăng ký khoản thu tự nguyện và phân quyền](s11-voluntary-registration-rbac.md)
 
 ## 5. Testing
 - Test Plan
