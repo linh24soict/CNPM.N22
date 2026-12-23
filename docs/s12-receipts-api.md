@@ -12,3 +12,5 @@ All routes use /api/v1. ADMIN and ACCOUNTANT can access receipts across apartmen
 The receipt number is the identifier issued by S11. The detail route coexists with the S11 HTML route. There is no schema migration and the download regenerates the PDF from persisted records. PDFBox renders Vietnamese using the bundled DejaVu Sans font and its license in resources/fonts.
 
 Receipt, payment, apartment, building, confirmer, payable and billing period IDs are JSON strings. The list returns totalReceivedAmount across all filtered receipts before pagination. Each receipt contributes its full received amount once. Inspect allocations for the amount assigned to an individual fee or period.
+
+Receipt headers include householdHeadName from the household membership in effect on the issue date. The field is null without a uniquely identified household head. The PDF includes that name when present.

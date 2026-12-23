@@ -17,7 +17,8 @@ import org.springframework.stereotype.Repository;
 public class ReceiptRepository {
     public record Receipt(String receiptId, String receiptNumber, String paymentId, String apartmentId, String apartmentCode,
             String buildingId, String buildingName, BigDecimal receivedAmount, String source, String externalReference,
-            LocalDateTime receivedAt, LocalDateTime confirmedAt, LocalDateTime issuedAt, String confirmedBy, String confirmedById) {}
+            LocalDateTime receivedAt, LocalDateTime confirmedAt, LocalDateTime issuedAt, String confirmedBy, String confirmedById,
+            String householdHeadName) {}
     public record Allocation(String paymentItemId, String periodId, String periodCode, String periodName, String feeName,
             BigDecimal amount) {}
 
@@ -34,13 +35,22 @@ public class ReceiptRepository {
     private static final String SELECT = """
             SELECT r.id_bien_nhan,r.so_bien_nhan,t.id_thanh_toan,h.id_can_ho,h.ma_can_ho,b.id_toa,b.ten_toa,t.so_tien_thuc_nhan,
                    t.nguon_giao_dich,t.ma_giao_dich_ngoai,t.nhan_luc,t.xac_nhan_luc,r.phat_hanh_luc,u.ten_dang_nhap,
-                   u.id_tai_khoan
+                   u.id_tai_khoan,
+                   (SELECT MAX(p.ho_ten)
+                    FROM HO_GIA_DINH ho JOIN THANH_VIEN_HO m ON m.id_ho=ho.id_ho
+                    JOIN CA_NHAN p ON p.id_ca_nhan=m.id_ca_nhan
+                    WHERE ho.id_can_ho=h.id_can_ho AND m.la_chu_ho=TRUE
+                      AND ho.tu_ngay<=DATE(r.phat_hanh_luc)
+                      AND (ho.den_ngay IS NULL OR ho.den_ngay>DATE(r.phat_hanh_luc))
+                      AND m.tu_ngay<=DATE(r.phat_hanh_luc)
+                      AND (m.den_ngay IS NULL OR m.den_ngay>DATE(r.phat_hanh_luc))
+                    HAVING COUNT(DISTINCT m.id_ca_nhan)=1) AS household_head_name
             """ + FROM;
     private static final RowMapper<Receipt> RECEIPT = (rs, row) -> new Receipt(
             rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
             rs.getString(6), rs.getString(7), rs.getBigDecimal(8), rs.getString(9), rs.getString(10),
             rs.getObject(11, LocalDateTime.class), rs.getObject(12, LocalDateTime.class),
-            rs.getObject(13, LocalDateTime.class), rs.getString(14), rs.getString(15));
+            rs.getObject(13, LocalDateTime.class), rs.getString(14), rs.getString(15), rs.getString(16));
     private static final String ACCESS = """
              AND EXISTS (SELECT 1 FROM QUYEN_CAN_HO q WHERE q.id_can_ho=h.id_can_ho
                    AND q.id_tai_khoan=:accountId AND q.cap_luc<=CURRENT_TIMESTAMP

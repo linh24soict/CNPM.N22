@@ -66,6 +66,9 @@ public class ReceiptService {
                 "Tiếp nhận: " + r.receivedAt(),
                 "Xác nhận: " + r.confirmedAt() + " • " + r.confirmedBy(),
                 "Phát hành: " + r.issuedAt(), "", "Các khoản đã phân bổ"));
+        if (r.householdHeadName() != null) {
+            lines.add(3, "Chủ hộ: " + r.householdHeadName());
+        }
         for (Allocation allocation : details.allocations()) {
             lines.add(allocation.periodCode() + " — " + allocation.feeName() + " — "
                     + allocation.amount().toPlainString() + " VND");
