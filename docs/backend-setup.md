@@ -27,11 +27,12 @@ backend/src/main/resources/db/
 │   ├── V1__create_tables.sql
 │   ├── V2__create_procedures_and_triggers.sql
 │   ├── V3__add_auth_sessions.sql
-│   ├── V4__enforce_unique_account_contact_email.sql
+│   ├── V4__add_fee_tiers.sql
 │   ├── V5__add_building_apartment_details.sql
-│   ├── V6__add_fee_tiers.sql
-│   ├── V7__support_accounting_payment_reconciliation.sql
-│   └── V8__round_fees_to_dong_or_thousand.sql
+│   ├── V6__add_resident_profile_fields.sql
+│   ├── V7__index_residency_history_by_effective_date.sql
+│   ├── V8__round_fees_to_dong_or_thousand.sql
+│   └── V9__support_accounting_payment_reconciliation.sql
 └── seeds/
     └── R__seed_initial_data.sql
 ```
@@ -91,7 +92,7 @@ Spring MVC request errors use the standard Problem Details response. Align the a
 
 ## Fee APIs — S04 / S05
 
-The fee endpoints use the `/api` prefix. All fee prices and periods are managed against the MySQL schema created by Flyway, including `V6__add_fee_tiers.sql`.
+The fee endpoints use the `/api` prefix. All fee prices and periods are managed against the MySQL schema created by Flyway, including `V4__add_fee_tiers.sql`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
