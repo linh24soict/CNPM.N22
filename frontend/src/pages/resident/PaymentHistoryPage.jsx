@@ -1,4 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import axiosClient from '../../api/axiosClient';
+import feeApi from '../../api/feeApi';
+import propertyApi from '../../api/propertyApi';
+import React, { useState, useEffect } from 'react';
 import {
   Card,
   Row,
@@ -7,6 +10,7 @@ import {
   Tag,
   Button,
   Select,
+  Input,
   Space,
   Typography,
   Statistic,
@@ -33,131 +37,28 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 // Danh sách căn hộ cư dân được cấp quyền qua QUYEN_CAN_HO (đồng bộ S04-S13)
-const RESIDENT_APARTMENTS = [
-  {
-    id: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    dienTich: 85.5,
-  },
-  {
-    id: '1003',
-    maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Lê Hoàng Nam',
-    dienTich: 110.0,
-  },
-];
-
-// US12: Danh sách biên nhận / chứng từ đã được Kế toán xác nhận (DA_XAC_NHAN)
-const CONFIRMED_RECEIPTS = [
-  {
-    id: '6001',
-    soBienNhan: 'BN-20261125-001',
-    maGiaoDich: 'GD-20261125-001',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    tenKhoanThu: 'Phí dịch vụ chung cư',
-    canCuTinh: '85.5 m² × 10.500 đ/m² (Làm tròn 1.000đ)',
-    soTienThucNhan: 898000,
-    phuongThuc: 'Chuyển khoản ngân hàng (Vietcombank)',
-    maThamChieuNganHang: 'FT2632911450',
-    ngayThanhToan: '2026-11-25 14:20:00',
-    ngayXacNhan: '2026-11-25 16:05:00',
-    keToanXacNhan: 'Trần Thị Kế Toán',
-    ghiChu: 'Đã đối soát khớp sao kê ngân hàng VCB ngày 25/11/2026.',
-  },
-  {
-    id: '6002',
-    soBienNhan: 'BN-20261126-004',
-    maGiaoDich: 'GD-20261126-004',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    tenKhoanThu: 'Phí quản lý chung cư',
-    canCuTinh: '85.5 m² × 7.000 đ/m² (Làm tròn 1.000đ)',
-    soTienThucNhan: 599000,
-    phuongThuc: 'Chuyển khoản ngân hàng (Vietcombank)',
-    maThamChieuNganHang: 'FT2633018892',
-    ngayThanhToan: '2026-11-26 09:10:00',
-    ngayXacNhan: '2026-11-26 11:30:00',
-    keToanXacNhan: 'Trần Thị Kế Toán',
-    ghiChu: 'Hoàn tất phí quản lý kỳ tháng 11/2026.',
-  },
-  {
-    id: '6003',
-    soBienNhan: 'BN-20261212-009',
-    maGiaoDich: 'GD-20261212-009',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    tenKhoanThu: 'Phí quản lý chung cư (Đợt 1)',
-    canCuTinh: 'Thanh toán đợt 1 / 599.000 đ',
-    soTienThucNhan: 299000,
-    phuongThuc: 'Chuyển khoản ngân hàng (MBBank)',
-    maThamChieuNganHang: 'FT2634609912',
-    ngayThanhToan: '2026-12-12 09:45:00',
-    ngayXacNhan: '2026-12-12 14:15:00',
-    keToanXacNhan: 'Trần Thị Kế Toán',
-    ghiChu: 'Xác nhận thu đợt 1 phí quản lý tháng 12/2026.',
-  },
-  {
-    id: '6004',
-    soBienNhan: 'BN-20261128-012',
-    maGiaoDich: 'GD-20261128-012',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Lê Hoàng Nam',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    tenKhoanThu: 'Phí dịch vụ & Quản lý chung cư (Đợt 1)',
-    canCuTinh: '110.0 m² (Đợt 1 kỳ T11/2026)',
-    soTienThucNhan: 1500000,
-    phuongThuc: 'Chuyển khoản ngân hàng (Techcombank)',
-    maThamChieuNganHang: 'FT2633277410',
-    ngayThanhToan: '2026-11-28 16:40:00',
-    ngayXacNhan: '2026-11-29 08:30:00',
-    keToanXacNhan: 'Trần Thị Kế Toán',
-    ghiChu: 'Xác nhận đợt 1 kỳ tháng 11/2026 căn hộ B-205.',
-  },
-  {
-    id: '6005',
-    soBienNhan: 'BN-20261210-016',
-    maGiaoDich: 'GD-20261210-016',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Lê Hoàng Nam',
-    kyThuId: '302',
-    maKy: 'DOT-2026-Q4',
-    tenKy: 'Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026',
-    tenKhoanThu: 'Quỹ vì người nghèo & Biển đảo (Tự nguyện)',
-    canCuTinh: 'Đóng góp tự nguyện theo đợt vận động',
-    soTienThucNhan: 500000,
-    phuongThuc: 'Nộp tiền mặt tại quầy BQL',
-    maThamChieuNganHang: 'PT-TM-20261210',
-    ngayThanhToan: '2026-12-10 10:15:00',
-    ngayXacNhan: '2026-12-10 10:20:00',
-    keToanXacNhan: 'Trần Thị Kế Toán',
-    ghiChu: 'Hộ gia đình ủng hộ quỹ tự nguyện.',
-  },
-];
+function toReceipt(item) {
+  return {
+    id: item.receiptId,
+    soBienNhan: item.receiptNumber,
+    maCanHo: item.apartmentCode,
+    tenToaNha: item.buildingName,
+    soTienThucNhan: item.receivedAmount,
+    nguonGiaoDich: item.source,
+    maGiaoDichNgoai: item.externalReference,
+    nhanLuc: item.receivedAt,
+    xacNhanLuc: item.confirmedAt,
+    phatHanhLuc: item.issuedAt,
+    nguoiXacNhan: item.confirmedBy,
+    allocations: (item.allocations || []).map((allocation) => ({
+      khoanNopId: allocation.paymentItemId,
+      tenKy: allocation.periodName,
+      maKy: allocation.periodCode,
+      tenKhoanThu: allocation.feeName,
+      soTienPhanBo: allocation.amount,
+    })),
+  };
+}
 
 function formatVND(val) {
   return `${Number(val || 0).toLocaleString('vi-VN')} đ`;
@@ -168,165 +69,116 @@ const PAYMENT_SOURCE_LABELS = {
   VI_DIEN_TU: 'Ví điện tử',
 };
 export default function PaymentHistoryPage() {
-  const [selectedApartmentId, setSelectedApartmentId] = useState(
-    RESIDENT_APARTMENTS[0]?.id || '1001'
-  );
+  const [apartments, setApartments] = useState([]);
+  const [selectedApartmentId, setSelectedApartmentId] = useState(null);
   const [selectedPeriodId, setSelectedPeriodId] = useState('ALL');
+  const [keyword, setKeyword] = useState('');
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [activeReceipt, setActiveReceipt] = useState(null);
+  const selectedApartment = apartments.find((a) => String(a.apartmentId) === selectedApartmentId);
 
-  const selectedApartment = useMemo(
-    () =>
-      RESIDENT_APARTMENTS.find((a) => a.id === selectedApartmentId) ||
-      RESIDENT_APARTMENTS[0] ||
-      null,
-    [selectedApartmentId]
-  );
+  useEffect(() => {
+    let active = true;
+    Promise.all([propertyApi.getApartments({ page: 1, size: 100 }), feeApi.getMyPayables()])
+      .then(([properties, payables]) => {
+        if (!active) return;
+        const periodsByApartment = new Map(
+          (payables.data?.apartments || []).map((item) => [String(item.apartmentId), item.periods])
+        );
+        const items = (properties.data?.items || []).map((apartment) => ({
+          apartmentId: String(apartment.id),
+          apartmentCode: apartment.code,
+          periods: periodsByApartment.get(String(apartment.id)) || [],
+        }));
+        setApartments(items);
+        setSelectedApartmentId(items[0]?.apartmentId || null);
+      })
+      .catch((error) => {
+        if (active) message.error(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
-  const filteredReceipts = useMemo(() => {
-    return CONFIRMED_RECEIPTS.filter((r) => {
-      const matchApt = r.canHoId === selectedApartmentId;
-      const matchPeriod =
-  selectedPeriodId === 'ALL' ||
-  (r.allocations || []).some((item) => item.kyThuId === selectedPeriodId);
-      return matchApt && matchPeriod;
+  useEffect(() => {
+    if (!selectedApartmentId) return;
+    let active = true;
+    setLoading(true);
+    setResult(null);
+    axiosClient.get('/v1/receipts', {
+      params: {
+        apartmentId: selectedApartmentId,
+        periodId: selectedPeriodId === 'ALL' ? undefined : selectedPeriodId,
+        keyword,
+        page,
+        size: 8,
+      },
+    }).then(({ data }) => {
+      if (active) setResult(data);
+    }).catch((error) => {
+      if (active) message.error(error.message);
+    }).finally(() => {
+      if (active) setLoading(false);
     });
-  }, [selectedApartmentId, selectedPeriodId]);
+    return () => { active = false; };
+  }, [selectedApartmentId, selectedPeriodId, keyword, page]);
 
-  const summary = useMemo(() => {
-    const totalAmount = filteredReceipts.reduce((sum, r) => sum + r.soTienThucNhan, 0);
-    return {
-      count: filteredReceipts.length,
-      totalAmount,
-    };
-  }, [filteredReceipts]);
+  const filteredReceipts = (result?.items || []).map(toReceipt);
+  const summary = {
+    count: result?.pagination?.totalItems || 0,
+    totalAmount: result?.totalReceivedAmount || 0,
+  };
 
-  // Mở cửa sổ in mẫu phiếu thu / biên nhận điện tử chuẩn A5/A4
-  // Tải biên nhận PDF từ Backend (GET /api/v1/receipts/{number}/download)
-  const handleDownloadReceiptFile = async (receipt) => {
+  const openReceipt = async (receipt) => {
     try {
-      const pdfPlaceholder = `%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n% BlueMoon Receipt: ${receipt.soBienNhan} - ${formatVND(receipt.soTienThucNhan)}`;
-      const blob = new Blob([pdfPlaceholder], { type: 'application/pdf' });
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `receipt-${receipt.soBienNhan}.pdf`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      message.success(`Đã tải biên nhận receipt-${receipt.soBienNhan}.pdf`);
-    } catch (err) {
-      message.error(err?.response?.data?.message || 'Không thể tải tệp PDF biên nhận');
+      const { data } = await axiosClient.get('/v1/receipts/' + encodeURIComponent(receipt.soBienNhan) + '/details');
+      setActiveReceipt(toReceipt({ ...data.receipt, allocations: data.allocations }));
+    } catch (error) {
+      message.error(error.message);
     }
   };
 
-  // Mở cửa sổ in mẫu phiếu thu / biên nhận điện tử (render đủ danh sách phân bổ)
-  const handlePrintReceipt = (receipt) => {
-    const printWin = window.open('', '_blank', 'width=840,height=720');
-    if (!printWin) {
-      message.warning('Trình duyệt đang chặn cửa sổ bật lên (Popup). Vui lòng cho phép mở cửa sổ in.');
+  const handleDownloadReceiptFile = async (receipt) => {
+    try {
+      const blob = await axiosClient.get('/v1/receipts/' + encodeURIComponent(receipt.soBienNhan) + '/download', {
+        responseType: 'blob',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'receipt-' + receipt.soBienNhan + '.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      message.error(error.message || 'Không thể tải tệp PDF biên nhận');
+    }
+  };
+
+  const handlePrintReceipt = async (receipt) => {
+    const preview = window.open('', '_blank');
+    if (!preview) {
+      message.error('Hãy cho phép cửa sổ bật lên để mở bản in');
       return;
     }
+    try {
+      preview.opener = null;
+      const blob = await axiosClient.get('/v1/receipts/' + encodeURIComponent(receipt.soBienNhan) + '/download', {
+        responseType: 'blob',
+      });
+      const url = URL.createObjectURL(blob);
+      preview.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      preview.close();
+      message.error(error.message || 'Không thể mở bản in');
+    }
+  };
 
-    const sourceLabel =
-      PAYMENT_SOURCE_LABELS[receipt.nguonGiaoDich] || receipt.nguonGiaoDich || 'Chuyển khoản';
-
-    const allocationRowsHtml = (receipt.allocations || [])
-      .map(
-        (item, idx) => `
-        <tr>
-          <td style="text-align:center;">${idx + 1}</td>
-          <td>${item.tenKy} (${item.maKy})</td>
-          <td><b>${item.tenKhoanThu}</b></td>
-          <td style="text-align:right; font-weight:600;">${formatVND(item.soTienPhanBo)}</td>
-        </tr>`
-      )
-      .join('');
-
-    const htmlContent = `<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <title>Biên nhận thanh toán - ${receipt.soBienNhan}</title>
-  <style>
-    body { font-family: 'Segoe UI', Arial, sans-serif; color: #111827; padding: 32px; }
-    .box { max-width: 720px; margin: 0 auto; border: 2px solid #16332e; border-radius: 10px; padding: 28px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #16332e; padding-bottom: 16px; }
-    .brand { color: #16332e; font-size: 20px; font-weight: 700; margin: 0; }
-    .sub { color: #4b5563; font-size: 13px; margin-top: 4px; }
-    .title { text-align: center; margin: 20px 0; }
-    .title h2 { color: #16332e; margin: 0; font-size: 22px; }
-    .title p { margin: 6px 0 0; color: #374151; font-size: 13px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-    th, td { padding: 9px 11px; border: 1px solid #d1d5db; font-size: 13.5px; }
-    th { background: #e6f4ea; color: #16332e; text-align: left; }
-    td.label { width: 35%; background: #f9fafb; font-weight: 600; color: #374151; }
-    .amount { font-size: 16px; font-weight: 700; color: #16332e; }
-    .badge { display: inline-block; padding: 4px 10px; background: #e6f4ea; color: #16332e; border: 1px solid #86efac; border-radius: 4px; font-weight: 600; font-size: 12px; }
-    .sign { display: flex; justify-content: space-between; margin-top: 32px; text-align: center; font-size: 13px; }
-    .sign div { width: 45%; }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <div class="header">
-      <div>
-        <p class="brand">BAN QUẢN LÝ CHUNG CƯ BLUEMOON</p>
-        <p class="sub">Hệ thống Quản lý Thu phí & Dịch vụ Cư dân</p>
-      </div>
-      <div style="text-align: right;">
-        <span class="badge">ĐÃ XÁC NHẬN (DA_XAC_NHAN)</span>
-        <p class="sub">Số biên nhận: <b>${receipt.soBienNhan}</b></p>
-      </div>
-    </div>
-
-    <div class="title">
-      <h2>BIÊN NHẬN THANH TOÁN ĐIỆN TỬ</h2>
-      <p>Ngày phát hành: ${receipt.phatHanhLuc}</p>
-    </div>
-
-    <table>
-      <tr><td class="label">Căn hộ / Tòa nhà</td><td><b>${receipt.maCanHo}</b> (${receipt.tenToaNha})</td></tr>
-      <tr><td class="label">Chủ hộ / Đại diện</td><td>${receipt.chuHo}</td></tr>
-      <tr><td class="label">Hình thức thanh toán</td><td>${sourceLabel}</td></tr>
-      <tr><td class="label">Mã tham chiếu giao dịch</td><td>${receipt.maGiaoDichNgoai || '—'}</td></tr>
-      <tr><td class="label">Thời gian nhận tiền</td><td>${receipt.nhanLuc}</td></tr>
-      <tr><td class="label">Thời gian xác nhận</td><td>${receipt.xacNhanLuc}</td></tr>
-      <tr><td class="label">Tổng tiền thực nhận</td><td class="amount">${formatVND(receipt.soTienThucNhan)}</td></tr>
-    </table>
-
-    <h4 style="margin: 18px 0 6px; color: #16332e;">Chi tiết các khoản thu được phân bổ</h4>
-    <table>
-      <thead>
-        <tr>
-          <th style="width:45px; text-align:center;">STT</th>
-          <th>Kỳ thu</th>
-          <th>Khoản phí</th>
-          <th style="text-align:right;">Số tiền phân bổ</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${allocationRowsHtml}
-      </tbody>
-    </table>
-
-    <div class="sign">
-      <div>
-        <b>ĐẠI DIỆN CƯ DÂN</b>
-        <p style="color:#6b7280; margin-top:40px;">(Tra cứu trên Cổng cư dân BlueMoon)</p>
-      </div>
-      <div>
-        <b>KẾ TOÁN XÁC NHẬN</b>
-        <p style="color:#16332e; font-weight:600; margin-top:40px;">${receipt.nguoiXacNhan || 'Ban Quản Lý'}</p>
-      </div>
-    </div>
-  </div>
-  <script>window.onload = function() { window.print(); };</script>
-</body>
-</html>`;
-
-   const columns = [
+  const columns = [
     {
       title: 'Số biên nhận',
       dataIndex: 'soBienNhan',
@@ -405,7 +257,7 @@ export default function PaymentHistoryPage() {
       fixed: 'right',
       render: (_, rec) => (
         <Space size={4}>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => setActiveReceipt(rec)}>
+          <Button size="small" icon={<EyeOutlined />} onClick={() => openReceipt(rec)}>
             Xem
           </Button>
           <Button
@@ -458,7 +310,7 @@ export default function PaymentHistoryPage() {
     },
   ];
 
-  if (!selectedApartment) {
+  if (!selectedApartment && !loading) {
     return (
       <Card style={{ marginTop: 16 }}>
         <Empty description="Tài khoản chưa được cấp quyền truy cập căn hộ nào (QUYEN_CAN_HO)." />
@@ -489,26 +341,29 @@ export default function PaymentHistoryPage() {
 
         <Space wrap>
 
+          <Input.Search maxLength={100} placeholder="Tìm biên nhận" allowClear
+            onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} />
           <HomeOutlined style={{ color: PRIMARY_COLOR }} />
           <Text strong>Căn hộ:</Text>
           <Select
             style={{ width: 220 }}
             value={selectedApartmentId}
-            onChange={setSelectedApartmentId}
-            options={RESIDENT_APARTMENTS.map((a) => ({
-              label: `${a.maCanHo} (${a.tenToaNha} · ${a.dienTich} m²)`,
-              value: a.id,
+            onChange={(id) => { setSelectedApartmentId(id); setSelectedPeriodId('ALL'); setPage(1); }}
+            options={apartments.map((a) => ({
+              label: `${a.apartmentCode}`,
+              value: String(a.apartmentId),
             }))}
           />
           <Select
             style={{ width: 220 }}
             value={selectedPeriodId}
-            onChange={setSelectedPeriodId}
+            onChange={(id) => { setSelectedPeriodId(id); setPage(1); }}
             options={[
               { value: 'ALL', label: 'Tất cả kỳ thu & đợt vận động' },
-              { value: '301', label: 'Kỳ thu phí tháng 12/2026 (KT-2026-12)' },
-              { value: '300', label: 'Kỳ thu phí tháng 11/2026 (KT-2026-11)' },
-              { value: '302', label: 'Đợt vận động Quỹ Vì người nghèo 2026' },
+              ...(selectedApartment?.periods || []).map((period) => ({
+                value: String(period.periodId),
+                label: period.periodName || period.periodCode,
+              })),
             ]}
           />
         </Space>
@@ -518,7 +373,7 @@ export default function PaymentHistoryPage() {
         <Col xs={24} sm={12}>
           <Card style={{ borderLeft: `4px solid ${PRIMARY_COLOR}`, backgroundColor: ACCENT_BG }}>
             <Statistic
-              title={`Số lượng biên nhận hợp lệ (${selectedApartment.maCanHo})`}
+              title={`Số lượng biên nhận hợp lệ (${selectedApartment?.apartmentCode})`}
               value={summary.count}
               suffix="biên nhận"
               prefix={<FileDoneOutlined />}
@@ -539,12 +394,13 @@ export default function PaymentHistoryPage() {
         </Col>
       </Row>
 
-      <Card title={`Danh sách biên nhận đã xác nhận — Căn hộ ${selectedApartment.maCanHo}`}>
+      <Card title={`Danh sách biên nhận đã xác nhận — Căn hộ ${selectedApartment?.apartmentCode}`}>
 <Table
   rowKey="id"
   columns={columns}
   dataSource={filteredReceipts}
-  pagination={{ pageSize: 8, showTotal: (t) => `Tổng ${t} biên nhận` }}
+  loading={loading}
+  pagination={{ current: page, pageSize: 8, total: summary.count, onChange: setPage, showSizeChanger: false }}
   scroll={{ x: 1240 }}
 />
       </Card>
@@ -591,7 +447,7 @@ export default function PaymentHistoryPage() {
                 </Text>
               </Descriptions.Item>
               <Descriptions.Item label="Căn hộ & Chủ hộ">
-                {activeReceipt.maCanHo} ({activeReceipt.tenToaNha}) — {activeReceipt.chuHo}
+                {activeReceipt.maCanHo} ({activeReceipt.tenToaNha})
               </Descriptions.Item>
               <Descriptions.Item label="Nguồn giao dịch">
                 {PAYMENT_SOURCE_LABELS[activeReceipt.nguonGiaoDich] ||
@@ -662,4 +518,4 @@ export default function PaymentHistoryPage() {
       </Modal>
     </div>
   );
-}}
+}

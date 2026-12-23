@@ -24,14 +24,11 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
-<<<<<<< HEAD
 import PaymentHistoryPage from '../pages/resident/PaymentHistoryPage';
 import FeeReportsPage from '../pages/s13/FeeReportsPage';
-=======
 import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
 import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
->>>>>>> 220ba50988a602889750500fab0bb89cb2f4b016
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -202,14 +199,6 @@ export default function MainLayout({ user, onLogout, children }) {
               <UserManagementPage />
             ) : selectedKey === 'uc01-buildings' ? (
               <BuildingApartmentPage currentUser={currentUser} />
-<<<<<<< HEAD
-            ) : selectedKey === 'uc17-profile' ? (
-              <ResidentApartmentPage />
-            ) : selectedKey === 'uc12-history' ? (
-              <PaymentHistoryPage />
-            ) : selectedKey === 'uc13-reports' ? (
-              <FeeReportsPage currentUser={currentUser} />
-=======
             ) : selectedKey === 'uc02-03-residents' ? (
               <ResidentsResidencyPage currentUser={currentUser} />
             ) : selectedKey === 'uc04-06-fees' ? (
@@ -218,7 +207,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <ResidentFeesPage currentUser={currentUser} />
             ) : selectedKey === 'uc17-profile' ? (
               <ResidentApartmentPage currentUser={currentUser} />
->>>>>>> 220ba50988a602889750500fab0bb89cb2f4b016
+            ) : selectedKey === 'uc12-history' ? (
+              <PaymentHistoryPage />
+            ) : selectedKey === 'uc13-reports' ? (
+              <FeeReportsPage currentUser={currentUser} />
             ) : (
               children
             )}
