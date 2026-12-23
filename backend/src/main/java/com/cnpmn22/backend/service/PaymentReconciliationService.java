@@ -1,13 +1,18 @@
 package com.cnpmn22.backend.service;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -23,14 +28,30 @@ import com.cnpmn22.backend.repository.PaymentReconciliationRepository.Evidence;
 @Service
 public class PaymentReconciliationService {
     private static final List<String> SOURCES = List.of("CHUYEN_KHOAN", "TIEN_MAT", "VI_DIEN_TU");
+    private static final int CONFIRM_MAX_ATTEMPTS = 3;
+    private static final long[] CONFIRM_BACKOFF_MILLIS = {100L, 250L};
     private final PaymentReconciliationRepository repository;
+    private final TransactionTemplate confirmationTransaction;
 
-    public PaymentReconciliationService(PaymentReconciliationRepository repository) {
+    @Autowired
+    public PaymentReconciliationService(PaymentReconciliationRepository repository,
+            PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.confirmationTransaction = new TransactionTemplate(transactionManager);
+        this.confirmationTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    @Transactional
+    /** Constructor for isolated unit tests that call the service without a Spring transaction proxy. */
+    public PaymentReconciliationService(PaymentReconciliationRepository repository) {
+        this.repository = repository;
+        this.confirmationTransaction = null;
+    }
+
     public PaymentEvidenceResponse submit(PaymentEvidenceRequest request, long accountId) {
+        return retryInNewTransaction(() -> submitOnce(request, accountId));
+    }
+
+    private PaymentEvidenceResponse submitOnce(PaymentEvidenceRequest request, long accountId) {
         String source = request.transactionSource().trim().toUpperCase(Locale.ROOT);
         String externalId = trimToNull(request.externalTransactionId());
         if (!SOURCES.contains(source)) {
@@ -80,8 +101,12 @@ public class PaymentReconciliationService {
         return new PaymentReconciliationDetailResponse(evidence, openPayables);
     }
 
-    @Transactional
     public PaymentReconciliationResponse confirm(long evidenceId, PaymentReconciliationRequest request,
+            long accountantId) {
+        return retryInNewTransaction(() -> confirmOnce(evidenceId, request, accountantId));
+    }
+
+    private PaymentReconciliationResponse confirmOnce(long evidenceId, PaymentReconciliationRequest request,
             long accountantId) {
         Evidence evidence = repository.findEvidenceForUpdate(evidenceId);
         if (evidence == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy minh chứng");
@@ -143,8 +168,34 @@ public class PaymentReconciliationService {
                 LocalDateTime.now());
     }
 
-    @Transactional
+    private boolean isMysqlDeadlock(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException && sqlException.getErrorCode() == 1213) {
+                return true;
+            }
+            if (cause.getCause() == cause) break;
+        }
+        return false;
+    }
+
+    private void pauseBeforeRetry(int completedAttempt, RuntimeException originalException) {
+        try {
+            Thread.sleep(CONFIRM_BACKOFF_MILLIS[completedAttempt - 1]);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            originalException.addSuppressed(interrupted);
+            throw originalException;
+        }
+    }
+
     public void reject(long evidenceId, String reason, long accountantId) {
+        retryInNewTransaction(() -> {
+            rejectOnce(evidenceId, reason, accountantId);
+            return null;
+        });
+    }
+
+    private void rejectOnce(long evidenceId, String reason, long accountantId) {
         Evidence evidence = repository.findEvidenceForUpdate(evidenceId);
         if (evidence == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy minh chứng");
         if (!"CHO_DOI_SOAT".equals(evidence.status())) {
@@ -154,6 +205,19 @@ public class PaymentReconciliationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Minh chứng vừa được xử lý bởi kế toán khác");
         }
         repository.logRejection(accountantId, evidenceId, reason.trim());
+    }
+
+    private <T> T retryInNewTransaction(java.util.function.Supplier<T> operation) {
+        for (int attempt = 1; attempt <= CONFIRM_MAX_ATTEMPTS; attempt++) {
+            try {
+                if (confirmationTransaction == null) return operation.get();
+                return confirmationTransaction.execute(status -> operation.get());
+            } catch (RuntimeException exception) {
+                if (!isMysqlDeadlock(exception) || attempt == CONFIRM_MAX_ATTEMPTS) throw exception;
+                pauseBeforeRetry(attempt, exception);
+            }
+        }
+        throw new IllegalStateException("Unreachable reconciliation retry state");
     }
 
     @Transactional(readOnly = true)
