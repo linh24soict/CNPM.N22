@@ -98,7 +98,7 @@ class ResidencyIntegrationTests {
                 """.formatted(apartment, household, runId, today.minusDays(4)), admin);
         String secondId = field(second, "residentId");
         assertThat(call(200, "GET", "/households?apartmentId=" + apartment, null, admin))
-                .contains("\"headFullName\":\"Former Head\"", "\"memberCount\":2");
+                .contains("\"headFullName\":\"Former Head\"", "\"memberCount":2");
         String activeProfiles = "/residents?apartmentId=" + apartment + "&status=ACTIVE&size=1";
         assertThat(call(200, "GET", activeProfiles, null, admin))
                 .contains("Former Head", "\"totalItems\":2", "THUONG_TRU").doesNotContain("New Head");
@@ -126,7 +126,7 @@ class ResidencyIntegrationTests {
                 departure.formatted(secondId, apartment, today.minusDays(1), ""), admin);
         call(201, "POST", "/residency-changes",
                 departure.formatted(secondId, apartment, today.minusDays(1), ",\"replacementHeadId\":" + firstId), admin);
-        assertThat(call(200, "GET", "/residents/" + firstId, null, admin)).contains("\"isHead\":true");
+        assertThat(call(200, "GET", "/residents/" + firstId, null, admin)).contains("\"isHead":true");
         assertThat(call(200, "GET", "/residents/" + secondId, null, admin)).contains("\"status\":\"INACTIVE\"");
         call(201, "POST", "/residency-changes", """
                 {"residentId":%s,"apartmentId":%s,"changeType":"UPDATE_MEMBER","effectiveDate":"%s",
@@ -189,7 +189,7 @@ class ResidencyIntegrationTests {
         call(409, "POST", owners, """
                 {"personId":%s,"replacesOwnershipId":%s,"startDate":"%s"}
                 """.formatted(coOwnerPerson, firstId, today), manager);
-        assertThat(call(200, "GET", owners + "/" + firstId, null, manager)).contains("\"status\":\"ACTIVE\"");
+        assertThat(call(200, "GET", owners + "/" + firstId, null, manager)).contains("\"status":"ACTIVE"");
 
         String transfer = call(201, "POST", owners, """
                 {"person":{"fullName":"New Owner","nationalId":"OWN-C-%s"},
@@ -197,7 +197,7 @@ class ResidencyIntegrationTests {
                 """.formatted(runId, firstId, today), manager);
         assertThat(transfer).contains("New Owner", "\"status\":\"ACTIVE\"");
         assertThat(call(200, "GET", owners + "/" + firstId, null, manager))
-                .contains("First Owner", "\"status\":\"ENDED\"");
+                .contains("First Owner", "\"status":"ENDED\"");
         assertThat(call(200, "GET", owners + "?asOf=" + today, null, manager))
                 .contains("Co Owner", "New Owner").doesNotContain("First Owner");
         assertThat(call(200, "GET", owners + "?asOf=" + today.minusDays(1), null, manager))
@@ -327,7 +327,7 @@ class ResidencyIntegrationTests {
                     """, payable, account);
         }
         assertThat(call(200, "GET", history + "&status=PENDING_CONFIRM", null, resident))
-                .contains("\"totalItems\":1", "PENDING_CONFIRM", "\"amount\":null", "\"transactionAmount\":70")
+                .contains("\"totalItems\":1", "PENDING_CONFIRM", "\"amount":null", "\"transactionAmount\":70")
                 .doesNotContain("Pending transfer", "REJECTED");
         assertThat(call(200, "GET", history + "&status=REJECTED", null, resident))
                 .contains("\"totalItems\":1", "REJECTED", "\"receiptNumber\":null",
@@ -433,7 +433,7 @@ class ResidencyIntegrationTests {
         String batchId = field(batch, "batchId");
         assertThat(jdbc.queryForList("""
                 SELECT kenh_gui FROM GUI_THONG_BAO WHERE id_thong_bao=? AND id_can_ho=?
-                AND trang_thai_gui='SENT' AND gui_luc IS NOT NULL
+                  AND trang_thai_gui='SENT' AND gui_luc IS NOT NULL
                 """, String.class, batchId, apartments.getFirst())).containsExactly("IN_APP");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM GUI_THONG_BAO WHERE id_thong_bao=?",
                 Integer.class, batchId)).isEqualTo(1);
@@ -452,25 +452,27 @@ class ResidencyIntegrationTests {
         assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
                 .contains("\"updatedDeliveries\":0");
         assertThat(call(200, "GET", "/notifications/" + batchId, null, accountant))
-                .contains("\"readRecipientCount\":1", "\"readApartmentCount\":1");
+                .contains("\"readRecipientCount\":1", "\"readApartmentCount":1");
         assertThat(call(200, "GET", "/notifications/summary?billingCycleId=" + cycle, null, accountant))
                 .contains("\"batchCount\":1", "\"overdueBatchCount\":1", "\"targetApartmentCount\":1",
                         "\"readApartmentCount\":1");
         assertThat(call(200, "GET", "/me/notifications/" + batchId, null, eligible)).contains("\"read\":true");
-        call(404, "PATCH", "/me/notifications/99999999/read", null, eligible);
-        String apartmentBatch = field(call(201, "POST", "/notifications/billing", """
-                {"billingCycleId":%s,"channels":["IN_APP"],"targetStatus":"OVERDUE_ONLY","apartmentId":%s}
-                """.formatted(cycle, apartments.getFirst()), accountant), "batchId");
+        call(404, "PATCH", "/me/notifications/999999999/read", null, eligible);
+        jdbc.update("UPDATE QUYEN_CAN_HO SET thu_hoi_luc=NULL WHERE id_can_ho=?", apartments.get(2));
+        String scopedRequest = """
+                {"billingCycleId":%s,"channels":["IN_APP"],"targetStatus":"OVERDUE_ONLY",%s}
+                """;
+        String apartmentBatch = field(call(201, "POST", "/notifications/billing",
+                scopedRequest.formatted(cycle, "\"apartmentId\":" + apartments.getFirst()), accountant), "batchId");
         assertThat(jdbc.queryForList("SELECT id_can_ho FROM GUI_THONG_BAO WHERE id_thong_bao=?",
                 Long.class, apartmentBatch)).containsExactly(apartments.getFirst());
-        String buildingBatch = field(call(201, "POST", "/notifications/billing", """
-                {"billingCycleId":%s,"channels":["IN_APP"],"targetStatus":"OVERDUE_ONLY","buildingId":%s}
-                """.formatted(cycle, secondBuilding), accountant), "batchId");
+        String buildingBatch = field(call(201, "POST", "/notifications/billing",
+                scopedRequest.formatted(cycle, "\"buildingId\":" + secondBuilding), accountant), "batchId");
         assertThat(jdbc.queryForList("SELECT id_can_ho FROM GUI_THONG_BAO WHERE id_thong_bao=?",
                 Long.class, buildingBatch)).containsExactly(apartments.get(2));
-        call(400, "POST", "/notifications/billing", """
-                {"billingCycleId":%s,"channels":["IN_APP"],"targetStatus":"OVERDUE_ONLY","buildingId":%s,"apartmentId":%s}
-                """.formatted(cycle, secondBuilding, apartments.getFirst()), accountant);
+        call(400, "POST", "/notifications/billing",
+                scopedRequest.formatted(cycle, "\"buildingId\":" + secondBuilding
+                        + ",\"apartmentId\":" + apartments.getFirst()), accountant);
         long residentAccount = jdbc.queryForObject("SELECT id_tai_khoan FROM TAI_KHOAN WHERE ten_dang_nhap=?",
                 Long.class, "billing.resident." + runId + ".0");
         jdbc.update("INSERT INTO QUYEN_CAN_HO(id_tai_khoan,id_can_ho,cap_luc) VALUES (?,?,CURRENT_TIMESTAMP)",
@@ -483,7 +485,7 @@ class ResidencyIntegrationTests {
                 .contains("\"totalItems\":1", "\"apartmentId\":\"" + apartments.get(2) + "\"", multiBatch)
                 .doesNotContain("\"apartmentId\":\"" + apartments.getFirst() + "\"");
         assertThat(call(200, "GET", inbox + "&apartmentId=" + apartments.get(1), null, eligible))
-                .contains("\"totalItems\":0");
+                .contains("\"totalItems":0");
         assertThat(call(200, "PATCH", "/me/notifications/" + multiBatch + "/read?apartmentId="
                 + apartments.get(2), null, eligible)).contains("\"updatedDeliveries\":1");
         assertThat(call(200, "GET", "/me/notifications/" + multiBatch + "?apartmentId=" + apartments.getFirst(),
@@ -518,7 +520,7 @@ class ResidencyIntegrationTests {
                 """.formatted(cycle), accountant);
         assertThat(noticeToOverdueApartments).contains("\"recipientCount\":2");
         assertThat(call(200, "GET", "/notifications/" + field(noticeToOverdueApartments, "batchId"), null, accountant))
-                .contains("\"type\":\"THONG_BAO_KY_THU\"");
+                .contains("\"type":"THONG_BAO_KY_THU\"");
         assertThat(jdbc.queryForObject("SELECT SUM(so_tien) FROM KHOAN_PHAI_NOP WHERE id_ky_thu=?",
                 java.math.BigDecimal.class, cycle)).isEqualByComparingTo("300");
         assertThat(jdbc.queryForObject("SELECT trang_thai FROM KY_THU WHERE id_ky_thu=?", String.class, cycle))
