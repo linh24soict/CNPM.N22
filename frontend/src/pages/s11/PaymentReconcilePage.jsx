@@ -583,7 +583,89 @@ export default function PaymentReconcilePage({ currentUser }) {
         width={760}
         destroyOnHidden
       >
-           {reviewRecord.trangThaiDoiSoat === 'CHO_DOI_SOAT' && canReconcile ? (
+        {reviewRecord && (
+          <>
+            <Row gutter={[16, 16]}>
+              <Col xs={24} md={13}>
+                <Descriptions bordered column={1} size="small">
+                  <Descriptions.Item label="Căn hộ / Chủ hộ">
+                    <Text strong>
+                      {reviewRecord.maCanHo} ({reviewRecord.tenToaNha})
+                    </Text>{' '}
+                    — {reviewRecord.chuHo}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Khoản phí">
+                    {reviewRecord.tenKhoanThu} ({reviewRecord.maKy})
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Nghĩa vụ phải nộp kỳ">
+                    {formatVND(reviewRecord.soTienPhaiNop)} (Còn nợ:{' '}
+                    <Text type="danger" strong>
+                      {formatVND(reviewRecord.soTienConNo)}
+                    </Text>
+                    )
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Số tiền cư dân khai báo">
+                    <Text strong style={{ fontSize: 15, color: PRIMARY_COLOR }}>
+                      {formatVND(reviewRecord.soTienKhaiBao)}
+                    </Text>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Nguồn & Mã bút toán">
+                    {PAYMENT_SOURCE_META[reviewRecord.nguonGiaoDich] || reviewRecord.nguonGiaoDich || reviewRecord.nganHangChuyen} —{' '}
+                    <Text code>{reviewRecord.maThamChieuNganHang || '—'}</Text>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Thời gian chuyển">
+                    {reviewRecord.ngayThanhToan}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Nội dung CK">
+                    {reviewRecord.noiDungChuyenKhoan}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Trạng thái hiện tại">
+                    {(() => {
+                      const cfg = RECONCILE_STATUS_META[reviewRecord.trangThaiDoiSoat] || {};
+                      return (
+                        <Tag icon={cfg.icon} color={cfg.color}>
+                          {cfg.label}
+                        </Tag>
+                      );
+                    })()}
+                  </Descriptions.Item>
+                  {reviewRecord.nguoiDuyet && (
+                    <Descriptions.Item label="Người xử lý">
+                      {reviewRecord.nguoiDuyet} ({reviewRecord.thoiGianDuyet})
+                    </Descriptions.Item>
+                  )}
+                  {reviewRecord.lyDoTuChoi && (
+                    <Descriptions.Item label="Lý do từ chối">
+                      <Text type="danger" strong>
+                        {reviewRecord.lyDoTuChoi}
+                      </Text>
+                    </Descriptions.Item>
+                  )}
+                </Descriptions>
+              </Col>
+
+              <Col xs={24} md={11}>
+                <Card
+                  size="small"
+                  title={`Ảnh biên lai (${reviewRecord.tenFileMinhChung})`}
+                  style={{ textAlign: 'center' }}
+                >
+                  <Image
+                    src={reviewRecord.anhMinhChungUrl || SAMPLE_RECEIPT_PREVIEW}
+                    alt="Chứng từ thanh toán"
+                    style={{ maxHeight: 240, borderRadius: 6 }}
+                  />
+                  <div style={{ marginTop: 8 }}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      Bấm vào ảnh để phóng to kiểm tra số bút toán
+                    </Text>
+                  </div>
+                </Card>
+              </Col>
+            </Row>
+
+            {reviewRecord.trangThaiDoiSoat === 'CHO_DOI_SOAT' && canReconcile ? (
+
            <>
              <Divider orientation="left">Xác nhận thực nhận & Phân bổ công nợ căn hộ</Divider>
              <Form form={approveForm} layout="vertical" onFinish={handleApproveTransaction}>
@@ -717,21 +799,21 @@ export default function PaymentReconcilePage({ currentUser }) {
            <div style={{ textAlign: 'right', marginTop: 16 }}>
              <Space>
                {reviewRecord.trangThaiDoiSoat === 'DA_CHAP_NHAN' && reviewRecord.receiptNumber && (
-                 <Button
-                   type="primary"
-                   style={{ backgroundColor: PRIMARY_COLOR }}
-                   onClick={() =>
-                     window.open(`http://localhost:8080/api/v1/receipts/${reviewRecord.receiptNumber}`, '_blank')
-                   }
-                 >
-                   Xem / In biên nhận ({reviewRecord.receiptNumber})
-                 </Button>
-               )}
-               <Button onClick={() => setReviewRecord(null)}>Đóng</Button>
-             </Space>
-           </div>
+                    <Button
+                      type="primary"
+                      style={{ backgroundColor: PRIMARY_COLOR }}
+                      onClick={() =>
+                        window.open(`http://localhost:8080/api/v1/receipts/${reviewRecord.receiptNumber}`, '_blank')
+                      }
+                    >
+                      Xem / In biên nhận ({reviewRecord.receiptNumber})
+                    </Button>
+                  )}
+                  <Button onClick={() => setReviewRecord(null)}>Đóng</Button>
+                </Space>
+              </div>
             )}
-          </>
+        </>
         )}
       </Modal>
 
