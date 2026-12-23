@@ -314,7 +314,10 @@ class ResidencyIntegrationTests {
                 .contains("\"totalItems\":1");
         call(403, "GET", "/notifications/" + batchId, null, eligible);
         assertThat(call(200, "GET", "/me/notifications?read=false", null, eligible))
-                .contains("\"batchId\":\"" + batchId + "\"", "\"read\":false");
+                .contains("\"batchId\":\"" + batchId + "\"", "\"read\":false",
+                        "Căn hộ: " + code + "-0", "Tổng khoản phải nộp: 100 đ", "Còn phải nộp: 100 đ",
+                        "Hạn nộp: " + today.minusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu")))
+                .doesNotContain("Căn hộ: " + code + "-1");
         assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
                 .contains("\"updatedDeliveries\":1");
         assertThat(call(200, "PATCH", "/me/notifications/" + batchId + "/read", null, eligible))
@@ -373,9 +376,16 @@ class ResidencyIntegrationTests {
         call(403, "GET", "/notifications?billingCycleId=" + cycle, null, manager);
         assertThat(closedReminder).contains("\"recipientCount\":2", "\"deliveryStatus\":\"SENT\"");
         String closedNotice = call(201, "POST", "/notifications/billing", """
-                {"billingCycleId":%s,"targetStatus":"ALL"}
+                {"billingCycleId":%s,"targetStatus":"ALL","message":"Thông báo thử"}
                 """.formatted(cycle), accountant);
         assertThat(closedNotice).contains("\"recipientCount\":3", "\"deliveryStatus\":\"SENT\"");
+        String closedNoticeId = field(closedNotice, "batchId");
+        assertThat(jdbc.queryForObject("""
+                SELECT MIN(noi_dung_gui) FROM GUI_THONG_BAO WHERE id_thong_bao=? AND id_can_ho=?
+                """, String.class, closedNoticeId, apartments.get(1)))
+                .contains("Thông báo thử", "Căn hộ: " + code + "-1", "Tổng khoản phải nộp: 100 đ", "Còn phải nộp: 0 đ");
+        assertThat(call(200, "GET", "/notifications/" + closedNoticeId, null, accountant))
+                .contains("Thông báo thử").doesNotContain("Còn phải nộp:");
         String noticeToOverdueApartments = call(201, "POST", "/notifications/billing", """
                 {"billingCycleId":%s,"type":"THONG_BAO_KY_THU","targetStatus":"OVERDUE_ONLY"}
                 """.formatted(cycle), accountant);

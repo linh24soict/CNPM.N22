@@ -26,7 +26,7 @@ public class NotificationInboxRepository {
             String accountId, String channel, String status, LocalDateTime sentAt, LocalDateTime readAt) {}
 
     private static final String NOTICE_COLUMNS = """
-            n.id_thong_bao,n.id_ky_thu,p.ma_ky,p.ten_ky,n.loai_thong_bao,n.tieu_de,n.noi_dung,
+            n.id_thong_bao,n.id_ky_thu,p.ma_ky,p.ten_ky,n.loai_thong_bao,n.tieu_de,%s,
             t.ten_dang_nhap,n.tao_luc
             """;
     private static final String NOTICE_TABLES = """
@@ -46,10 +46,10 @@ public class NotificationInboxRepository {
             JOIN CAN_HO h ON h.id_can_ho=g.id_can_ho
             WHERE
             """ + INBOX_SCOPE;
-    private static final String INBOX_SELECT = "SELECT " + NOTICE_COLUMNS + """
+    private static final String INBOX_SELECT = "SELECT " + NOTICE_COLUMNS.formatted("COALESCE(g.noi_dung_gui,n.noi_dung)") + """
             ,g.id_luot_gui,g.id_can_ho,h.ma_can_ho,g.doc_luc
             """ + INBOX_TABLES;
-    private static final String STAFF_SELECT = "SELECT " + NOTICE_COLUMNS + """
+    private static final String STAFF_SELECT = "SELECT " + NOTICE_COLUMNS.formatted("n.noi_dung") + """
             , COUNT(DISTINCT g.id_nguoi_nhan),COUNT(DISTINCT g.id_can_ho),
               COUNT(DISTINCT CASE WHEN g.doc_luc IS NOT NULL THEN g.id_nguoi_nhan END),
               COUNT(DISTINCT CASE WHEN g.doc_luc IS NOT NULL THEN g.id_can_ho END),

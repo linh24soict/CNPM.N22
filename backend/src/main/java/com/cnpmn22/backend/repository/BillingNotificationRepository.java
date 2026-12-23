@@ -1,5 +1,6 @@
 package com.cnpmn22.backend.repository;
 
+import java.math.BigDecimal;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,7 +15,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class BillingNotificationRepository {
     public record Cycle(String status, LocalDate dueDate, LocalDate today, boolean closed) {}
-    public record Recipient(long apartmentId, long accountId) {}
+    public record Recipient(long apartmentId, long accountId, String apartmentCode, BigDecimal billed, BigDecimal remaining) {}
+    public record Delivery(long apartmentId, long accountId, String message) {}
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
@@ -37,31 +39,37 @@ public class BillingNotificationRepository {
         String scopeFilter = "";
         if (buildingId != null) {
             parameters.addValue("buildingId", buildingId);
-            scopeFilter = " AND EXISTS (SELECT 1 FROM CAN_HO h WHERE h.id_can_ho=q.id_can_ho AND h.id_toa=:buildingId)";
+            scopeFilter = " AND h.id_toa=:buildingId";
         } else if (apartmentId != null) {
             parameters.addValue("apartmentId", apartmentId);
             scopeFilter = " AND q.id_can_ho=:apartmentId";
         }
-        String balanceFilter = unpaidOnly ? """
-                 AND k.so_tien > (SELECT COALESCE(SUM(p.so_tien_phan_bo), 0)
-                     FROM PHAN_BO_THANH_TOAN p WHERE p.id_khoan_nop=k.id_khoan_nop)
-                """ : "";
+        String balanceFilter = unpaidOnly ? " AND balance.remaining > 0" : "";
         return named.query("""
-                SELECT q.id_can_ho, q.id_tai_khoan
+                SELECT DISTINCT q.id_can_ho, q.id_tai_khoan, h.ma_can_ho, balance.billed, balance.remaining
                 FROM QUYEN_CAN_HO q
+                JOIN CAN_HO h ON h.id_can_ho=q.id_can_ho
                 JOIN TAI_KHOAN t ON t.id_tai_khoan=q.id_tai_khoan
                 JOIN CA_NHAN p ON p.id_ca_nhan=t.id_ca_nhan
+                JOIN (
+                    SELECT a.id_can_ho, SUM(k.so_tien) AS billed,
+                           SUM(GREATEST(k.so_tien - COALESCE((
+                               SELECT SUM(pb.so_tien_phan_bo) FROM PHAN_BO_THANH_TOAN pb
+                               WHERE pb.id_khoan_nop=k.id_khoan_nop
+                           ), 0), 0)) AS remaining
+                    FROM AP_DUNG_PHI a JOIN KHOAN_PHAI_NOP k ON k.id_ap_dung=a.id_ap_dung
+                    WHERE k.id_ky_thu=:cycleId
+                    GROUP BY a.id_can_ho
+                ) balance ON balance.id_can_ho=q.id_can_ho
                 WHERE q.cap_luc<=CURRENT_TIMESTAMP
                   AND (q.thu_hoi_luc IS NULL OR q.thu_hoi_luc>CURRENT_TIMESTAMP)
                   AND t.trang_thai='HOAT_DONG' AND p.xoa_luc IS NULL
                   AND EXISTS (SELECT 1 FROM TAI_KHOAN_VAI_TRO tv
                               JOIN VAI_TRO v ON v.id_vai_tro=tv.id_vai_tro
                               WHERE tv.id_tai_khoan=t.id_tai_khoan AND v.ma_vai_tro='CU_DAN')
-                  AND EXISTS (SELECT 1 FROM AP_DUNG_PHI a
-                              JOIN KHOAN_PHAI_NOP k ON k.id_ap_dung=a.id_ap_dung
-                              WHERE a.id_can_ho=q.id_can_ho AND k.id_ky_thu=:cycleId
-                """ + balanceFilter + ")" + scopeFilter + " ORDER BY q.id_can_ho,q.id_tai_khoan",
-                parameters, (rs, row) -> new Recipient(rs.getLong(1), rs.getLong(2)));
+                """ + balanceFilter + scopeFilter + " ORDER BY q.id_can_ho,q.id_tai_khoan",
+                parameters, (rs, row) -> new Recipient(rs.getLong(1), rs.getLong(2), rs.getString(3),
+                        rs.getBigDecimal(4), rs.getBigDecimal(5)));
     }
 
     public long create(long cycleId, long actorId, String type, String title, String message) {
@@ -81,15 +89,16 @@ public class BillingNotificationRepository {
         return Objects.requireNonNull(key.getKey()).longValue();
     }
 
-    public void deliverInApp(long batchId, List<Recipient> recipients) {
+    public void deliverInApp(long batchId, List<Delivery> deliveries) {
         jdbc.batchUpdate("""
-                INSERT INTO GUI_THONG_BAO(id_thong_bao,id_can_ho,id_nguoi_nhan,kenh_gui,dia_chi_nhan,trang_thai_gui,gui_luc)
-                VALUES (?,?,?,'IN_APP',?,'SENT',CURRENT_TIMESTAMP)
-                """, recipients, 200, (statement, recipient) -> {
+                INSERT INTO GUI_THONG_BAO(id_thong_bao,id_can_ho,id_nguoi_nhan,kenh_gui,dia_chi_nhan,trang_thai_gui,gui_luc,noi_dung_gui)
+                VALUES (?,?,?,'IN_APP',?,'SENT',CURRENT_TIMESTAMP,?)
+                """, deliveries, 200, (statement, delivery) -> {
             statement.setLong(1, batchId);
-            statement.setLong(2, recipient.apartmentId());
-            statement.setLong(3, recipient.accountId());
-            statement.setString(4, Long.toString(recipient.accountId()));
+            statement.setLong(2, delivery.apartmentId());
+            statement.setLong(3, delivery.accountId());
+            statement.setString(4, Long.toString(delivery.accountId()));
+            statement.setString(5, delivery.message());
         });
     }
 }

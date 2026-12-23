@@ -1,11 +1,16 @@
 package com.cnpmn22.backend.service;
 
 import com.cnpmn22.backend.repository.BillingNotificationRepository;
+import com.cnpmn22.backend.repository.BillingNotificationRepository.Delivery;
 import com.cnpmn22.backend.repository.BillingNotificationRepository.Recipient;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,6 +28,8 @@ public class BillingNotificationService {
             @Positive Long buildingId, @Positive Long apartmentId,
             @Size(max = 180) String title, @Size(max = 4000) String message) {}
     public record Batch(String batchId, String billingCycleId, long recipientCount, String deliveryStatus) {}
+
+    private static final DateTimeFormatter DUE_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu");
 
     private final BillingNotificationRepository notifications;
 
@@ -59,9 +66,26 @@ public class BillingNotificationService {
         String title = defaultText(request.title(), type == NotificationType.NHAC_NO_QUA_HAN ? "Nhắc nợ quá hạn" : "Thông báo kỳ thu");
         String message = defaultText(request.message(), "Vui lòng đăng nhập BlueMoon để xem thông tin kỳ thu.");
         long id = notifications.create(request.billingCycleId(), actorId, type.name(), title, message);
-        notifications.deliverInApp(id, recipients);
+        List<Delivery> deliveries = recipients.stream()
+                .map(recipient -> new Delivery(recipient.apartmentId(), recipient.accountId(),
+                        deliveryMessage(message, recipient, cycle.dueDate())))
+                .toList();
+        notifications.deliverInApp(id, deliveries);
         long count = recipients.stream().mapToLong(Recipient::accountId).distinct().count();
         return new Batch(Long.toString(id), request.billingCycleId().toString(), count, "SENT");
+    }
+
+    private static String deliveryMessage(String message, Recipient recipient, LocalDate dueDate) {
+        var currency = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
+        currency.setMaximumFractionDigits(2);
+        return """
+                %s
+
+                Căn hộ: %s
+                Tổng khoản phải nộp: %s đ
+                Còn phải nộp: %s đ
+                Hạn nộp: %s""".formatted(message, recipient.apartmentCode(), currency.format(recipient.billed()),
+                currency.format(recipient.remaining()), dueDate.format(DUE_DATE_FORMAT));
     }
 
     private static String defaultText(String text, String fallback) {

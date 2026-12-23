@@ -19,3 +19,5 @@ POST requires billingCycleId. The optional channels field accepts only ["IN_APP"
 The batch and its delivery rows are written together. IN_APP is delivered when the batch commits and is immediately available through the inbox. V9 adds the read timestamp and delivery lookup indexes and publishes queued historical IN_APP rows. The API counts distinct accounts and apartments separately from channel deliveries.
 
 The backend writes only IN_APP deliveries. It does not dispatch email or SMS. Delivery statistics may still include historical rows recorded before this change.
+
+For new deliveries, the resident inbox returns the apartment code, the total charges, the remaining balance after confirmed allocations and the due date as part of notice.message. The API appends these details even when the sender enters a custom message. V10 stores the resulting text on each delivery at send time. Older deliveries fall back to the common batch message. Staff history continues to show the common message.

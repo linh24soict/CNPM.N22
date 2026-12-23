@@ -303,6 +303,7 @@ CREATE TABLE GUI_THONG_BAO (
   trang_thai_gui  VARCHAR(30)  NOT NULL,
   gui_luc         DATETIME NULL,
   doc_luc         DATETIME(6) NULL,
+  noi_dung_gui    TEXT NULL,
   CONSTRAINT uq_gui_tb UNIQUE (id_thong_bao, id_can_ho, kenh_gui, dia_chi_nhan),
   CONSTRAINT fk_gtb_tb FOREIGN KEY (id_thong_bao)  REFERENCES THONG_BAO(id_thong_bao),
   CONSTRAINT fk_gtb_ch FOREIGN KEY (id_can_ho)     REFERENCES CAN_HO(id_can_ho),
