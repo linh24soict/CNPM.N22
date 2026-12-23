@@ -27,7 +27,14 @@ public class FeeCategoryService {
 
     @Transactional(readOnly = true)
     public List<FeeCategoryResponse> list() {
-        return repository.findAll();
+        return list(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FeeCategoryResponse> list(String keyword) {
+        String normalizedKeyword = keyword == null ? null : keyword.trim();
+        return repository.findAll(normalizedKeyword == null || normalizedKeyword.isEmpty()
+                ? null : normalizedKeyword);
     }
 
     @Transactional(readOnly = true)
