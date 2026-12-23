@@ -19,6 +19,7 @@ public class AccountRepository {
 
     public record PersonOption(String id, String fullName) {}
   public record ApartmentOption(String id, String code) {}
+
     public record Contact(Long personId, String fullName, String email, String phone) {}
     private final JdbcTemplate jdbc;
 
@@ -53,10 +54,12 @@ public class AccountRepository {
         return jdbc.query("SELECT id_ca_nhan, ho_ten FROM CA_NHAN ORDER BY id_ca_nhan LIMIT ? OFFSET ?",
                 (rs, row) -> new PersonOption(rs.getString(1), rs.getString(2)), limit, offset);
     }
+
     public List<ApartmentOption> apartmentOptions() {
         return jdbc.query("SELECT id_can_ho, ma_can_ho FROM CAN_HO ORDER BY id_can_ho",
                 (rs, row) -> new ApartmentOption(rs.getString(1), rs.getString(2)));
     }
+
     public List<DirectoryEntry> directory(int offset, int limit) {
         return jdbc.query("""
                 SELECT t.id_tai_khoan, t.ten_dang_nhap, t.id_ca_nhan, c.ho_ten, t.trang_thai
@@ -68,6 +71,27 @@ public class AccountRepository {
 
     public long accountCount() {
         return java.util.Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM TAI_KHOAN", Long.class));
+    }
+        public List<DirectoryEntry> directory(int offset, int limit, Boolean active) {
+        return jdbc.query("""
+                SELECT t.id_tai_khoan, t.ten_dang_nhap, t.id_ca_nhan, c.ho_ten, t.trang_thai
+                FROM TAI_KHOAN t LEFT JOIN CA_NHAN c ON c.id_ca_nhan = t.id_ca_nhan
+                """ + statusClause(active) + """
+                ORDER BY t.id_tai_khoan LIMIT ? OFFSET ?
+                """, (rs, row) -> new DirectoryEntry(rs.getLong(1), rs.getString(2),
+                        rs.getObject(3, Long.class), rs.getString(4), rs.getString(5)), limit, offset);
+    }
+
+    public long accountCount(Boolean active) {
+        return java.util.Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM TAI_KHOAN t " + statusClause(active), Long.class));
+    }
+
+    private static String statusClause(Boolean active) {
+        if (active == null) {
+            return "";
+        }
+        return active ? "WHERE t.trang_thai = 'HOAT_DONG'\n" : "WHERE t.trang_thai <> 'HOAT_DONG'\n";
     }
 
     public void lockAdminRole() {
