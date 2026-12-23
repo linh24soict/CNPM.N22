@@ -793,7 +793,7 @@ const [detailTx, setDetailTx] = useState(null);
               key: 'us07-payables',
               label: (
                 <span>
-                  <WalletOutlined /> Bảng kê khoản phải nộp (US07)
+                  <WalletOutlined /> Bảng kê chi tiết khoản phí
                 </span>
               ),
               children: (
