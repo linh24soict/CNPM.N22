@@ -40,12 +40,8 @@ const { Title, Text } = Typography;
 
 const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
-
 const FEE_GROUP_META = {
-  BAT_BUOC_DICH_VU: { label: 'Phí dịch vụ (Bắt buộc)', color: 'green' },
-  BAT_BUOC_QUAN_LY: { label: 'Phí quản lý (Bắt buộc)', color: 'cyan' },
-  BAT_BUOC: { label: 'Phí bắt buộc', color: 'green' },
-  TU_NGUYEN_DONG_GOP: { label: 'Đóng góp tự nguyện', color: 'blue' },
+  BAT_BUOC: { label: 'Khoản thu bắt buộc', color: 'green' },
   TU_NGUYEN: { label: 'Đóng góp tự nguyện', color: 'blue' },
 };
 
@@ -63,120 +59,19 @@ const RECONCILE_STATUS_META = {
   TU_CHOI: { label: 'Từ chối đối soát', color: 'error', icon: <ExclamationCircleOutlined /> },
 };
 
-// Dữ liệu GIAO_DICH_THANH_TOAN đồng bộ với KHOAN_PHAI_NOP & daNop của US07 (US09)
-const INITIAL_PAYMENT_HISTORY = [
-  {
-    id: '9001',
-    maGiaoDich: 'GD-20261125-001',
-    khoanPhaiNopId: '4006',
-    kyThuId: '300',
-    maKy: 'KT-2026-11',
-    tenKy: 'Kỳ thu phí tháng 11/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí dịch vụ chung cư',
-    soTienGiaoDich: 898000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-11-25 14:20:00',
-    trangThaiDoiSoat: 'DA_XAC_NHAN',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-11-25 16:05:00',
-    ghiChu: 'VCB - Can ho A-101 thanh toan phi dich vu KT-2026-11',
-    lyDoTuChoi: null,
-  },
-  {
-    id: '9002',
-    maGiaoDich: 'GD-20261205-011',
-    khoanPhaiNopId: '4002',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí quản lý chung cư',
-    soTienGiaoDich: 299000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-12-05 09:45:00',
-    trangThaiDoiSoat: 'DA_XAC_NHAN',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-12-05 11:10:00',
-    ghiChu: 'MBBank - A-101 nop dot 1 phi quan ly T12',
-    lyDoTuChoi: null,
-  },
-  {
-    id: '9003',
-    maGiaoDich: 'GD-20261215-018',
-    khoanPhaiNopId: '4002',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí quản lý chung cư',
-    soTienGiaoDich: 300000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-12-15 20:15:00',
-    trangThaiDoiSoat: 'CHO_XAC_NHAN',
-    nguoiDuyet: null,
-    ngayDuyet: null,
-    ghiChu: 'MBBank - A-101 nop not phan con lai phi quan ly T12',
-    lyDoTuChoi: null,
-  },
-  {
-    id: '9004',
-    maGiaoDich: 'GD-20261212-007',
-    khoanPhaiNopId: '4001',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    tenKy: 'Kỳ thu phí tháng 12/2026',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenKhoanThu: 'Phí dịch vụ chung cư',
-    soTienGiaoDich: 500000,
-    phuongThuc: 'CHUYEN_KHOAN',
-    ngayThanhToan: '2026-12-12 18:30:00',
-    trangThaiDoiSoat: 'TU_CHOI',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-12-13 08:50:00',
-    ghiChu: 'Techcombank - A-101 chuyen phi dich vu T12',
-    lyDoTuChoi: 'Ảnh biên lai mờ số tham chiếu giao dịch và số tiền (500.000đ) chưa khớp khoản phải nộp (898.000đ). Vui lòng gửi lại minh chứng rõ nét.',
-  },
-  {
-    id: '9005',
-    maGiaoDich: 'GD-20261201-003',
-    khoanPhaiNopId: '4004',
-    kyThuId: '302',
-    maKy: 'DOT-2026-Q4',
-    tenKy: 'Đợt vận động Quỹ Vì người nghèo & Biển đảo 2026',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tenKhoanThu: 'Quỹ vì người nghèo & Biển đảo',
-    soTienGiaoDich: 500000,
-    phuongThuc: 'TIEN_MAT',
-    ngayThanhToan: '2026-12-01 10:15:00',
-    trangThaiDoiSoat: 'DA_XAC_NHAN',
-    nguoiDuyet: 'Trần Thị Kế Toán',
-    ngayDuyet: '2026-12-01 10:15:00',
-    ghiChu: 'Nộp tiền mặt trực tiếp tại văn phòng BQL',
-    lyDoTuChoi: null,
-  },
-];
 
 function formatVND(val) {
   return `${Number(val || 0).toLocaleString('vi-VN')} đ`;
 }
 
 function resolveFeeGroup(feeCode, feeName, rawGroup) {
-  if (rawGroup === 'TU_NGUYEN' || rawGroup === 'TU_NGUYEN_DONG_GOP') return 'TU_NGUYEN_DONG_GOP';
+  if (rawGroup === 'TU_NGUYEN') return 'TU_NGUYEN';
   const code = String(feeCode || '').toUpperCase();
   const name = String(feeName || '').toLowerCase();
   if (code.startsWith('Q-') || name.includes('quỹ') || name.includes('tự nguyện')) {
-    return 'TU_NGUYEN_DONG_GOP';
+    return 'TU_NGUYEN';
   }
-  if (code.includes('QL') || name.includes('quản lý')) {
-    return 'BAT_BUOC_QUAN_LY';
-  }
-  return 'BAT_BUOC_DICH_VU';
+  return 'BAT_BUOC';
 }
 
 export default function ResidentFeesPage({ currentUser }) {
@@ -257,7 +152,7 @@ const [detailTx, setDetailTx] = useState(null);
 
           (per.fees || []).forEach((fee) => {
             const nhomKhoanThu = resolveFeeGroup(fee.feeCode, fee.feeName, fee.group);
-            const batBuoc = nhomKhoanThu !== 'TU_NGUYEN_DONG_GOP';
+            const batBuoc = nhomKhoanThu !== 'TU_NGUYEN';
             const thanhTien = Number(fee.amount || 0);
             const daNop = Number(
               fee.paidAmount ??
@@ -447,17 +342,6 @@ const [detailTx, setDetailTx] = useState(null);
       return matchApt && matchPeriod && matchStatus;
     });
   }, [feeList, selectedApartmentId, selectedPeriodId, statusFilter]);
-
-  // Lịch sử thanh toán theo căn hộ & kỳ thu - Tab 2 US09
-  const apartmentHistory = useMemo(() => {
-    return INITIAL_PAYMENT_HISTORY.filter((tx) => {
-      const matchApt = tx.canHoId === selectedApartmentId;
-      const matchPeriod = selectedPeriodId === 'ALL' || tx.kyThuId === selectedPeriodId;
-      const matchStatus =
-        historyStatusFilter === 'ALL' || tx.trangThaiDoiSoat === historyStatusFilter;
-      return matchApt && matchPeriod && matchStatus;
-    });
-  }, [selectedApartmentId, selectedPeriodId, historyStatusFilter]);
 
 const rejectedCount = useMemo(
   () => historyList.filter((tx) => tx.trangThaiDoiSoat === 'TU_CHOI').length,
@@ -1139,6 +1023,8 @@ const rejectedCount = useMemo(
             )}
           </Descriptions>
         )}
+      </Modal>
+
       {/* MODAL ĐĂNG KÝ ĐÓNG GÓP TỰ NGUYỆN MỚI */}
       <Modal
         title="Đăng ký đóng góp quỹ tự nguyện"
@@ -1201,7 +1087,6 @@ const rejectedCount = useMemo(
             />
           </div>
         </Space>
-      </Modal>
       </Modal>
     </div>
   );
