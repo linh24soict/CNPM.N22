@@ -54,5 +54,14 @@ const feeApi = {
   registerVoluntaryFee: (categoryId, payload) =>
     axiosClient.post(`/v1/fee-categories/${categoryId}/registrations`, payload),
 };
+  // S09: Lấy tổng hợp công nợ & nợ quá hạn của cư dân
+  getResidentDebt(params = {}) {
+    return axiosClient.get('/v1/resident/debt', { params });
+  },
+
+  // S09: Lấy lịch sử thanh toán & minh chứng của cư dân
+  getResidentPaymentHistory(params = {}) {
+    return axiosClient.get('/v1/resident/payment-history', { params });
+  },
 
 export default feeApi;
