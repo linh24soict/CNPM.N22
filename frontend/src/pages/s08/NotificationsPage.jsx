@@ -323,7 +323,7 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
       >
         <div>
           <Title level={4} style={{ margin: 0, color: PRIMARY_COLOR }}>
-            Quản lý Thông báo & Nhắc hạn thu phí (US08)
+            Quản lý Thông báo & Nhắc hạn thu phí 
           </Title>
           <Text type="secondary">
             Phát hành thông báo kỳ thu định kỳ và đôn đốc nhắc nợ quá hạn tới từng tòa nhà hoặc căn hộ
