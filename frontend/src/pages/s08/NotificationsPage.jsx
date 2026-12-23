@@ -49,6 +49,9 @@ export default function NotificationsPage({ currentUser }) {
   const canSend = ['ADMIN', 'ACCOUNTANT', 'MANAGER'].includes(user?.role);
 const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   const [notifications, setNotifications] = useState([]);
+    const [selectedNoti, setSelectedNoti] = useState(null);
+  const [deliveries, setDeliveries] = useState([]);
+  const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [stats, setStats] = useState({});
   const [periods, setPeriods] = useState([]);
   const [buildings, setBuildings] = useState([]);
@@ -64,6 +67,33 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   const [form] = Form.useForm();
   const scopeValue = Form.useWatch('phamViGui', form);
   const targetStatus = Form.useWatch('targetStatus', form);
+
+    useEffect(() => {
+    if (!canViewHistory || !selectedNoti?.id) {
+      setDeliveries([]);
+      return;
+    }
+    let active = true;
+    setDeliveriesLoading(true);
+    api
+      .get(`/v1/notifications/${selectedNoti.id}/deliveries`, {
+        params: { page: 1, size: 100 },
+      })
+      .then((res) => {
+        if (!active) return;
+        const rawItems = res?.data?.items || res?.data || [];
+        setDeliveries(Array.isArray(rawItems) ? rawItems : []);
+      })
+      .catch((error) => {
+        if (active) message.error(error?.message || 'Không tải được trạng thái gửi theo từng căn');
+      })
+      .finally(() => {
+        if (active) setDeliveriesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canViewHistory, selectedNoti]);
 
   useEffect(() => {
     if (!canSend) return;
@@ -235,6 +265,50 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
   ];
 
   if (!canSend) return <Alert type="info" message="Mục thông báo dành cho quản trị viên và kế toán." />;
+  const deliveryStatusMeta = {
+    DA_GUI: { label: 'Đã gửi', color: 'green' },
+    SENT: { label: 'Đã gửi', color: 'green' },
+    DA_DOC: { label: 'Đã đọc', color: 'blue' },
+    READ: { label: 'Đã đọc', color: 'blue' },
+    CHO_GUI: { label: 'Chờ gửi', color: 'orange' },
+    PENDING: { label: 'Chờ gửi', color: 'orange' },
+    THAT_BAI: { label: 'Thất bại', color: 'red' },
+    FAILED: { label: 'Thất bại', color: 'red' },
+  };
+
+  const deliveryColumns = [
+    {
+      title: 'Căn hộ',
+      key: 'apartment',
+      width: 110,
+      render: (_, rec) => (
+        <Text strong>{rec.apartmentCode || rec.maCanHo || rec.apartmentId || '—'}</Text>
+      ),
+    },
+    {
+      title: 'Người nhận',
+      key: 'recipient',
+      width: 170,
+      render: (_, rec) =>
+        rec.recipientName || rec.fullName || rec.destination || rec.diaChiNhan || 'Cư dân căn hộ',
+    },
+    {
+      title: 'Trạng thái',
+      key: 'status',
+      width: 120,
+      render: (_, rec) => {
+        const raw = rec.deliveryStatus || rec.status || rec.trangThaiGui || 'DA_GUI';
+        const cfg = deliveryStatusMeta[raw] || { label: raw, color: 'default' };
+        return <Tag color={cfg.color}>{cfg.label}</Tag>;
+      },
+    },
+    {
+      title: 'Thời gian gửi',
+      key: 'sentAt',
+      width: 165,
+      render: (_, rec) => rec.sentAt || rec.guiLuc || '—',
+    },
+  ];
 
   return (
     <div style={{ padding: 4 }}>
@@ -524,27 +598,42 @@ const canViewHistory = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
         ]}
         width={600}
       >
-        {selectedNoti && (
-          <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label="Tiêu đề">{selectedNoti.tieuDe}</Descriptions.Item>
-            <Descriptions.Item label="Phân loại">
-              {selectedNoti.loaiThongBao === 'NHAC_NO_QUA_HAN' ? (
-                <Tag color="red">Nhắc nợ quá hạn</Tag>
-              ) : (
-                <Tag color="green">Thông báo kỳ thu</Tag>
-              )}
-            </Descriptions.Item>
-            <Descriptions.Item label="Kỳ thu">
-              {selectedNoti.tenKy} ({selectedNoti.maKy})
-            </Descriptions.Item>
-            <Descriptions.Item label="Đối tượng nhận">{selectedNoti.doiTuongNhan}</Descriptions.Item>
-            <Descriptions.Item label="Người gửi">{selectedNoti.nguoiGui}</Descriptions.Item>
-            <Descriptions.Item label="Thời gian gửi">{selectedNoti.thoiGianGui}</Descriptions.Item>
-            <Descriptions.Item label="Tình trạng đọc">
-              {selectedNoti.soLuongDaDoc}/{selectedNoti.tongNguoiNhan} căn hộ đã xem
-            </Descriptions.Item>
-            <Descriptions.Item label="Nội dung">{selectedNoti.noiDung}</Descriptions.Item>
-          </Descriptions>
+            {selectedNoti && (
+          <>
+            <Descriptions bordered column={1} size="small" style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="Tiêu đề">{selectedNoti.tieuDe}</Descriptions.Item>
+              <Descriptions.Item label="Phân loại">
+                {selectedNoti.loaiThongBao === 'NHAC_NO_QUA_HAN' ? (
+                  <Tag color="red">Nhắc nợ quá hạn</Tag>
+                ) : (
+                  <Tag color="green">Thông báo kỳ thu</Tag>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="Kỳ thu">
+                {selectedNoti.tenKy} ({selectedNoti.maKy})
+              </Descriptions.Item>
+              <Descriptions.Item label="Đối tượng nhận">{selectedNoti.doiTuongNhan}</Descriptions.Item>
+              <Descriptions.Item label="Người gửi">{selectedNoti.nguoiGui}</Descriptions.Item>
+              <Descriptions.Item label="Thời gian gửi">{selectedNoti.thoiGianGui}</Descriptions.Item>
+              <Descriptions.Item label="Tình trạng đọc">
+                {selectedNoti.soLuongDaDoc}/{selectedNoti.tongNguoiNhan} căn hộ đã xem
+              </Descriptions.Item>
+              <Descriptions.Item label="Nội dung">{selectedNoti.noiDung}</Descriptions.Item>
+            </Descriptions>
+
+            <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8, color: PRIMARY_COLOR }}>
+              Trạng thái gửi theo từng căn hộ
+            </Typography.Title>
+            <Table
+              rowKey={(rec, idx) => String(rec.deliveryId || rec.id || `${rec.apartmentId}-${idx}`)}
+              columns={deliveryColumns}
+              dataSource={deliveries}
+              loading={deliveriesLoading}
+              size="small"
+              pagination={{ pageSize: 5, showTotal: (t) => `Tổng ${t} lượt gửi` }}
+              scroll={{ x: 660 }}
+            />
+          </>
         )}
       </Modal>
       )}
