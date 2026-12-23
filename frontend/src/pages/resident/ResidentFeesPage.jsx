@@ -203,6 +203,11 @@ export default function ResidentFeesPage({ currentUser }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
 const [historyStatusFilter, setHistoryStatusFilter] = useState('ALL');
 const [detailTx, setDetailTx] = useState(null);
+    const [overdueDebt, setOverdueDebt] = useState(0);
+  const [historyList, setHistoryList] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotal, setHistoryTotal] = useState(0);
   const [detailRecord, setDetailRecord] = useState(null);
   const [voluntaryAmount, setVoluntaryAmount] = useState(200000);
 
@@ -338,7 +343,94 @@ const [detailTx, setDetailTx] = useState(null);
   useEffect(() => {
     fetchPayablesData();
   }, [fetchPayablesData]);
+  useEffect(() => {
+    if (!selectedApartmentId || !feeApi.getResidentDebt) return;
+    let active = true;
+    feeApi
+      .getResidentDebt({ apartmentId: selectedApartmentId })
+      .then((res) => {
+        if (!active) return;
+        setOverdueDebt(Number(res?.data?.overdueDebt || 0));
+      })
+      .catch(() => {
+        if (active) setOverdueDebt(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedApartmentId]);
+    useEffect(() => {
+    if (!selectedApartmentId || !feeApi.getResidentPaymentHistory) return;
+    let active = true;
+    setHistoryLoading(true);
 
+    const statusParamMap = {
+      DA_XAC_NHAN: 'CONFIRMED',
+      CHO_XAC_NHAN: 'PENDING_CONFIRM',
+      TU_CHOI: 'REJECTED',
+    };
+
+    const uiStatusMap = {
+      CONFIRMED: 'DA_XAC_NHAN',
+      PENDING_CONFIRM: 'CHO_XAC_NHAN',
+      REJECTED: 'TU_CHOI',
+    };
+
+    feeApi
+      .getResidentPaymentHistory({
+        apartmentId: selectedApartmentId,
+        periodId: selectedPeriodId === 'ALL' ? undefined : selectedPeriodId,
+        status: historyStatusFilter === 'ALL' ? undefined : statusParamMap[historyStatusFilter],
+        page: historyPage,
+        size: 8,
+      })
+      .then((res) => {
+        if (!active) return;
+        const rawItems = res?.data?.items || [];
+        const totalItems =
+          res?.data?.pagination?.totalItems ?? res?.data?.total ?? rawItems.length;
+
+        const mapped = rawItems.map((item, idx) => {
+          const allocated = item.amount != null ? Number(item.amount) : null;
+          const fullTx = Number(item.transactionAmount || 0);
+          return {
+            id: String(item.entryId || item.paymentId || item.evidenceId || idx),
+            maGiaoDich:
+              item.externalReference ||
+              (item.paymentId ? `TT-${item.paymentId}` : `MC-${item.evidenceId}`),
+            kyThuId: item.periodId ? String(item.periodId) : null,
+            maKy: item.periodCode || '',
+            tenKy: item.periodName || '',
+            canHoId: selectedApartmentId,
+            maCanHo: selectedApartment?.maCanHo || '',
+            tenKhoanThu: item.feeName || item.feeCode || 'Nộp tiền theo căn hộ',
+            soTienPhanBo: allocated,
+            tongTienGiaoDich: fullTx,
+            soTienGiaoDich: allocated ?? fullTx,
+            phuongThuc: item.paymentMethod || item.source || 'CHUYEN_KHOAN',
+            ngayThanhToan: item.paidAt || '—',
+            trangThaiDoiSoat: uiStatusMap[item.status] || item.status,
+            nguoiDuyet: null,
+            ngayDuyet: item.confirmedAt || null,
+            ghiChu: null,
+            lyDoTuChoi: item.rejectionReason || null,
+          };
+        });
+
+        setHistoryList(mapped);
+        setHistoryTotal(Number(totalItems));
+      })
+      .catch((err) => {
+        if (active) message.error(err?.message || 'Không tải được lịch sử thanh toán');
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedApartmentId, selectedApartment, selectedPeriodId, historyStatusFilter, historyPage]);
   const selectedApartment = useMemo(
     () =>
       apartments.find((a) => a.id === selectedApartmentId) ||
@@ -367,13 +459,10 @@ const [detailTx, setDetailTx] = useState(null);
     });
   }, [selectedApartmentId, selectedPeriodId, historyStatusFilter]);
 
-  const rejectedCount = useMemo(
-    () =>
-      INITIAL_PAYMENT_HISTORY.filter(
-        (tx) => tx.canHoId === selectedApartmentId || (selectedApartment?.maCanHo && tx.maCanHo === selectedApartment.maCanHo)
-      ).length,
-    [selectedApartmentId]
-  );
+const rejectedCount = useMemo(
+  () => historyList.filter((tx) => tx.trangThaiDoiSoat === 'TU_CHOI').length,
+  [historyList]
+);
 
   // Tổng hợp số liệu US07: Tổng phải thanh toán, Đã thanh toán, Còn phải nộp
   const summary = useMemo(() => {
@@ -776,9 +865,9 @@ const [detailTx, setDetailTx] = useState(null);
               prefix={<ExclamationCircleOutlined />}
               valueStyle={{ color: summary.conPhaiNop > 0 ? '#cf1322' : '#2e7d32' }}
             />
-            {summary.noQuaHan > 0 && (
+            {overdueDebt > 0 && (
               <Text type="danger" style={{ fontSize: 12 }}>
-                Trong đó quá hạn: {formatVND(summary.noQuaHan)}
+                Trong đó nợ quá hạn: {formatVND(overdueDebt)}
               </Text>
             )}
           </Card>
@@ -875,14 +964,21 @@ const [detailTx, setDetailTx] = useState(null);
                       />
                     </Col>
                   </Row>
-
-                  <Table
-                    rowKey="id"
-                    columns={tab2Columns}
-                    dataSource={apartmentHistory}
-                    pagination={{ pageSize: 8, showTotal: (t) => `Tổng ${t} giao dịch` }}
-                    scroll={{ x: 1120 }}
-                  />
+<Table
+  rowKey="id"
+  columns={tab2Columns}
+  dataSource={historyList}
+  loading={historyLoading}
+  pagination={{
+    current: historyPage,
+    pageSize: 8,
+    total: historyTotal,
+    showSizeChanger: false,
+    onChange: setHistoryPage,
+    showTotal: (t) => `Tổng ${t} giao dịch`,
+  }}
+  scroll={{ x: 1120 }}
+/>
                 </>
               ),
             },
