@@ -90,6 +90,11 @@ public class PaymentReconciliationService {
     }
 
     @Transactional(readOnly = true)
+    public List<PaymentEvidenceResponse> submittedByResident(long accountId) {
+        return repository.findSubmittedByResident(accountId);
+    }
+
+    @Transactional(readOnly = true)
     public PaymentReconciliationDetailResponse detail(long evidenceId) {
         PaymentEvidenceResponse evidence = pending().stream()
                 .filter(item -> item.evidenceId() == evidenceId).findFirst()

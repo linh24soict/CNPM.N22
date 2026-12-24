@@ -48,6 +48,19 @@ class PaymentReconciliationServiceTests {
     }
 
     @Test
+    void listsOnlyEvidenceSubmittedByTheRequestedResident() {
+        var submitted = new PaymentEvidenceResponse(7L, 10L, "A101", "CHUYEN_KHOAN", "BANK-1001",
+                new BigDecimal("150.00"), "Chuyển khoản phí tháng 12", null,
+                "BI_TU_CHOI", "Sai số tiền", LocalDateTime.now());
+        when(repository.findSubmittedByResident(60)).thenReturn(List.of(submitted));
+
+        var result = service.submittedByResident(60);
+
+        assertThat(result).containsExactly(submitted);
+        verify(repository).findSubmittedByResident(60);
+    }
+
+    @Test
     void requiresExternalReferenceForBankTransferEvidence() {
         var request = new PaymentEvidenceRequest(10L, "CHUYEN_KHOAN", null,
                 new BigDecimal("150.00"), "Nội dung", null);

@@ -11,6 +11,7 @@
 ## API
 
 - `POST /api/v1/me/payment-evidences` — cư dân gửi minh chứng.
+- `GET /api/v1/me/payment-evidences` — cư dân xem các minh chứng đã gửi và trạng thái xử lý.
 - `GET /api/v1/accounting/payment-reconciliations` — kế toán lấy minh chứng đang chờ.
 - `GET /api/v1/accounting/payment-reconciliations/{evidenceId}` — xem minh chứng và số dư các khoản phải nộp trong căn hộ.
 - `POST /api/v1/accounting/payment-reconciliations/{evidenceId}/confirm` — xác nhận tiền thực nhận và phân bổ.
@@ -18,6 +19,8 @@
 - `GET /api/v1/receipts/{receiptNumber}` — xem biên nhận HTML có thể in.
 
 Nguồn giao dịch được hỗ trợ: `CHUYEN_KHOAN`, `TIEN_MAT`, `VI_DIEN_TU`. Mã giao dịch ngoài bắt buộc với chuyển khoản và ví điện tử; thu tiền mặt có thể để trống.
+
+Form S10/S11 gọi `GET /api/v1/me/payables` để nạp căn hộ và khoản nợ tham khảo, sau đó gửi giao dịch qua `POST /api/v1/me/payment-evidences`. Lựa chọn khoản nợ trong form chỉ giúp điền số tiền/nội dung; việc phân bổ chính thức do kế toán thực hiện ở API xác nhận. Backend chưa có endpoint tải ảnh lên, vì vậy giao diện hiện gửi nội dung giao dịch và mã tham chiếu, không giả lập lưu ảnh cục bộ.
 
 Ví dụ xác nhận một giao dịch trả hai khoản:
 
