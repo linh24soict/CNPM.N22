@@ -123,7 +123,7 @@ export default function ResidentNotificationsPage({ onNavigate }) {
         <div>
           <Space align="center">
             <Title level={4} style={{ margin: 0, color: PRIMARY_COLOR }}>
-              Thông báo từ Ban Quản Lý (US08)
+              Thông báo từ Ban Quản Lý 
             </Title>
             <Badge count={unreadCount} style={{ backgroundColor: '#cf1322' }} />
           </Space>
