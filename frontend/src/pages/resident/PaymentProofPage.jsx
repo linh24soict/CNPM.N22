@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Button, Card, DatePicker, Descriptions, Form, Input, InputNumber, Select,
-  Space, Table, Tag, Typography, message,
+  Alert, Button, Card, DatePicker, Descriptions, Form, Image, Input, InputNumber, Modal, Select,
+  Space, Table, Tag, Typography, Upload, message,
 } from 'antd';
-import { BankOutlined, EyeOutlined, HomeOutlined, SendOutlined } from '@ant-design/icons';
+import { BankOutlined, EyeOutlined, HomeOutlined, SendOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
-  getMyPaymentEvidences, getMyPayables, mapEvidenceToRow, submitPaymentEvidence,
+  getEvidenceImage, getMyPaymentEvidences, getMyPayables, mapEvidenceToRow, submitPaymentEvidence,
+  uploadEvidenceImage,
 } from '../../api/paymentReconciliationApi';
 
 const { Title, Text } = Typography;
@@ -23,6 +24,32 @@ const STATUS_META = {
 const formatVND = (value) => `${Number(value || 0).toLocaleString('vi-VN')} đ`;
 const formatTime = (value) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+function EvidenceImage({ filePath }) {
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    setUrl('');
+    setFailed(false);
+    getEvidenceImage(filePath)
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => { if (active) setFailed(true); });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [filePath]);
+  if (failed) return <Text type="danger">Không tải được ảnh</Text>;
+  return url ? <Image src={url} width={240} alt="Ảnh minh chứng" /> : <Text type="secondary">Đang tải ảnh…</Text>;
+}
+
 export default function PaymentProofPage() {
   const [apartments, setApartments] = useState([]);
   const [selectedApartmentId, setSelectedApartmentId] = useState(null);
@@ -32,6 +59,7 @@ export default function PaymentProofPage() {
   const [loadError, setLoadError] = useState('');
   const [detail, setDetail] = useState(null);
   const [form] = Form.useForm();
+  const [imageFile, setImageFile] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -65,6 +93,12 @@ export default function PaymentProofPage() {
   const openPayables = useMemo(
     () => (apartment?.periods || []).flatMap((period) =>
       (period.fees || [])
+        // /me/payables trả amount và paidAmount, số còn nợ tính ở đây nếu chưa có sẵn
+        .map((fee) => ({
+          ...fee,
+          remainingAmount:
+            fee.remainingAmount ?? Math.max(Number(fee.amount || 0) - Number(fee.paidAmount || 0), 0),
+        }))
         .filter((fee) => Number(fee.remainingAmount) > 0)
         .map((fee) => ({
           ...fee,
@@ -84,7 +118,7 @@ export default function PaymentProofPage() {
     const selected = openPayables.find((item) => String(item.payableId) === String(payableId));
     const amount = selected
       ? Number(selected.remainingAmount)
-      : Number(apartment?.remainingAmount || 0);
+      : openPayables.reduce((sum, item) => sum + Number(item.remainingAmount), 0);
     const description = selected
       ? `${apartment?.apartmentCode} nop ${selected.feeName} ${selected.periodCode}`
       : `${apartment?.apartmentCode} nop gop phi`;
@@ -100,6 +134,7 @@ export default function PaymentProofPage() {
         values.transactionInfo.trim(),
         transactionTime ? `Thời gian giao dịch: ${transactionTime}` : '',
       ].filter(Boolean).join(' | ').slice(0, 255);
+      const filePath = imageFile ? (await uploadEvidenceImage(imageFile)).fileUrl : null;
       const evidence = await submitPaymentEvidence({
         apartmentId: String(apartment.apartmentId),
         payableId: values.payableId ? String(values.payableId) : null,
@@ -107,10 +142,12 @@ export default function PaymentProofPage() {
         externalTransactionId: values.externalTransactionId?.trim() || null,
         declaredAmount: values.declaredAmount,
         transactionInfo,
+        filePath,
       });
       const row = mapEvidenceToRow(evidence);
       setSubmissions((current) => [row, ...current.filter((item) => item.id !== row.id)]);
       form.resetFields();
+      setImageFile(null);
       message.success('Đã gửi minh chứng. Giao dịch đang chờ Kế toán đối soát.');
     } catch (error) {
       message.error(error.message || 'Không gửi được minh chứng thanh toán.');
@@ -172,6 +209,7 @@ export default function PaymentProofPage() {
             }))}
             onChange={(value) => {
               setSelectedApartmentId(value);
+              setImageFile(null);
               form.resetFields(['payableId', 'declaredAmount', 'transactionInfo']);
             }}
           />
@@ -179,12 +217,6 @@ export default function PaymentProofPage() {
       </div>
 
       {loadError && <Alert type="error" showIcon message={loadError} action={<Button onClick={loadData}>Thử lại</Button>} style={{ marginBottom: 16 }} />}
-      <Alert
-        type="info"
-        showIcon
-        message="API hiện lưu thông tin giao dịch và mã tham chiếu; chưa có endpoint tải/lưu ảnh biên lai."
-        style={{ marginBottom: 16 }}
-      />
 
       <Card title={<Space><BankOutlined />Thông tin giao dịch — căn hộ {apartment?.apartmentCode || '—'}</Space>}>
         <Form
@@ -231,7 +263,25 @@ export default function PaymentProofPage() {
             <DatePicker showTime format="YYYY-MM-DD HH:mm:ss" style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name="transactionInfo" label="Nội dung giao dịch" rules={[{ required: true, whitespace: true, message: 'Nhập nội dung giao dịch' }]}>
-            <Input.TextArea rows={3} maxLength={220} placeholder="Ví dụ: A-101 nộp phí tháng 12" />
+            <Input.TextArea rows={3} maxLength={210} placeholder="Ví dụ: A-101 nộp phí tháng 12" />
+          </Form.Item>
+          <Form.Item label="Ảnh biên lai (JPEG, PNG, WEBP, tối đa 5MB)">
+            <Upload
+              accept={IMAGE_TYPES.join(',')}
+              maxCount={1}
+              fileList={imageFile ? [{ uid: imageFile.uid, name: imageFile.name }] : []}
+              beforeUpload={(file) => {
+                if (!IMAGE_TYPES.includes(file.type) || file.size > 5 * 1024 * 1024) {
+                  message.error('Chỉ nhận ảnh JPEG, PNG, WEBP tối đa 5MB');
+                } else {
+                  setImageFile(file);
+                }
+                return false;
+              }}
+              onRemove={() => setImageFile(null)}
+            >
+              <Button icon={<UploadOutlined />}>Chọn ảnh</Button>
+            </Upload>
           </Form.Item>
           <Button type="primary" htmlType="submit" icon={<SendOutlined />} loading={sending} disabled={!apartment}>
             Gửi minh chứng
@@ -263,6 +313,9 @@ export default function PaymentProofPage() {
             <Descriptions.Item label="Trạng thái">
               <Tag color={STATUS_META[detail.status]?.color || 'default'}>{STATUS_META[detail.status]?.label || detail.status}</Tag>
             </Descriptions.Item>
+            {detail.filePath && (
+              <Descriptions.Item label="Ảnh biên lai"><EvidenceImage filePath={detail.filePath} /></Descriptions.Item>
+            )}
             {detail.rejectionReason && <Descriptions.Item label="Lý do từ chối"><Text type="danger">{detail.rejectionReason}</Text></Descriptions.Item>}
           </Descriptions>
         )}

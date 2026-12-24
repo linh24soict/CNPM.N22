@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Button, Card, DatePicker, Descriptions, Divider, Form, Input, InputNumber,
+  Alert, Button, Card, DatePicker, Descriptions, Divider, Form, Image, Input, InputNumber,
   Modal, Space, Statistic, Table, Tag, Typography, message,
 } from 'antd';
 import { AuditOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
-  allocateInOrder, confirmReconciliation, getPendingReconciliations,
+  allocateInOrder, confirmReconciliation, getEvidenceImage, getPendingReconciliations,
   getReceiptHtml, getReconciliationDetail, mapEvidenceToRow, rejectReconciliation,
 } from '../../api/paymentReconciliationApi';
 
@@ -20,6 +20,30 @@ const SOURCE_LABELS = {
 const formatVND = (value) => `${Number(value || 0).toLocaleString('vi-VN')} đ`;
 const formatTime = (value) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 const toCents = (value) => Math.round(Number(value || 0) * 100);
+
+function EvidenceImage({ filePath }) {
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    setUrl('');
+    setFailed(false);
+    getEvidenceImage(filePath)
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => { if (active) setFailed(true); });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [filePath]);
+  if (failed) return <Text type="danger">Không tải được ảnh</Text>;
+  return url ? <Image src={url} width={240} alt="Ảnh minh chứng" /> : <Text type="secondary">Đang tải ảnh…</Text>;
+}
 
 export default function PaymentReconcilePage({ currentUser }) {
   const role = currentUser?.role;
@@ -64,7 +88,12 @@ export default function PaymentReconcilePage({ currentUser }) {
     setBusy(true);
     try {
       const result = await getReconciliationDetail(row.evidenceId);
-      const mapped = { ...mapEvidenceToRow(result.evidence), openPayables: result.openPayables || [] };
+      const chosenId = String(result.evidence.payableId || '');
+      // Khoản cư dân chọn được phân bổ trước
+      const openPayables = [...(result.openPayables || [])].sort(
+        (a, b) => Number(String(b.payableId) === chosenId) - Number(String(a.payableId) === chosenId)
+      );
+      const mapped = { ...mapEvidenceToRow(result.evidence), openPayables };
       setDetail(mapped);
       approveForm.setFieldsValue({
         receivedAmount: Number(mapped.declaredAmount || 0),
@@ -235,7 +264,9 @@ export default function PaymentReconcilePage({ currentUser }) {
               <Descriptions.Item label="Nguồn giao dịch">{SOURCE_LABELS[detail.transactionSource] || detail.transactionSource}</Descriptions.Item>
               <Descriptions.Item label="Mã giao dịch ngoài">{detail.externalTransactionId || '—'}</Descriptions.Item>
               <Descriptions.Item label="Nội dung">{detail.transactionInfo || '—'}</Descriptions.Item>
-              <Descriptions.Item label="Đường dẫn tệp">{detail.filePath || 'Không có tệp đính kèm'}</Descriptions.Item>
+              <Descriptions.Item label="Ảnh biên lai">
+                {detail.filePath ? <EvidenceImage filePath={detail.filePath} /> : 'Không có tệp đính kèm'}
+              </Descriptions.Item>
               <Descriptions.Item label="Thời gian gửi">{formatTime(detail.submittedAt)}</Descriptions.Item>
             </Descriptions>
 
@@ -263,7 +294,15 @@ export default function PaymentReconcilePage({ currentUser }) {
                 dataSource={detail.openPayables}
                 locale={{ emptyText: 'Căn hộ không có khoản nợ để phân bổ' }}
                 columns={[
-                  { title: 'Khoản phải nộp', dataIndex: 'feeName', key: 'feeName' },
+                  {
+                    title: 'Khoản phải nộp', dataIndex: 'feeName', key: 'feeName',
+                    render: (name, payable) => (
+                      <Space>
+                        {name}
+                        {String(payable.payableId) === String(detail.payableId) && <Tag color="blue">Cư dân chọn</Tag>}
+                      </Space>
+                    ),
+                  },
                   { title: 'Hạn nộp', dataIndex: 'dueDate', key: 'dueDate' },
                   { title: 'Còn nợ', dataIndex: 'remainingAmount', key: 'remainingAmount', align: 'right', render: formatVND },
                   {
