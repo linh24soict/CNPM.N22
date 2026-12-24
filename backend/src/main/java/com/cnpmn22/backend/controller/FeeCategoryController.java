@@ -11,8 +11,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import jakarta.validation.Valid;
@@ -33,11 +35,10 @@ public class FeeCategoryController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER', 'RESIDENT')")
-    public AuthController.ApiResponse<List<FeeCategoryResponse>> list(JwtAuthenticationToken authentication) {
-        List<FeeCategoryResponse> categories = isResidentOnly(authentication)
-                ? service.listActiveVoluntaryCategories() : service.list();
-        return AuthController.ApiResponse.ok("Fee categories loaded", categories);
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER')")
+    public AuthController.ApiResponse<List<FeeCategoryResponse>> list(
+            @RequestParam(required = false) String keyword) {
+        return AuthController.ApiResponse.ok("Fee categories loaded", service.list(keyword));
     }
 
     @GetMapping("/{id}")
@@ -54,12 +55,9 @@ public class FeeCategoryController {
     }
 
     @GetMapping("/{id}/configurations")
-    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER', 'RESIDENT')")
-    public AuthController.ApiResponse<List<FeeConfigurationResponse>> configurations(@PathVariable long id,
-            JwtAuthenticationToken authentication) {
-        List<FeeConfigurationResponse> configurations = isResidentOnly(authentication)
-                ? service.listActiveVoluntaryConfigurations(id) : service.listConfigurations(id);
-        return AuthController.ApiResponse.ok("Fee configurations loaded", configurations);
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER')")
+    public AuthController.ApiResponse<List<FeeConfigurationResponse>> configurations(@PathVariable long id) {
+        return AuthController.ApiResponse.ok("Fee configurations loaded", service.listConfigurations(id));
     }
 
     @PostMapping("/{id}/configurations")
@@ -79,26 +77,15 @@ public class FeeCategoryController {
     }
 
     @PostMapping("/{id}/registrations")
-    @PreAuthorize("hasAnyRole('RESIDENT', 'ACCOUNTANT', 'ADMIN')")
+    @PreAuthorize("hasRole('RESIDENT')")
     public ResponseEntity<AuthController.ApiResponse<java.util.Map<String, Object>>> register(
             @PathVariable long id, @Valid @RequestBody VoluntaryRegistrationRequest request,
             JwtAuthenticationToken authentication) {
         long accountId = Long.parseLong(authentication.getToken().getSubject());
-        boolean staffRecorded = hasRole(authentication, "ACCOUNTANT") || hasRole(authentication, "ADMIN");
         var result = service.registerVoluntary(id, request.configurationId(), request.periodId(),
-                request.apartmentId(), request.amount(), accountId, staffRecorded);
+                request.apartmentId(), request.amount(), accountId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(AuthController.ApiResponse.ok("Voluntary fee registered", result));
-    }
-
-    private boolean isResidentOnly(JwtAuthenticationToken authentication) {
-        return hasRole(authentication, "RESIDENT") && !hasRole(authentication, "ADMIN")
-                && !hasRole(authentication, "ACCOUNTANT") && !hasRole(authentication, "MANAGER");
-    }
-
-    private boolean hasRole(JwtAuthenticationToken authentication, String role) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role));
     }
 
     public record VoluntaryRegistrationRequest(
