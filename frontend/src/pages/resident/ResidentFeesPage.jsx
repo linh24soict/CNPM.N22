@@ -65,10 +65,10 @@ function formatVND(val) {
 }
 
 function resolveFeeGroup(feeCode, feeName, rawGroup) {
-  if (rawGroup === 'TU_NGUYEN') return 'TU_NGUYEN';
+  if (rawGroup === 'TU_NGUYEN' || rawGroup === 'BAT_BUOC') return rawGroup;
   const code = String(feeCode || '').toUpperCase();
   const name = String(feeName || '').toLowerCase();
-  if (code.startsWith('Q-') || name.includes('quỹ') || name.includes('tự nguyện')) {
+  if (code.startsWith('Q-') || name.includes('tự nguyện')) {
     return 'TU_NGUYEN';
   }
   return 'BAT_BUOC';
@@ -103,12 +103,21 @@ const [detailTx, setDetailTx] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [historyTotal, setHistoryTotal] = useState(0);
+  const [rejectedCount, setRejectedCount] = useState(0);
   const [detailRecord, setDetailRecord] = useState(null);
   const [voluntaryAmount, setVoluntaryAmount] = useState(200000);
 
   const [voluntaryModalOpen, setVoluntaryModalOpen] = useState(false);
   const [selectedVolCategoryId, setSelectedVolCategoryId] = useState(null);
   const [selectedVolPeriodId, setSelectedVolPeriodId] = useState(null);
+
+  const selectedApartment = useMemo(
+    () =>
+      apartments.find((a) => a.id === selectedApartmentId) ||
+      apartments[0] ||
+      null,
+    [apartments, selectedApartmentId]
+  );
 
   const fetchPayablesData = useCallback(async () => {
     setLoading(true);
@@ -120,7 +129,7 @@ const [detailTx, setDetailTx] = useState(null);
       ]);
 
       const aptPayables = payRes?.data?.apartments || [];
-      const periodItems = periodRes?.data?.items || [];
+      const periodItems = periodRes?.data || [];
       const periodDueMap = new Map(
         periodItems.map((p) => [String(p.id), p.dueDate || p.endDate || '—'])
       );
@@ -185,10 +194,10 @@ const [detailTx, setDetailTx] = useState(null);
               donGiaChot: Number(fee.unitPrice || 0),
               thanhTien,
               daNop,
-              hanNop: fee.dueDate || periodDueMap.get(perId) || '—',
+              hanNop: per.dueDate || periodDueMap.get(perId) || '—',
               trangThai: rawStatus,
               canCuTinhChat:
-                fee.calculationBasis ||
+                (typeof fee.calculationBasis === 'string' && fee.calculationBasis) ||
                 (batBuoc
                   ? `Diện tích ${Number(fee.quantity || 0)} m² × Đơn giá ${formatVND(fee.unitPrice)}`
                   : 'Khoản đóng góp tự nguyện theo đợt vận động (không bắt buộc mức cố định)'),
@@ -213,7 +222,7 @@ const [detailTx, setDetailTx] = useState(null);
         }
       });
 
-      const cats = (catRes?.data?.items || []).filter(
+      const cats = (catRes?.data || []).filter(
         (c) => c.group === 'TU_NGUYEN' || String(c.code || '').startsWith('Q-')
       );
       setVoluntaryCategories(cats);
@@ -303,7 +312,7 @@ const [detailTx, setDetailTx] = useState(null);
             tongTienGiaoDich: fullTx,
             soTienGiaoDich: allocated ?? fullTx,
             phuongThuc: item.paymentMethod || item.source || 'CHUYEN_KHOAN',
-            ngayThanhToan: item.paidAt || '—',
+            ngayThanhToan: item.paidAt?.replace('T', ' ').slice(0, 19) || '—',
             trangThaiDoiSoat: uiStatusMap[item.status] || item.status,
             nguoiDuyet: null,
             ngayDuyet: item.confirmedAt || null,
@@ -326,13 +335,6 @@ const [detailTx, setDetailTx] = useState(null);
       active = false;
     };
   }, [selectedApartmentId, selectedApartment, selectedPeriodId, historyStatusFilter, historyPage]);
-  const selectedApartment = useMemo(
-    () =>
-      apartments.find((a) => a.id === selectedApartmentId) ||
-      apartments[0] ||
-      null,
-    [apartments, selectedApartmentId]
-  );
 
   const apartmentFees = useMemo(() => {
     return feeList.filter((item) => {
@@ -343,10 +345,25 @@ const [detailTx, setDetailTx] = useState(null);
     });
   }, [feeList, selectedApartmentId, selectedPeriodId, statusFilter]);
 
-const rejectedCount = useMemo(
-  () => historyList.filter((tx) => tx.trangThaiDoiSoat === 'TU_CHOI').length,
-  [historyList]
-);
+  useEffect(() => {
+    setRejectedCount(0);
+    if (!selectedApartmentId) return;
+    let active = true;
+    feeApi
+      .getResidentPaymentHistory({
+        apartmentId: selectedApartmentId,
+        status: 'REJECTED',
+        page: 1,
+        size: 1,
+      })
+      .then((res) => {
+        if (active) setRejectedCount(Number(res?.data?.pagination?.totalItems || 0));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [selectedApartmentId]);
 
   // Tổng hợp số liệu US07: Tổng phải thanh toán, Đã thanh toán, Còn phải nộp
   const summary = useMemo(() => {
@@ -391,7 +408,7 @@ const rejectedCount = useMemo(
       let configId = configurationId;
       if (!configId && categoryId) {
         const cfgRes = await feeApi.getConfigurations(categoryId);
-        const cfgs = cfgRes?.data?.items || [];
+        const cfgs = cfgRes?.data || [];
         const activeCfg =
           cfgs.find((c) => c.status === 'ACTIVE' || c.status === 'DANG_HIEU_LUC') || cfgs[0];
         configId = activeCfg?.id ? String(activeCfg.id) : null;
@@ -615,7 +632,7 @@ const rejectedCount = useMemo(
       render: (m) => (m === 'CHUYEN_KHOAN' ? 'Chuyển khoản' : 'Tiền mặt'),
     },
     {
-      title: 'Thời gian gửi',
+      title: 'Thời gian thanh toán',
       dataIndex: 'ngayThanhToan',
       key: 'ngayThanhToan',
       width: 165,
@@ -702,7 +719,7 @@ const rejectedCount = useMemo(
           <Select
             style={{ width: 200 }}
             value={selectedApartmentId}
-            onChange={setSelectedApartmentId}
+            onChange={(value) => { setSelectedApartmentId(value); setHistoryPage(1); }}
             options={apartments.map((a) => ({
               label: a.maCanHo,
               value: a.id,
@@ -776,7 +793,7 @@ const rejectedCount = useMemo(
                       <Select
                         style={{ width: '100%' }}
                         value={selectedPeriodId}
-                        onChange={setSelectedPeriodId}
+                        onChange={(value) => { setSelectedPeriodId(value); setHistoryPage(1); }}
                         options={[{ id: 'ALL', label: 'Tất cả kỳ thu & đợt vận động' }, ...periods].map((p) => ({
   label: p.label,
   value: p.id,
@@ -827,7 +844,7 @@ const rejectedCount = useMemo(
                       <Select
                         style={{ width: '100%' }}
                         value={selectedPeriodId}
-                        onChange={setSelectedPeriodId}
+                        onChange={(value) => { setSelectedPeriodId(value); setHistoryPage(1); }}
                         options={[{ id: 'ALL', label: 'Tất cả kỳ thu & đợt vận động' }, ...periods].map((p) => ({
   label: p.label,
   value: p.id,
@@ -838,7 +855,7 @@ const rejectedCount = useMemo(
                       <Select
                         style={{ width: '100%' }}
                         value={historyStatusFilter}
-                        onChange={setHistoryStatusFilter}
+                        onChange={(value) => { setHistoryStatusFilter(value); setHistoryPage(1); }}
                         options={[
                           { label: 'Tất cả trạng thái đối soát', value: 'ALL' },
                           { label: 'Đã xác nhận', value: 'DA_XAC_NHAN' },
@@ -992,7 +1009,7 @@ const rejectedCount = useMemo(
             <Descriptions.Item label="Hình thức">
               {detailTx.phuongThuc === 'CHUYEN_KHOAN' ? 'Chuyển khoản ngân hàng' : 'Tiền mặt tại BQL'}
             </Descriptions.Item>
-            <Descriptions.Item label="Thời gian gửi">{detailTx.ngayThanhToan}</Descriptions.Item>
+            <Descriptions.Item label="Thời gian thanh toán">{detailTx.ngayThanhToan}</Descriptions.Item>
             <Descriptions.Item label="Trạng thái đối soát">
               {(() => {
                 const cfg = RECONCILE_STATUS_META[detailTx.trangThaiDoiSoat] || {
