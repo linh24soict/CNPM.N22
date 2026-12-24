@@ -262,7 +262,7 @@ export default function NotificationsPage({ currentUser }) {
     },
   ];
 
-  if (!canSend) return <Alert type="info" message="Mục thông báo dành cho quản trị viên và kế toán." />;
+  if (!canSend) return <Alert type="info" message="Mục thông báo dành cho quản trị viên, quản lý và kế toán." />;
   const deliveryStatusMeta = {
     SENT: { label: 'Đã gửi', color: 'green' },
     READ: { label: 'Đã đọc', color: 'blue' },
