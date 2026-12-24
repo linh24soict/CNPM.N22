@@ -27,6 +27,12 @@ const parkingApi = {
     axiosClient.post(`/v1/parking/registrations/${id}/end`, {
       endDate,
     }),
+
+  // Cư dân xem danh sách xe đã đăng ký theo căn hộ được cấp quyền
+  getMyParkingRegistrations: ({ apartmentId } = {}) =>
+    axiosClient.get('/v1/me/parking-registrations', {
+      params: apartmentId ? { apartmentId } : {},
+    }),
 };
 
 export default parkingApi;

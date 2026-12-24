@@ -20,10 +20,13 @@ import {
   HomeOutlined,
   BankOutlined,
   InfoCircleOutlined,
+  CarOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import propertyApi from '../../api/propertyApi';
 import residencyApi from '../../api/residencyApi';
+import parkingApi from '../../api/parkingApi';
 
 const { Title, Text } = Typography;
 
@@ -57,6 +60,8 @@ const formatDate = (raw) => {
   return d.isValid() ? d.format('DD/MM/YYYY') : String(raw);
 };
 
+const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} đ`;
+
 export default function ResidentApartmentPage({ currentUser }) {
   const user = useMemo(() => {
     if (currentUser) return currentUser;
@@ -72,8 +77,10 @@ export default function ResidentApartmentPage({ currentUser }) {
   const [selectedApartmentId, setSelectedApartmentId] = useState(null);
   const [apartmentDetail, setApartmentDetail] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [vehicleLoading, setVehicleLoading] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -139,6 +146,52 @@ export default function ResidentApartmentPage({ currentUser }) {
     };
   }, [selectedApartmentId]);
 
+  useEffect(() => {
+    if (!selectedApartmentId || !parkingApi.getMyParkingRegistrations) {
+      setVehicles([]);
+      return;
+    }
+    let isMounted = true;
+    const fetchVehicles = async () => {
+      setVehicleLoading(true);
+      try {
+        const res = await parkingApi.getMyParkingRegistrations({
+          apartmentId: selectedApartmentId,
+        });
+        if (!isMounted) return;
+        const list = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.data?.items)
+          ? res.data.items
+          : [];
+        setVehicles(
+          list.map((v) => ({
+            id: String(v.id ?? v.idDangKy),
+            plate: v.plate ?? v.bienSo ?? '—',
+            vehicleTypeCode: v.vehicleTypeCode ?? v.maLoaiXe ?? '',
+            vehicleTypeName: v.vehicleTypeName ?? v.tenLoaiXe ?? '—',
+            description: v.description ?? v.moTa ?? '—',
+            unitPrice: Number(
+              v.unitPrice ?? v.donGia ?? (v.vehicleTypeCode === 'O_TO' ? 1200000 : 70000)
+            ),
+            startDate: v.startDate ?? v.tuNgay ?? null,
+            endDate: v.endDate ?? v.denNgay ?? null,
+          }))
+        );
+      } catch {
+        if (isMounted) setVehicles([]);
+      } finally {
+        if (isMounted) setVehicleLoading(false);
+      }
+    };
+    fetchVehicles();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedApartmentId]);
+
   const currentApt = useMemo(
     () =>
       apartments.find((item) => item.id === selectedApartmentId) ||
@@ -185,6 +238,64 @@ export default function ResidentApartmentPage({ currentUser }) {
     },
   ];
 
+  const vehicleColumns = [
+    {
+      title: 'Biển số xe',
+      dataIndex: 'plate',
+      key: 'plate',
+      width: 150,
+      render: (plate) => (
+        <Tag color="geekblue" style={{ fontWeight: 700, fontSize: 13 }}>
+          {plate}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Loại phương tiện',
+      dataIndex: 'vehicleTypeName',
+      key: 'vehicleTypeName',
+      render: (val) => <Text strong>{val}</Text>,
+    },
+    {
+      title: 'Mô tả xe',
+      dataIndex: 'description',
+      key: 'description',
+      render: (val) => val || '—',
+    },
+    {
+      title: 'Đơn giá tháng',
+      dataIndex: 'unitPrice',
+      key: 'unitPrice',
+      align: 'right',
+      render: (val) => (
+        <Text strong style={{ color: '#2e7d32' }}>
+          {formatVND(val)}
+        </Text>
+      ),
+    },
+    {
+      title: 'Hiệu lực gửi xe',
+      key: 'dates',
+      render: (_, rec) =>
+        `${formatDate(rec.startDate)} → ${rec.endDate ? formatDate(rec.endDate) : 'Đang hiệu lực'}`,
+    },
+    {
+      title: 'Trạng thái',
+      key: 'status',
+      width: 130,
+      render: (_, rec) => {
+        const isActive = !rec.endDate || dayjs(rec.endDate).isAfter(dayjs(), 'day');
+        return isActive ? (
+          <Tag icon={<CheckCircleOutlined />} color="success">
+            Đang gửi
+          </Tag>
+        ) : (
+          <Tag color="default">Đã kết thúc</Tag>
+        );
+      },
+    },
+  ];
+
   if (loading) {
     return (
       <Card style={{ textAlign: 'center', padding: '40px 0' }}>
@@ -203,14 +314,24 @@ export default function ResidentApartmentPage({ currentUser }) {
 
   const aptCode = currentApt.code || currentApt.apartmentCode || '—';
   const buildingInfo = currentApt.building || {};
-  const aptMeta = APT_STATUS_META[currentApt.status] || { label: currentApt.status || '—', color: 'default' };
+  const aptMeta = APT_STATUS_META[currentApt.status] || {
+    label: currentApt.status || '—',
+    color: 'default',
+  };
   const bldMeta = BUILDING_STATUS_META[buildingInfo.status] || {
     label: buildingInfo.status || 'Đang hoạt động',
     color: 'green',
   };
   const profileStatusMeta = profile?.residencyStatus
-    ? RESIDENCY_STATUS_META[profile.residencyStatus] || { label: profile.residencyStatus, color: 'default' }
+    ? RESIDENCY_STATUS_META[profile.residencyStatus] || {
+        label: profile.residencyStatus,
+        color: 'default',
+      }
     : null;
+
+  const activeVehicleCount = vehicles.filter(
+    (v) => !v.endDate || dayjs(v.endDate).isAfter(dayjs(), 'day')
+  ).length;
 
   return (
     <div>
@@ -229,7 +350,7 @@ export default function ResidentApartmentPage({ currentUser }) {
             Thông tin Căn hộ của tôi & Hồ sơ cá nhân
           </Title>
           <Text type="secondary">
-            Tra cứu hồ sơ cá nhân, nhân khẩu trong hộ gia đình và thông tin kỹ thuật căn hộ được cấp quyền
+            Tra cứu hồ sơ cá nhân, nhân khẩu trong hộ gia đình, phương tiện gửi xe và thông tin kỹ thuật căn hộ
           </Text>
         </div>
 
@@ -253,7 +374,7 @@ export default function ResidentApartmentPage({ currentUser }) {
         style={{ marginBottom: 16 }}
         message={`Căn hộ ${aptCode} được cấp quyền truy cập từ ngày ${formatDate(
           currentApt.grantedAt
-        )} (Chế độ chỉ xem — Liên hệ Ban Quản Lý khi cần cập nhật biến động cư trú)`}
+        )} (Chế độ chỉ xem — Liên hệ Ban Quản Lý khi cần cập nhật biến động cư trú hoặc thẻ xe)`}
       />
 
       <Card
@@ -299,11 +420,7 @@ export default function ResidentApartmentPage({ currentUser }) {
             <span>Danh sách nhân khẩu trong hộ ({aptCode})</span>
           </Space>
         }
-        extra={
-          <Tag color="green">
-            Tổng nhân khẩu: {residentsInApartment.length} người
-          </Tag>
-        }
+        extra={<Tag color="green">Tổng nhân khẩu: {residentsInApartment.length} người</Tag>}
       >
         <Spin spinning={detailLoading}>
           <Table
@@ -314,6 +431,29 @@ export default function ResidentApartmentPage({ currentUser }) {
             pagination={false}
             locale={{ emptyText: 'Chưa có dữ liệu nhân khẩu đang cư trú tại căn hộ này' }}
             scroll={{ x: 520 }}
+          />
+        </Spin>
+      </Card>
+
+      <Card
+        style={{ marginBottom: 16 }}
+        title={
+          <Space>
+            <CarOutlined style={{ color: PRIMARY_COLOR }} />
+            <span>Phương tiện gửi xe đã đăng ký ({aptCode})</span>
+          </Space>
+        }
+        extra={<Tag color="blue">Đang gửi: {activeVehicleCount} xe</Tag>}
+      >
+        <Spin spinning={vehicleLoading}>
+          <Table
+            rowKey="id"
+            size="small"
+            columns={vehicleColumns}
+            dataSource={vehicles}
+            pagination={false}
+            locale={{ emptyText: 'Căn hộ hiện chưa đăng ký phương tiện gửi xe nào' }}
+            scroll={{ x: 760 }}
           />
         </Spin>
       </Card>
