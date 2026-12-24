@@ -51,6 +51,9 @@ const feeApi = {
       params: periodId && periodId !== 'ALL' ? { periodId } : {},
     }),
 
+  getVoluntaryCampaigns: (apartmentId) =>
+    axiosClient.get('/v1/me/voluntary-campaigns', { params: { apartmentId } }),
+
   registerVoluntaryFee: (categoryId, payload) =>
     axiosClient.post(`/v1/fee-categories/${categoryId}/registrations`, payload),
 

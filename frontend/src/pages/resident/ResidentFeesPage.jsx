@@ -12,8 +12,6 @@ import {
   Statistic,
   Modal,
   Descriptions,
-  Divider,
-  Alert,
   InputNumber,
   Empty,
   Tabs,
@@ -35,6 +33,8 @@ import {
   PlusOutlined,
 } from '@ant-design/icons';
 import feeApi from '../../api/feeApi';
+import propertyApi from '../../api/propertyApi';
+import { loadPropertyOptions } from '../../api/s08Notifications';
 
 const { Title, Text } = Typography;
 
@@ -91,7 +91,8 @@ export default function ResidentFeesPage({ currentUser }) {
   const [apartments, setApartments] = useState([]);
   const [periods, setPeriods] = useState([]);
   const [feeList, setFeeList] = useState([]);
-  const [voluntaryCategories, setVoluntaryCategories] = useState([]);
+  const [campaigns, setCampaigns] = useState([]);
+  const [selectedCampaignKey, setSelectedCampaignKey] = useState(null);
 
   const [selectedApartmentId, setSelectedApartmentId] = useState('');
   const [selectedPeriodId, setSelectedPeriodId] = useState('ALL');
@@ -108,8 +109,6 @@ const [detailTx, setDetailTx] = useState(null);
   const [voluntaryAmount, setVoluntaryAmount] = useState(200000);
 
   const [voluntaryModalOpen, setVoluntaryModalOpen] = useState(false);
-  const [selectedVolCategoryId, setSelectedVolCategoryId] = useState(null);
-  const [selectedVolPeriodId, setSelectedVolPeriodId] = useState(null);
 
   const selectedApartment = useMemo(
     () =>
@@ -122,29 +121,27 @@ const [detailTx, setDetailTx] = useState(null);
   const fetchPayablesData = useCallback(async () => {
     setLoading(true);
     try {
-      const [payRes, catRes, periodRes] = await Promise.all([
+      const [payRes, ownApartments] = await Promise.all([
         feeApi.getMyPayables(),
-        feeApi.getCategories().catch(() => null),
-        feeApi.getPeriods().catch(() => null),
+        loadPropertyOptions(propertyApi.getApartments).catch(() => []),
       ]);
 
       const aptPayables = payRes?.data?.apartments || [];
-      const periodItems = periodRes?.data || [];
-      const periodDueMap = new Map(
-        periodItems.map((p) => [String(p.id), p.dueDate || p.endDate || '—'])
-      );
 
-      const aptOptions = [];
+      // Gồm cả căn hộ chưa có khoản phải nộp, để vẫn đăng ký đóng góp được
+      const aptOptions = ownApartments.map((a) => ({
+        id: String(a.id || a.apartmentId),
+        maCanHo: a.code || a.apartmentCode,
+      }));
       const periodMap = new Map();
       const normalizedFees = [];
 
       aptPayables.forEach((apt) => {
         const aptId = String(apt.apartmentId);
         const aptCode = apt.apartmentCode || '—';
-        aptOptions.push({
-          id: aptId,
-          maCanHo: aptCode,
-        });
+        if (!aptOptions.some((a) => a.id === aptId)) {
+          aptOptions.push({ id: aptId, maCanHo: aptCode });
+        }
 
         (apt.periods || []).forEach((per) => {
           const perId = String(per.periodId);
@@ -194,7 +191,7 @@ const [detailTx, setDetailTx] = useState(null);
               donGiaChot: Number(fee.unitPrice || 0),
               thanhTien,
               daNop,
-              hanNop: per.dueDate || periodDueMap.get(perId) || '—',
+              hanNop: per.dueDate || '—',
               trangThai: rawStatus,
               canCuTinhChat:
                 (typeof fee.calculationBasis === 'string' && fee.calculationBasis) ||
@@ -208,28 +205,6 @@ const [detailTx, setDetailTx] = useState(null);
           });
         });
       });
-
-      periodItems.forEach((p) => {
-        const pid = String(p.id);
-        if (!periodMap.has(pid)) {
-          periodMap.set(pid, {
-            id: pid,
-            label: `${p.name} (${p.code})`,
-            code: p.code,
-            name: p.name,
-            status: p.status,
-          });
-        }
-      });
-
-      const cats = (catRes?.data || []).filter(
-        (c) => c.group === 'TU_NGUYEN' || String(c.code || '').startsWith('Q-')
-      );
-      setVoluntaryCategories(cats);
-      if (cats[0]?.id) setSelectedVolCategoryId(String(cats[0].id));
-
-      const openPeriods = periodItems.filter((p) => p.status !== 'CLOSED' && p.status !== 'DA_CHOT');
-      if (openPeriods[0]?.id) setSelectedVolPeriodId(String(openPeriods[0].id));
 
       setApartments(aptOptions);
       setPeriods(Array.from(periodMap.values()));
@@ -398,53 +373,64 @@ const [detailTx, setDetailTx] = useState(null);
     };
   }, [feeList, selectedApartmentId]);
 
-  const submitVoluntaryRegistration = async ({ categoryId, configurationId, periodId, amount }) => {
-    if (!selectedApartmentId || !amount || amount <= 0) {
+  const [campaignRevision, setCampaignRevision] = useState(0);
+  useEffect(() => {
+    setCampaigns([]);
+    setSelectedCampaignKey(null);
+    if (!selectedApartmentId) return;
+    let active = true;
+    feeApi
+      .getVoluntaryCampaigns(selectedApartmentId)
+      .then((res) => {
+        if (!active) return;
+        const list = (res?.data || []).map((c) => ({
+          ...c,
+          key: `${c.configurationId}-${c.periodId}`,
+        }));
+        setCampaigns(list);
+        setSelectedCampaignKey(list[0]?.key || null);
+      })
+      .catch((err) => {
+        if (active) message.error(err?.message || 'Không tải được đợt đóng góp tự nguyện');
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedApartmentId, campaignRevision]);
+
+  const selectedCampaign = campaigns.find((c) => c.key === selectedCampaignKey);
+  const isFixedAmount = selectedCampaign?.fixedAmount != null;
+
+  const submitVoluntaryRegistration = async () => {
+    if (!selectedCampaign) {
+      message.warning('Vui lòng chọn đợt đóng góp');
+      return;
+    }
+    if (!isFixedAmount && !(voluntaryAmount > 0)) {
       message.warning('Vui lòng nhập số tiền đóng góp hợp lệ');
       return;
     }
     setSubmitting(true);
     try {
-      let configId = configurationId;
-      if (!configId && categoryId) {
-        const cfgRes = await feeApi.getConfigurations(categoryId);
-        const cfgs = cfgRes?.data || [];
-        const activeCfg =
-          cfgs.find((c) => c.status === 'ACTIVE' || c.status === 'DANG_HIEU_LUC') || cfgs[0];
-        configId = activeCfg?.id ? String(activeCfg.id) : null;
-      }
-
-      if (!categoryId || !configId || !periodId) {
-        message.warning('Chưa có cấu hình đợt đóng góp khả dụng cho quỹ này');
-        return;
-      }
-
-      await feeApi.registerVoluntaryFee(categoryId, {
-        configurationId: configId,
-        periodId: String(periodId),
+      await feeApi.registerVoluntaryFee(selectedCampaign.categoryId, {
+        configurationId: selectedCampaign.configurationId,
+        periodId: selectedCampaign.periodId,
         apartmentId: String(selectedApartmentId),
-        amount: Number(amount),
+        // Đợt có số tiền cố định: backend không nhận amount
+        amount: isFixedAmount ? undefined : Number(voluntaryAmount),
       });
 
-      message.success(`Đã đăng ký đóng góp ${formatVND(amount)}`);
-      setDetailRecord(null);
+      message.success(
+        `Đã đăng ký đóng góp ${formatVND(isFixedAmount ? selectedCampaign.fixedAmount : voluntaryAmount)}`
+      );
       setVoluntaryModalOpen(false);
+      setCampaignRevision((value) => value + 1);
       await fetchPayablesData();
     } catch (err) {
       message.error(err?.message || 'Đăng ký đóng góp tự nguyện thất bại');
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleConfirmVoluntary = () => {
-    if (!detailRecord) return;
-    submitVoluntaryRegistration({
-      categoryId: detailRecord.loaiKhoanThuId,
-      configurationId: detailRecord.configurationId,
-      periodId: detailRecord.kyThuId,
-      amount: voluntaryAmount,
-    });
   };
 
   const columns = [
@@ -507,7 +493,7 @@ const [detailTx, setDetailTx] = useState(null);
             {formatVND(rec.daNop)}
           </Text>
         ) : (
-          <Text type="secondary">Tùy tâm</Text>
+          <Text type="secondary">Đăng ký {formatVND(rec.thanhTien)}</Text>
         ),
     },
     {
@@ -561,10 +547,7 @@ const [detailTx, setDetailTx] = useState(null);
         <Button
           size="small"
           icon={<EyeOutlined />}
-          onClick={() => {
-            setDetailRecord(rec);
-            setVoluntaryAmount(rec.daNop > 0 ? rec.daNop : 200000);
-          }}
+          onClick={() => setDetailRecord(rec)}
         >
           Chi tiết
         </Button>
@@ -629,7 +612,7 @@ const [detailTx, setDetailTx] = useState(null);
       dataIndex: 'phuongThuc',
       key: 'phuongThuc',
       width: 130,
-      render: (m) => ((m === 'TIEN_MAT' || m === 'CASH') ? 'Tiền mặt' : 'Chuyển khoản'),
+      render: (m) => (m === 'CHUYEN_KHOAN' ? 'Chuyển khoản' : 'Tiền mặt'),
     },
     {
       title: 'Thời gian thanh toán',
@@ -701,7 +684,7 @@ const [detailTx, setDetailTx] = useState(null);
         </div>
 
         <Space wrap>
-          {voluntaryCategories.length > 0 && (
+          {campaigns.length > 0 && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -893,27 +876,13 @@ const [detailTx, setDetailTx] = useState(null);
         open={Boolean(detailRecord)}
         onCancel={() => setDetailRecord(null)}
         footer={
-          detailRecord && !detailRecord.batBuoc && detailRecord.daNop === 0 ? (
-            <Space>
-              <Button onClick={() => setDetailRecord(null)}>Đóng</Button>
-              <Button
-                type="primary"
-                loading={submitting}
-                style={{ backgroundColor: PRIMARY_COLOR }}
-                onClick={handleConfirmVoluntary}
-              >
-                Xác nhận mức đóng góp tự nguyện
-              </Button>
-            </Space>
-          ) : (
-            <Button
-              type="primary"
-              style={{ backgroundColor: PRIMARY_COLOR }}
-              onClick={() => setDetailRecord(null)}
-            >
-              Đóng
-            </Button>
-          )
+          <Button
+            type="primary"
+            style={{ backgroundColor: PRIMARY_COLOR }}
+            onClick={() => setDetailRecord(null)}
+          >
+            Đóng
+          </Button>
         }
         width={640}
       >
@@ -936,6 +905,16 @@ const [detailTx, setDetailTx] = useState(null);
               <Descriptions.Item label="Hạn nộp quy định">
                 <Text strong>{detailRecord.hanNop}</Text>
               </Descriptions.Item>
+              {!detailRecord.batBuoc && (
+                <>
+                  <Descriptions.Item label="Số tiền đã đăng ký">
+                    <Text strong>{formatVND(detailRecord.thanhTien)}</Text>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Đã thanh toán">
+                    {formatVND(detailRecord.daNop)}
+                  </Descriptions.Item>
+                </>
+              )}
               {detailRecord.batBuoc && (
                 <>
                   <Descriptions.Item label="Tổng tiền phải nộp">
@@ -953,27 +932,6 @@ const [detailTx, setDetailTx] = useState(null);
               )}
             </Descriptions>
 
-            {!detailRecord.batBuoc && detailRecord.daNop === 0 && (
-              <>
-                <Divider />
-                <Alert
-                  type="info"
-                  showIcon
-                  style={{ marginBottom: 12 }}
-                  message="Đây là khoản đóng góp tự nguyện theo đợt, hộ gia đình có thể nhập mức ủng hộ tùy tâm."
-                />
-                <Space>
-                  <Text strong>Số tiền ủng hộ (VNĐ):</Text>
-                  <InputNumber
-                    min={10000}
-                    step={50000}
-                    value={voluntaryAmount}
-                    onChange={(v) => setVoluntaryAmount(v)}
-                    style={{ width: 200 }}
-                  />
-                </Space>
-              </>
-            )}
           </>
         )}
       </Modal>
@@ -1000,24 +958,14 @@ const [detailTx, setDetailTx] = useState(null);
             <Descriptions.Item label="Mã giao dịch">{detailTx.maGiaoDich}</Descriptions.Item>
             <Descriptions.Item label="Căn hộ">{detailTx.maCanHo}</Descriptions.Item>
             <Descriptions.Item label="Kỳ thu / Đợt">
-              {detailTx.tenKy ? `${detailTx.tenKy} (${detailTx.maKy})` : 'Chưa gán kỳ thu'}
+              {detailTx.tenKy} ({detailTx.maKy})
             </Descriptions.Item>
             <Descriptions.Item label="Khoản thu thanh toán">{detailTx.tenKhoanThu}</Descriptions.Item>
             <Descriptions.Item label="Số tiền giao dịch">
-              <Space direction="vertical" size={0}>
-                <Text strong>{formatVND(detailTx.soTienPhanBo ?? detailTx.soTienGiaoDich)}</Text>
-                {detailTx.tongTienGiaoDich &&
-                  detailTx.tongTienGiaoDich !== (detailTx.soTienPhanBo ?? detailTx.soTienGiaoDich) && (
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Tổng tiền cả giao dịch: {formatVND(detailTx.tongTienGiaoDich)}
-                    </Text>
-                  )}
-              </Space>
+              <Text strong>{formatVND(detailTx.soTienGiaoDich)}</Text>
             </Descriptions.Item>
             <Descriptions.Item label="Hình thức">
-              {detailTx.phuongThuc === 'TIEN_MAT' || detailTx.phuongThuc === 'CASH'
-                ? 'Tiền mặt tại BQL'
-                : 'Chuyển khoản ngân hàng'}
+              {detailTx.phuongThuc === 'CHUYEN_KHOAN' ? 'Chuyển khoản ngân hàng' : 'Tiền mặt tại BQL'}
             </Descriptions.Item>
             <Descriptions.Item label="Thời gian thanh toán">{detailTx.ngayThanhToan}</Descriptions.Item>
             <Descriptions.Item label="Trạng thái đối soát">
@@ -1066,13 +1014,7 @@ const [detailTx, setDetailTx] = useState(null);
             type="primary"
             loading={submitting}
             style={{ backgroundColor: PRIMARY_COLOR }}
-            onClick={() =>
-              submitVoluntaryRegistration({
-                categoryId: selectedVolCategoryId,
-                periodId: selectedVolPeriodId,
-                amount: voluntaryAmount,
-              })
-            }
+            onClick={submitVoluntaryRegistration}
           >
             Xác nhận đăng ký đóng góp
           </Button>,
@@ -1080,26 +1022,14 @@ const [detailTx, setDetailTx] = useState(null);
       >
         <Space direction="vertical" style={{ width: '100%' }} size={12}>
           <div>
-            <Text strong>Chọn quỹ đóng góp tự nguyện:</Text>
+            <Text strong>Đợt đóng góp:</Text>
             <Select
               style={{ width: '100%', marginTop: 4 }}
-              value={selectedVolCategoryId}
-              onChange={setSelectedVolCategoryId}
-              options={voluntaryCategories.map((c) => ({
-                label: `${c.name} (${c.code})`,
-                value: String(c.id),
-              }))}
-            />
-          </div>
-          <div>
-            <Text strong>Kỳ / Đợt vận động:</Text>
-            <Select
-              style={{ width: '100%', marginTop: 4 }}
-              value={selectedVolPeriodId}
-              onChange={setSelectedVolPeriodId}
-              options={periods.map((p) => ({
-                label: p.label,
-                value: p.id,
+              value={selectedCampaignKey}
+              onChange={setSelectedCampaignKey}
+              options={campaigns.map((c) => ({
+                label: `${c.categoryName} — ${c.periodName} (hạn ${c.dueDate})`,
+                value: c.key,
               }))}
             />
           </div>
@@ -1109,7 +1039,8 @@ const [detailTx, setDetailTx] = useState(null);
               style={{ width: '100%', marginTop: 4 }}
               min={10000}
               step={50000}
-              value={voluntaryAmount}
+              value={isFixedAmount ? Number(selectedCampaign.fixedAmount) : voluntaryAmount}
+              disabled={isFixedAmount}
               onChange={(v) => setVoluntaryAmount(v)}
             />
           </div>
