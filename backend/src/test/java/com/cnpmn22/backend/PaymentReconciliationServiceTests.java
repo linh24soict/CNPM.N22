@@ -39,7 +39,7 @@ class PaymentReconciliationServiceTests {
                 "Chuyển khoản phí tháng 12", "/uploads/proof.png")).thenReturn(7L);
         when(repository.findPending()).thenReturn(List.of(new PaymentEvidenceResponse(7L, 10L, "A101",
                 "CHUYEN_KHOAN", "BANK-1001", new BigDecimal("150.00"), "Chuyển khoản phí tháng 12",
-                "/uploads/proof.png", "CHO_DOI_SOAT", null, LocalDateTime.now())));
+                "/uploads/evidences/123e4567-e89b-12d3-a456-426614174000.png", "CHO_DOI_SOAT", null, LocalDateTime.now())));
 
         var result = service.submit(request, 60);
 
