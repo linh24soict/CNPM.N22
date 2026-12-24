@@ -1,7 +1,8 @@
 import axios from "axios";
 
-// Địa chỉ backend Spring Boot. Đổi qua file .env: VITE_API_URL=http://localhost:8080/api
-const BASE_URL = import.meta.env?.VITE_API_URL || "http://localhost:8080/api";
+// Địa chỉ backend Spring Boot. Đổi qua file .env: VITE_API_URL=http://localhost:8080
+const BASE_URL =
+  (import.meta.env?.VITE_API_URL || "http://localhost:8080").replace(/\/(api(\/v1)?)?\/?$/, "") + "/api";
 
 export const TOKEN_KEY = "token";
 

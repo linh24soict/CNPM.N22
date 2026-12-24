@@ -1,4 +1,6 @@
-const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080') + '/api/v1';
+// VITE_API_URL là địa chỉ máy chủ; chấp nhận cả khi có hoặc không có đuôi /api
+const ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/(api(\/v1)?)?\/?$/, '');
+const BASE = ORIGIN + '/api/v1';
 const read = (k) => localStorage.getItem(k);
 
 export function clearSession() {
@@ -25,7 +27,7 @@ function refresh() {
     .finally(() => { refreshing = null; });
   return refreshing;
 }
-export async function api(method, path, body) {
+async function request(method, path, body) {
   let res = await send(method, path, body);
   if (res.status === 401 && !path.startsWith('/auth/')) {
     if (await refresh()) {
@@ -37,9 +39,22 @@ export async function api(method, path, body) {
       window.dispatchEvent(new Event('bm-logout'));
     }
   }
+  return res;
+}
+async function readJson(res) {
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || `Lỗi ${res.status}`);
+  // Spring trả lỗi dạng ProblemDetail: nội dung nằm ở `detail`
+  if (!res.ok) throw new Error(json.message || json.detail || `Lỗi ${res.status}`);
   return json.data;
+}
+export async function api(method, path, body) {
+  return readJson(await request(method, path, body));
+}
+// Cho endpoint trả HTML (biên nhận): vẫn gửi token và tự refresh
+export async function apiText(path) {
+  const res = await request('GET', path);
+  if (!res.ok) await readJson(res);
+  return res.text();
 }
 export async function login(username, password) {
   saveTokens(await api('POST', '/auth/login', { username, password }));
