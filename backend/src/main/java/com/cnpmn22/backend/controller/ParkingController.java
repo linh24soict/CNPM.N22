@@ -65,14 +65,7 @@ public class ParkingController {
                 service.register(request.apartmentId(), request.vehicleTypeId(), request.plate(),
                         request.description(), request.startDate())));
     }
-@GetMapping("/me/parking-registrations")
-@PreAuthorize("hasRole('RESIDENT')")
-public ApiResponse<List<Map<String, Object>>> myParkingRegistrations(
-        Authentication auth,
-        @RequestParam(required = false) Long apartmentId) {
-    long accountId = Long.parseLong(auth.getName());
-    return ApiResponse.ok(parkingService.myRegistrations(accountId, apartmentId));
-}
+
     @PostMapping("/registrations/{id}/end")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public AuthController.ApiResponse<Map<String, Object>> end(@PathVariable long id,
