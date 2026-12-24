@@ -37,17 +37,24 @@ public class FeeCategoryRepository {
                 + "FROM LOAI_KHOAN_THU ORDER BY id_loai_thu", ROW_MAPPER);
     }
 
-    public List<FeeCategoryResponse> findAll(String keyword) {
-        if (keyword == null || keyword.isBlank()) return findAll();
-
-        String escapedKeyword = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        String pattern = "%" + escapedKeyword + "%";
-        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta "
-                        + "FROM LOAI_KHOAN_THU "
-                        + "WHERE LOWER(ma_loai) LIKE LOWER(:pattern) ESCAPE '!' "
-                        + "OR LOWER(ten_loai) LIKE LOWER(:pattern) ESCAPE '!' "
-                        + "ORDER BY id_loai_thu",
-                new MapSqlParameterSource("pattern", pattern), ROW_MAPPER);
+    public List<FeeCategoryResponse> findActiveVoluntaryCategories(LocalDate today) {
+        return jdbc.query("""
+                SELECT l.id_loai_thu, l.ma_loai, l.ten_loai, l.nhom_khoan_thu, l.mo_ta
+                FROM LOAI_KHOAN_THU l
+                WHERE l.nhom_khoan_thu = 'TU_NGUYEN'
+                  AND EXISTS (
+                    SELECT 1 FROM CAU_HINH_PHI c
+                    WHERE c.id_loai_thu = l.id_loai_thu
+                      AND c.cach_tinh IN ('SO_TIEN_TU_NGUYEN', 'SO_TIEN_CO_DINH')
+                      AND c.tu_ngay <= :today
+                      AND COALESCE(c.den_ngay, (
+                        SELECT MIN(next_config.tu_ngay) FROM CAU_HINH_PHI next_config
+                        WHERE next_config.id_loai_thu = c.id_loai_thu
+                          AND next_config.tu_ngay > c.tu_ngay
+                      ), DATE '9999-12-31') > :today
+                  )
+                ORDER BY l.id_loai_thu
+                """, new MapSqlParameterSource("today", today), ROW_MAPPER);
     }
 
     public Optional<FeeCategoryResponse> findById(long id) {
@@ -111,6 +118,12 @@ public class FeeCategoryRepository {
         return count != null && count > 0;
     }
 
+    public boolean apartmentExists(long apartmentId) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM CAN_HO WHERE id_can_ho = :apartmentId",
+                new MapSqlParameterSource("apartmentId", apartmentId), Integer.class);
+        return count != null && count > 0;
+    }
+
     public long register(long categoryId, long configurationId, long periodId, long apartmentId,
             BigDecimal amount, RegistrationTarget target) {
         KeyHolder applicationKey = new GeneratedKeyHolder();
@@ -145,6 +158,22 @@ public class FeeCategoryRepository {
                 """, new MapSqlParameterSource().addValue("configurationId", configurationId)
                 .addValue("apartmentId", apartmentId).addValue("periodId", periodId), Integer.class);
         return count != null && count > 0;
+    }
+
+    public void logVoluntaryRegistration(long actorAccountId, long payableId, long categoryId,
+            long configurationId, long periodId, long apartmentId, BigDecimal amount, boolean staffRecorded) {
+        jdbc.update("""
+                INSERT INTO NHAT_KY_HE_THONG
+                  (id_tai_khoan, hanh_dong, loai_doi_tuong, ma_doi_tuong, du_lieu_sau, thoi_diem)
+                VALUES (:actorId, :action, 'KHOAN_PHAI_NOP', :payableId,
+                        JSON_OBJECT('id_loai_thu', :categoryId, 'id_cau_hinh', :configurationId,
+                                    'id_ky_thu', :periodId, 'id_can_ho', :apartmentId,
+                                    'so_tien', :amount), CURRENT_TIMESTAMP)
+                """, new MapSqlParameterSource().addValue("actorId", actorAccountId)
+                .addValue("action", staffRecorded ? "GHI_NHAN_TU_NGUYEN_HO" : "DANG_KY_TU_NGUYEN")
+                .addValue("payableId", Long.toString(payableId)).addValue("categoryId", categoryId)
+                .addValue("configurationId", configurationId).addValue("periodId", periodId)
+                .addValue("apartmentId", apartmentId).addValue("amount", amount));
     }
 
     public record RegistrationTarget(String feeGroup, String method, BigDecimal fixedAmount, LocalDate configStart,

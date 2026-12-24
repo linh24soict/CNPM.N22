@@ -69,17 +69,17 @@ public class AreaFeeService {
             if (candidate.existingPayable() != null) {
                 var previous = candidate.existingPayable();
                 fees.add(new AreaFeeLine(candidate.applicationId(), candidate.apartmentId(), candidate.apartmentCode(),
-                        candidate.feeCode(), candidate.configurationId(), candidate.area(), previous.quantity(),
-                        previous.unitPrice(), previous.amount(), previous.id(), List.of()));
+                        candidate.feeCode(), candidate.configurationId(), previous.quantity(), previous.unitPrice(),
+                        previous.amount(), previous.id(), List.of()));
                 skipped++;
                 continue;
             }
             AreaFeeLine calculated = calculate(candidate);
-            Long payableId = repository.insertPayable(candidate, period, calculated.quantity(), calculated.unitPrice(),
-                    calculated.amount(), snapshot(candidate, calculated, period));
+            Long payableId = repository.insertPayable(candidate, period, calculated.unitPrice(), calculated.amount(),
+                    snapshot(candidate, calculated, period));
             fees.add(new AreaFeeLine(calculated.applicationId(), calculated.apartmentId(), calculated.apartmentCode(),
-                    calculated.feeCode(), calculated.configurationId(), calculated.area(), calculated.quantity(),
-                    calculated.unitPrice(), calculated.amount(), payableId, calculated.tierBreakdown()));
+                    calculated.feeCode(), calculated.configurationId(), calculated.area(), calculated.unitPrice(),
+                    calculated.amount(), payableId, calculated.tierBreakdown()));
             created++;
         }
         return new AreaFeeGenerationResponse(period.id(), period.code(), period.start(), created, skipped,
@@ -114,13 +114,8 @@ public class AreaFeeService {
     }
 
     private AreaFeeLine calculate(Candidate candidate) {
-        if ("CO_DINH".equals(candidate.method())) {
-            return line(candidate, BigDecimal.ONE, round(candidate.unitPrice(), candidate.roundingRule()),
-                    candidate.unitPrice(), List.of());
-        }
         if ("DIEN_TICH".equals(candidate.method())) {
-            return line(candidate, candidate.area(),
-                    round(candidate.area().multiply(candidate.unitPrice()), candidate.roundingRule()),
+            return line(candidate, round(candidate.area().multiply(candidate.unitPrice()), candidate.roundingRule()),
                     candidate.unitPrice(), List.of());
         }
         if (!"DIEN_TICH_BAC_THANG".equals(candidate.method()) || candidate.tiers().isEmpty()) {
@@ -158,13 +153,14 @@ public class AreaFeeService {
         if ("LUY_TIEN".equals(candidate.tierMode())) {
             effectiveUnitPrice = rawTotal.divide(candidate.area(), 6, RoundingMode.HALF_UP);
         }
-        return line(candidate, candidate.area(), amount, effectiveUnitPrice, breakdown);
+        return line(candidate, amount,
+                effectiveUnitPrice, breakdown);
     }
 
-    private AreaFeeLine line(Candidate candidate, BigDecimal quantity, BigDecimal amount, BigDecimal unitPrice,
+    private AreaFeeLine line(Candidate candidate, BigDecimal amount, BigDecimal unitPrice,
             List<AreaFeeTierCalculation> breakdown) {
         return new AreaFeeLine(candidate.applicationId(), candidate.apartmentId(), candidate.apartmentCode(),
-                candidate.feeCode(), candidate.configurationId(), candidate.area(), quantity, unitPrice, amount,
+                candidate.feeCode(), candidate.configurationId(), candidate.area(), unitPrice, amount,
                 candidate.existingPayable() == null ? null : candidate.existingPayable().id(), breakdown);
     }
 
@@ -190,13 +186,11 @@ public class AreaFeeService {
 
     private String snapshot(Candidate candidate, AreaFeeLine line, Period period) {
         Map<String, Object> data = new HashMap<>();
-        data.put("nguon", "CO_DINH".equals(candidate.method()) ? "CO_DINH" : "DIEN_TICH");
+        data.put("nguon", "DIEN_TICH");
         data.put("id_ky_thu", period.id());
         data.put("ngay_tinh", period.start());
         data.put("id_can_ho", candidate.apartmentId());
         data.put("dien_tich", candidate.area());
-        data.put("so_luong_chot", line.quantity());
-        data.put("so_tien", line.amount());
         data.put("id_cau_hinh", candidate.configurationId());
         data.put("cach_tinh", candidate.method());
         data.put("che_do_bac_thang", candidate.tierMode());

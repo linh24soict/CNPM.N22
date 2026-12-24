@@ -14,6 +14,8 @@ public record FeeObligationsResponse(
         LocalDate periodStart,
         LocalDate dueDate,
         BigDecimal totalAmount,
+        BigDecimal paidAmount,
+        BigDecimal remainingAmount,
         List<Obligation> obligations) {
 
     public record Obligation(
@@ -25,9 +27,9 @@ public record FeeObligationsResponse(
             BigDecimal quantity,
             BigDecimal unitPrice,
             BigDecimal amount,
-            JsonNode calculationBasis,
-            String group,
             BigDecimal paidAmount,
-            String status) {
+            BigDecimal remainingAmount,
+            String paymentStatus,
+            JsonNode calculationBasis) {
     }
 }

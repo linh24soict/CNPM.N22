@@ -27,9 +27,8 @@ public class FeeObligationsRepository {
         String sql = """
                 SELECT k.id_khoan_nop, h.id_can_ho, h.ma_can_ho, l.ma_loai, l.ten_loai,
                        k.so_luong_chot, k.don_gia_chot, k.so_tien, k.can_cu_tinh_chot,
-                       k.nhom_thu_chot, p.han_nop < CURRENT_DATE AS overdue,
-                       COALESCE((SELECT SUM(pb.so_tien_phan_bo) FROM PHAN_BO_THANH_TOAN pb
-                                 WHERE pb.id_khoan_nop = k.id_khoan_nop), 0) AS paid
+                       (SELECT COALESCE(SUM(pb.so_tien_phan_bo), 0)
+                        FROM PHAN_BO_THANH_TOAN pb WHERE pb.id_khoan_nop = k.id_khoan_nop) AS da_thanh_toan
                 FROM KHOAN_PHAI_NOP k
                 JOIN KY_THU p ON p.id_ky_thu = k.id_ky_thu
                 JOIN AP_DUNG_PHI a ON a.id_ap_dung = k.id_ap_dung
@@ -52,8 +51,7 @@ public class FeeObligationsRepository {
             return new ObligationRow(rs.getLong("id_khoan_nop"), rs.getLong("id_can_ho"),
                     rs.getString("ma_can_ho"), rs.getString("ma_loai"), rs.getString("ten_loai"),
                     rs.getBigDecimal("so_luong_chot"), rs.getBigDecimal("don_gia_chot"),
-                    rs.getBigDecimal("so_tien"), basis, rs.getString("nhom_thu_chot"),
-                    rs.getBoolean("overdue"), rs.getBigDecimal("paid"));
+                    rs.getBigDecimal("so_tien"), rs.getBigDecimal("da_thanh_toan"), basis);
         } catch (JacksonException exception) {
             throw new IllegalStateException("Không thể đọc căn cứ tính khoản phải nộp", exception);
         }
@@ -61,7 +59,6 @@ public class FeeObligationsRepository {
 
     public record ObligationRow(long payableId, long apartmentId, String apartmentCode,
             String feeCode, String feeName, BigDecimal quantity, BigDecimal unitPrice,
-            BigDecimal amount, JsonNode calculationBasis, String group, boolean overdue,
-            BigDecimal paidAmount) {
+            BigDecimal amount, BigDecimal paidAmount, JsonNode calculationBasis) {
     }
 }

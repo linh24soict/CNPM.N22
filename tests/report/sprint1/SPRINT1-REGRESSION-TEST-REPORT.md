@@ -28,32 +28,32 @@ Ant Design displayed deprecation warnings for Alert's
 - Framework: JUnit / Maven
 - Command: ./mvnw test
 - Tests Run: 57
-- Passed: 57
+- Passed: 51
 - Failures: 0
 - Errors: 0
-- Skipped: 0
+- Skipped: 6
+- Duration: 26.668 seconds
 
 Result: BUILD SUCCESS
 
 Note:
-All backend tests passed successfully,
-including MySQL integration tests.
+6 tests were skipped and should be reviewed separately.
 
 ## 4. Overall Summary
 
 | Component | Passed | Failed | Skipped |
-|-----------|--------|--------|---------|
+|-----------|-------:|-------:|--------:|
 | Frontend  | 26     | 0      | 0       |
-| Backend   | 57     | 0      | 0       |
-| Total     | 83     | 0      | 0       |
+| Backend   | 51     | 0      | 6       |
+| Total     | 77     | 0      | 6       |
 
 ## 5. Conclusion
 
-Frontend and Backend regression tests completed successfully.
+Frontend and Backend regression tests completed
+successfully.
 
-A total of 83 tests passed, with 0 failures,
-0 errors, and 0 skipped tests.
+A total of 77 tests passed, with 0 failures
+and 0 errors. Six backend tests were skipped.
 
-All backend tests, including MySQL integration
-tests, passed successfully after enabling the
-RUN_MYSQL_TESTS environment variable.
+Further review of skipped tests and deprecation
+warnings is recommended.

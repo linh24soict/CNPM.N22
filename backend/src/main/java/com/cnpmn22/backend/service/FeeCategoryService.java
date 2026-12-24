@@ -27,14 +27,7 @@ public class FeeCategoryService {
 
     @Transactional(readOnly = true)
     public List<FeeCategoryResponse> list() {
-        return list(null);
-    }
-
-    @Transactional(readOnly = true)
-    public List<FeeCategoryResponse> list(String keyword) {
-        String normalizedKeyword = keyword == null ? null : keyword.trim();
-        return repository.findAll(normalizedKeyword == null || normalizedKeyword.isEmpty()
-                ? null : normalizedKeyword);
+        return repository.findAll();
     }
 
     @Transactional(readOnly = true)
@@ -132,14 +125,6 @@ public class FeeCategoryService {
                             && (request.unitPrice() == null || request.unitPrice().signum() <= 0))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Khoản thu tự nguyện cần đơn giá 0 hoặc đơn giá cố định lớn hơn 0, không dùng bậc giá");
-            }
-            return;
-        }
-        if ("CO_DINH".equals(request.calculationMethod())) {
-            if (request.unitPrice() == null || request.unitPrice().signum() <= 0
-                    || request.tierMode() != null || (request.tiers() != null && !request.tiers().isEmpty())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Phí cố định bắt buộc cần đơn giá lớn hơn 0 và không nhận bậc giá");
             }
             return;
         }
