@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Card,
   Row,
@@ -28,108 +28,13 @@ import {
   IdcardOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import parkingApi from '../../api/parkingApi';
+import propertyApi from '../../api/propertyApi';
 
 const { Title, Text } = Typography;
 
 const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
-
-// Đồng bộ bảng LOAI_XE & CAU_HINH_PHI trong ERD
-const VEHICLE_TYPES = [
-  {
-    idLoaiXe: '1',
-    maLoaiXe: 'XE_MAY',
-    tenLoaiXe: 'Xe máy / Xe gắn máy',
-    idLoaiThu: '12',
-    donGia: 70000,
-    chuKy: 'THANG',
-    quyTacLamTron: 'LAM_TRON_DONG',
-  },
-  {
-    idLoaiXe: '2',
-    maLoaiXe: 'O_TO',
-    tenLoaiXe: 'Ô tô con / Ô tô dưới 9 chỗ',
-    idLoaiThu: '13',
-    donGia: 1200000,
-    chuKy: 'THANG',
-    quyTacLamTron: 'LAM_TRON_DONG',
-  },
-];
-
-const APARTMENTS = [
-  { id: '1001', maCanHo: 'A-101', tenToaNha: 'Tòa A', chuHo: 'Nguyễn Văn An' },
-  { id: '1002', maCanHo: 'A-102', tenToaNha: 'Tòa A', chuHo: 'Trần Thị Tuyết' },
-  { id: '1003', maCanHo: 'B-205', tenToaNha: 'Tòa B', chuHo: 'Lê Hoàng Nam' },
-  { id: '1004', maCanHo: 'B-206', tenToaNha: 'Tòa B', chuHo: 'Phạm Minh Đức' },
-];
-
-// Đồng bộ DANG_KY_GUI_XE + PHUONG_TIEN
-const INITIAL_REGISTRATIONS = [
-  {
-    idDangKy: '9001',
-    idCanHo: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    idPhuongTien: '7001',
-    idLoaiXe: '2',
-    maLoaiXe: 'O_TO',
-    tenLoaiXe: 'Ô tô con / Ô tô dưới 9 chỗ',
-    bienSo: '30H12345',
-    moTa: 'Mazda CX-5 Trắng',
-    donGia: 1200000,
-    tuNgay: '2026-01-01',
-    denNgay: null,
-  },
-  {
-    idDangKy: '9002',
-    idCanHo: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    idPhuongTien: '7002',
-    idLoaiXe: '1',
-    maLoaiXe: 'XE_MAY',
-    tenLoaiXe: 'Xe máy / Xe gắn máy',
-    bienSo: '29E256789',
-    moTa: 'Honda Vision Đen',
-    donGia: 70000,
-    tuNgay: '2026-01-01',
-    denNgay: null,
-  },
-  {
-    idDangKy: '9003',
-    idCanHo: '1003',
-    maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Lê Hoàng Nam',
-    idPhuongTien: '7003',
-    idLoaiXe: '1',
-    maLoaiXe: 'XE_MAY',
-    tenLoaiXe: 'Xe máy / Xe gắn máy',
-    bienSo: '29D188999',
-    moTa: 'Honda SH 150i',
-    donGia: 70000,
-    tuNgay: '2026-03-01',
-    denNgay: null,
-  },
-  {
-    idDangKy: '9004',
-    idCanHo: '1002',
-    maCanHo: 'A-102',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Trần Thị Tuyết',
-    idPhuongTien: '7004',
-    idLoaiXe: '1',
-    maLoaiXe: 'XE_MAY',
-    tenLoaiXe: 'Xe máy / Xe gắn máy',
-    bienSo: '29B144221',
-    moTa: 'Yamaha Grande',
-    donGia: 70000,
-    tuNgay: '2026-02-01',
-    denNgay: '2026-10-01',
-  },
-];
 
 function formatVND(val) {
   return `${Number(val || 0).toLocaleString('vi-VN')} đ`;
@@ -139,6 +44,14 @@ function normalizePlate(raw) {
   return String(raw || '')
     .toUpperCase()
     .replace(/[\s\-.]/g, '');
+}
+
+function unwrapList(res) {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.data)) return res.data;
+  if (Array.isArray(res?.data?.items)) return res.data.items;
+  if (Array.isArray(res?.items)) return res.items;
+  return [];
 }
 
 export default function ParkingManagementPage({ currentUser }) {
@@ -154,7 +67,13 @@ export default function ParkingManagementPage({ currentUser }) {
 
   const canEdit = ['ADMIN', 'MANAGER'].includes(user?.role);
 
-  const [registrations, setRegistrations] = useState(INITIAL_REGISTRATIONS);
+  const [vehicleTypes, setVehicleTypes] = useState([]);
+  const [apartments, setApartments] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [feeSummaryRows, setFeeSummaryRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
   const [keyword, setKeyword] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ACTIVE');
@@ -164,96 +83,169 @@ export default function ParkingManagementPage({ currentUser }) {
   const [form] = Form.useForm();
   const [endForm] = Form.useForm();
 
-  const filteredList = useMemo(() => {
-    return registrations.filter((item) => {
-      const isActive = !item.denNgay;
-      const matchStatus =
-        statusFilter === 'ALL' ||
-        (statusFilter === 'ACTIVE' && isActive) ||
-        (statusFilter === 'ENDED' && !isActive);
-      const matchType = typeFilter === 'ALL' || item.idLoaiXe === typeFilter;
-      const q = keyword.trim().toLowerCase();
-      const matchKw =
-        !q ||
-        item.bienSo.toLowerCase().includes(q) ||
-        item.maCanHo.toLowerCase().includes(q) ||
-        item.chuHo.toLowerCase().includes(q);
-      return matchStatus && matchType && matchKw;
+  const priceByTypeId = useMemo(() => {
+    const map = {};
+    vehicleTypes.forEach((t) => {
+      map[String(t.id)] = Number(t.unitPrice || 0);
     });
-  }, [registrations, statusFilter, typeFilter, keyword]);
+    return map;
+  }, [vehicleTypes]);
 
-  // Thống kê xe đang hiệu lực
+  const loadMetadata = useCallback(async () => {
+    try {
+      const [typesRes, aptsRes] = await Promise.all([
+        parkingApi.getVehicleTypes(),
+        propertyApi.getApartments({ size: 500 }),
+      ]);
+      const types = unwrapList(typesRes).map((t) => ({
+        id: String(t.id ?? t.idLoaiXe),
+        code: t.code ?? t.maLoaiXe,
+        name: t.name ?? t.tenLoaiXe,
+        unitPrice: Number(t.unitPrice ?? t.donGia ?? 0),
+      }));
+      setVehicleTypes(types);
+
+      const apts = unwrapList(aptsRes).map((a) => ({
+        id: String(a.id ?? a.apartmentId ?? a.idCanHo),
+        maCanHo: a.apartmentCode ?? a.code ?? a.maCanHo ?? '—',
+        tenToaNha: a.buildingName ?? a.tenToaNha ?? a.tenToa ?? '',
+        chuHo: a.householdHead ?? a.householdHeadName ?? a.chuHo ?? '',
+      }));
+      setApartments(apts);
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Không tải được danh mục loại xe và căn hộ');
+    }
+  }, []);
+
+  const loadParkingData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [regRes, summaryRes] = await Promise.all([
+        parkingApi.getRegistrations({
+          status: statusFilter,
+          vehicleTypeId: typeFilter,
+          keyword,
+        }),
+        parkingApi.getFeeSummary(),
+      ]);
+
+      const mappedRegs = unwrapList(regRes).map((r) => {
+        const typeIdStr = String(r.vehicleTypeId ?? r.idLoaiXe ?? '');
+        const donGia =
+          r.unitPrice != null
+            ? Number(r.unitPrice)
+            : priceByTypeId[typeIdStr] ??
+              (r.vehicleTypeCode === 'O_TO' ? 1200000 : 70000);
+        return {
+          idDangKy: String(r.id ?? r.idDangKy),
+          idCanHo: String(r.apartmentId ?? r.idCanHo),
+          maCanHo: r.apartmentCode ?? r.maCanHo ?? '—',
+          tenToaNha: r.buildingName ?? r.tenToaNha ?? '',
+          chuHo: r.householdHead ?? r.chuHo ?? 'Chưa cập nhật chủ hộ',
+          idPhuongTien: String(r.vehicleId ?? r.idPhuongTien ?? ''),
+          idLoaiXe: typeIdStr,
+          maLoaiXe: r.vehicleTypeCode ?? r.maLoaiXe,
+          tenLoaiXe: r.vehicleTypeName ?? r.tenLoaiXe,
+          bienSo: r.plate ?? r.bienSo,
+          moTa: r.description ?? r.moTa ?? '',
+          donGia,
+          tuNgay: r.startDate ?? r.tuNgay,
+          denNgay: r.endDate ?? r.denNgay ?? null,
+        };
+      });
+
+      setRegistrations(mappedRegs);
+      setFeeSummaryRows(unwrapList(summaryRes));
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Không tải được dữ liệu gửi xe');
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, typeFilter, keyword, priceByTypeId]);
+
+  useEffect(() => {
+    loadMetadata();
+  }, [loadMetadata]);
+
+  useEffect(() => {
+    loadParkingData();
+  }, [loadParkingData]);
+
+  const isRegistrationActive = (rec) => {
+    if (!rec.denNgay) return true;
+    return dayjs(rec.denNgay).isAfter(dayjs(), 'day');
+  };
+
   const kpi = useMemo(() => {
-    const active = registrations.filter((r) => !r.denNgay);
+    const active = registrations.filter(isRegistrationActive);
     const motorbikes = active.filter((r) => r.maLoaiXe === 'XE_MAY').length;
     const cars = active.filter((r) => r.maLoaiXe === 'O_TO').length;
-    const monthlyRevenue = active.reduce((sum, r) => sum + r.donGia, 0);
+    const monthlyRevenue = active.reduce((sum, r) => sum + Number(r.donGia || 0), 0);
     return { total: active.length, motorbikes, cars, monthlyRevenue };
   }, [registrations]);
 
-  // Tạm tính phí gửi xe theo căn hộ (mô phỏng sp_lap_phi_gui_xe)
   const apartmentFeeSummary = useMemo(() => {
-    return APARTMENTS.map((apt) => {
-      const activeVehicles = registrations.filter(
-        (r) => r.idCanHo === apt.id && !r.denNgay
-      );
-      const soXeMay = activeVehicles.filter((v) => v.maLoaiXe === 'XE_MAY').length;
-      const soOTo = activeVehicles.filter((v) => v.maLoaiXe === 'O_TO').length;
-      const tongPhiThang = soXeMay * 70000 + soOTo * 1200000;
-      return {
+    const map = {};
+    apartments.forEach((apt) => {
+      map[apt.id] = {
         ...apt,
-        soXeMay,
-        soOTo,
-        danhSachBienSo: activeVehicles.map((v) => v.bienSo),
-        tongPhiThang,
+        soXeMay: 0,
+        soOTo: 0,
+        tongPhiThang: 0,
       };
     });
-  }, [registrations]);
+
+    feeSummaryRows.forEach((row) => {
+      const aptId = String(row.apartmentId);
+      if (!map[aptId]) {
+        map[aptId] = {
+          id: aptId,
+          maCanHo: row.apartmentCode || '—',
+          tenToaNha: '',
+          chuHo: '',
+          soXeMay: 0,
+          soOTo: 0,
+          tongPhiThang: 0,
+        };
+      }
+      const count = Number(row.vehicleCount || 0);
+      const fee = Number(row.monthlyFee || 0);
+      if (row.vehicleTypeCode === 'XE_MAY') map[aptId].soXeMay += count;
+      if (row.vehicleTypeCode === 'O_TO') map[aptId].soOTo += count;
+      map[aptId].tongPhiThang += fee;
+    });
+
+    return Object.values(map).filter(
+      (item) => item.soXeMay > 0 || item.soOTo > 0 || apartments.length <= 20
+    );
+  }, [apartments, feeSummaryRows]);
 
   const handleCreateVehicle = async () => {
     try {
       const values = await form.validateFields();
       const cleanPlate = normalizePlate(values.bienSo);
+      setSubmitting(true);
 
-      // Chặn trùng biển số đang hiệu lực (khớp sp_kt_dang_ky_gui_xe)
-      const duplicate = registrations.find(
-        (r) => r.bienSo === cleanPlate && !r.denNgay
-      );
-      if (duplicate) {
-        message.error(`Biển số ${cleanPlate} đang được đăng ký hiệu lực tại căn hộ ${duplicate.maCanHo}`);
-        return;
-      }
+      await parkingApi.registerVehicle({
+        apartmentId: values.idCanHo,
+        vehicleTypeId: values.idLoaiXe,
+        plate: cleanPlate,
+        description: values.moTa?.trim() || '',
+        startDate: values.tuNgay.format('YYYY-MM-DD'),
+      });
 
-      const apt = APARTMENTS.find((a) => a.id === values.idCanHo);
-      const vType = VEHICLE_TYPES.find((t) => t.idLoaiXe === values.idLoaiXe);
-
-      const newRecord = {
-        idDangKy: String(Date.now()),
-        idCanHo: apt.id,
-        maCanHo: apt.maCanHo,
-        tenToaNha: apt.tenToaNha,
-        chuHo: apt.chuHo,
-        idPhuongTien: String(Date.now() + 1),
-        idLoaiXe: vType.idLoaiXe,
-        maLoaiXe: vType.maLoaiXe,
-        tenLoaiXe: vType.tenLoaiXe,
-        bienSo: cleanPlate,
-        moTa: values.moTa || '',
-        donGia: vType.donGia,
-        tuNgay: values.tuNgay.format('YYYY-MM-DD'),
-        denNgay: null,
-      };
-
-      setRegistrations((prev) => [newRecord, ...prev]);
-      message.success(`Đã đăng ký gửi xe ${cleanPlate} cho căn hộ ${apt.maCanHo}`);
+      message.success(`Đã đăng ký gửi xe ${cleanPlate} thành công!`);
       setCreateOpen(false);
       form.resetFields();
-    } catch {
-      // Lỗi validate form
+      await loadParkingData();
+    } catch (err) {
+      if (err?.errorFields) return;
+      message.error(err?.response?.data?.message || 'Đăng ký phương tiện thất bại');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // Kết thúc gửi xe bằng den_ngay (theo ERD: không xóa bản ghi lịch sử)
   const handleEndRegistration = async () => {
     try {
       const values = await endForm.validateFields();
@@ -263,16 +255,17 @@ export default function ParkingManagementPage({ currentUser }) {
         return;
       }
 
-      setRegistrations((prev) =>
-        prev.map((item) =>
-          item.idDangKy === endModalRec.idDangKy ? { ...item, denNgay: endDateStr } : item
-        )
-      );
+      setSubmitting(true);
+      await parkingApi.endRegistration(endModalRec.idDangKy, endDateStr);
       message.success(`Đã kết thúc đăng ký xe ${endModalRec.bienSo} từ ngày ${endDateStr}`);
       setEndModalRec(null);
       endForm.resetFields();
-    } catch {
-      // Lỗi validate
+      await loadParkingData();
+    } catch (err) {
+      if (err?.errorFields) return;
+      message.error(err?.response?.data?.message || 'Kết thúc đăng ký gửi xe thất bại');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -310,7 +303,7 @@ export default function ParkingManagementPage({ currentUser }) {
       render: (_, rec) => (
         <Space direction="vertical" size={0}>
           <Text strong style={{ color: PRIMARY_COLOR }}>
-            {rec.maCanHo} ({rec.tenToaNha})
+            {rec.maCanHo} {rec.tenToaNha ? `(${rec.tenToaNha})` : ''}
           </Text>
           <Text type="secondary" style={{ fontSize: 12 }}>
             {rec.chuHo}
@@ -348,7 +341,7 @@ export default function ParkingManagementPage({ currentUser }) {
       key: 'status',
       width: 135,
       render: (_, rec) =>
-        !rec.denNgay ? (
+        isRegistrationActive(rec) ? (
           <Tag icon={<CheckCircleOutlined />} color="success">
             Đang gửi
           </Tag>
@@ -392,38 +385,23 @@ export default function ParkingManagementPage({ currentUser }) {
       key: 'apt',
       render: (_, r) => (
         <Text strong style={{ color: PRIMARY_COLOR }}>
-          {r.maCanHo} ({r.tenToaNha}) — {r.chuHo}
+          {r.maCanHo} {r.tenToaNha ? `(${r.tenToaNha})` : ''} {r.chuHo ? `— ${r.chuHo}` : ''}
         </Text>
       ),
     },
     {
-      title: 'Xe máy (70.000đ/xe)',
+      title: 'Số lượng Xe máy',
       dataIndex: 'soXeMay',
       key: 'soXeMay',
       align: 'center',
       render: (n) => <Tag color={n > 0 ? 'blue' : 'default'}>{n} xe</Tag>,
     },
     {
-      title: 'Ô tô (1.200.000đ/xe)',
+      title: 'Số lượng Ô tô',
       dataIndex: 'soOTo',
       key: 'soOTo',
       align: 'center',
       render: (n) => <Tag color={n > 0 ? 'purple' : 'default'}>{n} xe</Tag>,
-    },
-    {
-      title: 'Biển số tính phí đầu kỳ',
-      dataIndex: 'danhSachBienSo',
-      key: 'danhSachBienSo',
-      render: (plates) =>
-        plates.length > 0 ? (
-          <Space wrap size={4}>
-            {plates.map((p) => (
-              <Tag key={p}>{p}</Tag>
-            ))}
-          </Space>
-        ) : (
-          <Text type="secondary">Không có xe đăng ký</Text>
-        ),
     },
     {
       title: 'Tổng phí gửi xe / tháng',
@@ -453,7 +431,7 @@ export default function ParkingManagementPage({ currentUser }) {
               <Input
                 allowClear
                 prefix={<SearchOutlined />}
-                placeholder="Tìm biển số, mã căn hộ, chủ hộ..."
+                placeholder="Tìm biển số hoặc mã căn hộ..."
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
               />
@@ -465,8 +443,10 @@ export default function ParkingManagementPage({ currentUser }) {
                 onChange={setTypeFilter}
                 options={[
                   { value: 'ALL', label: 'Tất cả loại xe' },
-                  { value: '1', label: 'Xe máy (70.000 đ/tháng)' },
-                  { value: '2', label: 'Ô tô (1.200.000 đ/tháng)' },
+                  ...vehicleTypes.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} (${formatVND(t.unitPrice)}/tháng)`,
+                  })),
                 ]}
               />
             </Col>
@@ -490,7 +470,10 @@ export default function ParkingManagementPage({ currentUser }) {
                   style={{ backgroundColor: PRIMARY_COLOR }}
                   onClick={() => {
                     form.resetFields();
-                    form.setFieldsValue({ idLoaiXe: '1', tuNgay: dayjs() });
+                    form.setFieldsValue({
+                      idLoaiXe: vehicleTypes[0]?.id,
+                      tuNgay: dayjs(),
+                    });
                     setCreateOpen(true);
                   }}
                 >
@@ -502,8 +485,9 @@ export default function ParkingManagementPage({ currentUser }) {
 
           <Table
             rowKey="idDangKy"
+            loading={loading}
             columns={columns}
-            dataSource={filteredList}
+            dataSource={registrations}
             pagination={{ pageSize: 8, showTotal: (t) => `Tổng ${t} lượt đăng ký` }}
             scroll={{ x: 1120 }}
           />
@@ -524,27 +508,33 @@ export default function ParkingManagementPage({ currentUser }) {
             showIcon
             style={{ marginBottom: 16 }}
             message="Quy tắc tính phí gửi xe hàng tháng (sp_lap_phi_gui_xe)"
-            description="Phí gửi xe tháng lấy số lượng xe còn hiệu lực vào ngày đầu kỳ (ngày 01 hàng tháng). Đơn giá chuẩn: Xe máy 70.000 đ/xe/tháng; Ô tô 1.200.000 đ/xe/tháng."
+            description="Phí gửi xe tháng tính theo số lượng phương tiện đang hiệu lực tại từng căn hộ dựa trên biểu phí hiện hành trong hệ thống."
           />
           <Table
             rowKey="id"
+            loading={loading}
             columns={summaryColumns}
             dataSource={apartmentFeeSummary}
-            pagination={false}
+            pagination={{ pageSize: 10 }}
           />
         </>
       ),
     },
   ];
 
+  const motorbikeUnit =
+    vehicleTypes.find((t) => t.code === 'XE_MAY')?.unitPrice ?? 70000;
+  const carUnit =
+    vehicleTypes.find((t) => t.code === 'O_TO')?.unitPrice ?? 1200000;
+
   return (
     <div style={{ padding: 4 }}>
       <div style={{ marginBottom: 16 }}>
         <Title level={4} style={{ margin: 0, color: PRIMARY_COLOR }}>
-          Quản lý Phương tiện & Phí gửi xe chung cư (S14 — v2.0)
+          Quản lý Phương tiện & Phí gửi xe chung cư (S14)
         </Title>
         <Text type="secondary">
-          Quản lý thẻ xe cư dân theo căn hộ, áp dụng biểu phí xe máy 70.000đ/tháng và ô tô 1.200.000đ/tháng
+          Quản lý thẻ xe cư dân theo căn hộ, áp dụng biểu phí xe máy {formatVND(motorbikeUnit)}/tháng và ô tô {formatVND(carUnit)}/tháng
         </Text>
       </div>
 
@@ -552,7 +542,7 @@ export default function ParkingManagementPage({ currentUser }) {
         <Col xs={24} sm={12} lg={6}>
           <Card style={{ borderLeft: `4px solid ${PRIMARY_COLOR}`, backgroundColor: ACCENT_BG }}>
             <Statistic
-              title="Tổng phương tiện đang gửi"
+              title="Tổng phương tiện trong danh sách"
               value={kpi.total}
               suffix="xe"
               prefix={<CarOutlined />}
@@ -563,7 +553,7 @@ export default function ParkingManagementPage({ currentUser }) {
         <Col xs={24} sm={12} lg={6}>
           <Card style={{ borderLeft: '4px solid #0958d9' }}>
             <Statistic
-              title="Xe máy (70.000 đ/tháng)"
+              title={`Xe máy (${formatVND(motorbikeUnit)}/tháng)`}
               value={kpi.motorbikes}
               suffix="xe"
               valueStyle={{ color: '#0958d9' }}
@@ -573,7 +563,7 @@ export default function ParkingManagementPage({ currentUser }) {
         <Col xs={24} sm={12} lg={6}>
           <Card style={{ borderLeft: '4px solid #722ed1' }}>
             <Statistic
-              title="Ô tô (1.200.000 đ/tháng)"
+              title={`Ô tô (${formatVND(carUnit)}/tháng)`}
               value={kpi.cars}
               suffix="xe"
               valueStyle={{ color: '#722ed1' }}
@@ -597,10 +587,10 @@ export default function ParkingManagementPage({ currentUser }) {
         <Tabs defaultActiveKey="registrations" items={tabItems} />
       </Card>
 
-      {/* MODAL ĐĂNG KÝ PHƯƠNG TIỆN MỚI */}
       <Modal
         title="Đăng ký phương tiện gửi xe mới"
         open={createOpen}
+        confirmLoading={submitting}
         onCancel={() => setCreateOpen(false)}
         onOk={handleCreateVehicle}
         okText="Lưu đăng ký"
@@ -614,10 +604,12 @@ export default function ParkingManagementPage({ currentUser }) {
             rules={[{ required: true, message: 'Vui lòng chọn căn hộ' }]}
           >
             <Select
+              showSearch
+              optionFilterProp="label"
               placeholder="Chọn căn hộ..."
-              options={APARTMENTS.map((a) => ({
+              options={apartments.map((a) => ({
                 value: a.id,
-                label: `${a.maCanHo} (${a.tenToaNha}) — ${a.chuHo}`,
+                label: `${a.maCanHo} ${a.tenToaNha ? `(${a.tenToaNha})` : ''} ${a.chuHo ? `— ${a.chuHo}` : ''}`,
               }))}
             />
           </Form.Item>
@@ -628,9 +620,9 @@ export default function ParkingManagementPage({ currentUser }) {
             rules={[{ required: true, message: 'Vui lòng chọn loại xe' }]}
           >
             <Select
-              options={VEHICLE_TYPES.map((t) => ({
-                value: t.idLoaiXe,
-                label: `${t.tenLoaiXe} — ${formatVND(t.donGia)}/tháng`,
+              options={vehicleTypes.map((t) => ({
+                value: t.id,
+                label: `${t.name} — ${formatVND(t.unitPrice)}/tháng`,
               }))}
             />
           </Form.Item>
@@ -640,7 +632,7 @@ export default function ParkingManagementPage({ currentUser }) {
             label="Biển kiểm soát"
             rules={[
               { required: true, message: 'Vui lòng nhập biển số xe' },
-              { min: 4, max: 20, message: 'Biển số từ 4 đến 20 ký tự' },
+              { min: 4, max: 30, message: 'Biển số từ 4 đến 30 ký tự' },
             ]}
           >
             <Input placeholder="VD: 29E2-567.89 hoặc 30H-12345" />
@@ -660,10 +652,10 @@ export default function ParkingManagementPage({ currentUser }) {
         </Form>
       </Modal>
 
-      {/* MODAL KẾT THÚC ĐĂNG KÝ GỬI XE */}
       <Modal
         title={`Kết thúc gửi xe — Biển số ${endModalRec?.bienSo || ''}`}
         open={Boolean(endModalRec)}
+        confirmLoading={submitting}
         onCancel={() => setEndModalRec(null)}
         onOk={handleEndRegistration}
         okText="Xác nhận kết thúc"

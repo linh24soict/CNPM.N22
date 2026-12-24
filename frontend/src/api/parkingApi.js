@@ -1,0 +1,32 @@
+import axiosClient from './axiosClient';
+
+const parkingApi = {
+  getVehicleTypes: () => axiosClient.get('/v1/parking/vehicle-types'),
+
+  getRegistrations: ({ status = 'ACTIVE', vehicleTypeId, keyword } = {}) =>
+    axiosClient.get('/v1/parking/registrations', {
+      params: {
+        status,
+        ...(vehicleTypeId && vehicleTypeId !== 'ALL' ? { vehicleTypeId } : {}),
+        ...(keyword && keyword.trim() ? { keyword: keyword.trim() } : {}),
+      },
+    }),
+
+  getFeeSummary: () => axiosClient.get('/v1/parking/fee-summary'),
+
+  registerVehicle: (payload) =>
+    axiosClient.post('/v1/parking/registrations', {
+      apartmentId: Number(payload.apartmentId),
+      vehicleTypeId: Number(payload.vehicleTypeId),
+      plate: payload.plate,
+      description: payload.description || null,
+      startDate: payload.startDate,
+    }),
+
+  endRegistration: (id, endDate) =>
+    axiosClient.post(`/v1/parking/registrations/${id}/end`, {
+      endDate,
+    }),
+};
+
+export default parkingApi;

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Card,
   Row,
@@ -30,6 +30,9 @@ import {
   WifiOutlined,
   ExperimentOutlined,
 } from '@ant-design/icons';
+import utilityApi from '../../api/utilityApi';
+import feeApi from '../../api/feeApi';
+import propertyApi from '../../api/propertyApi';
 
 const { Title, Text } = Typography;
 
@@ -57,104 +60,16 @@ const UTILITY_META = {
   },
 };
 
-const APARTMENTS = [
-  { id: '1001', maCanHo: 'A-101', tenToaNha: 'Tòa A', chuHo: 'Nguyễn Văn An' },
-  { id: '1002', maCanHo: 'A-102', tenToaNha: 'Tòa A', chuHo: 'Trần Thị Tuyết' },
-  { id: '1003', maCanHo: 'B-205', tenToaNha: 'Tòa B', chuHo: 'Lê Hoàng Nam' },
-  { id: '1004', maCanHo: 'B-206', tenToaNha: 'Tòa B', chuHo: 'Phạm Minh Đức' },
-];
-
-// Dữ liệu thu hộ kỳ 301 (Tháng 12/2026) — ánh xạ KHOAN_PHAI_NOP + can_cu_tinh_chot JSON
-const INITIAL_UTILITY_RECORDS = [
-  {
-    id: '9501',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    loaiDichVu: 'DIEN',
-    nhaCungCap: 'EVN Hà Nội',
-    maKhachHangNCC: 'PD010012345',
-    chiSoCu: 1420,
-    chiSoMoi: 1685,
-    sanLuong: 265,
-    soTienThuHo: 685000,
-    trangThai: 'DA_CHOT_CONG_NO',
-  },
-  {
-    id: '9502',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    loaiDichVu: 'NUOC',
-    nhaCungCap: 'Nước sạch Hà Nội',
-    maKhachHangNCC: 'NS01009988',
-    chiSoCu: 312,
-    chiSoMoi: 328,
-    sanLuong: 16,
-    soTienThuHo: 148000,
-    trangThai: 'DA_CHOT_CONG_NO',
-  },
-  {
-    id: '9503',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    canHoId: '1001',
-    maCanHo: 'A-101',
-    tenToaNha: 'Tòa A',
-    chuHo: 'Nguyễn Văn An',
-    loaiDichVu: 'INTERNET',
-    nhaCungCap: 'VNPT FiberVNN 200Mbps',
-    maKhachHangNCC: 'hni_a101_net',
-    chiSoCu: null,
-    chiSoMoi: null,
-    sanLuong: 1,
-    soTienThuHo: 220000,
-    trangThai: 'DA_CHOT_CONG_NO',
-  },
-  {
-    id: '9504',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Lê Hoàng Nam',
-    loaiDichVu: 'DIEN',
-    nhaCungCap: 'EVN Hà Nội',
-    maKhachHangNCC: 'PD010067890',
-    chiSoCu: 2110,
-    chiSoMoi: 2450,
-    sanLuong: 340,
-    soTienThuHo: 924000,
-    trangThai: 'NHAP_TAM',
-  },
-  {
-    id: '9505',
-    kyThuId: '301',
-    maKy: 'KT-2026-12',
-    canHoId: '1003',
-    maCanHo: 'B-205',
-    tenToaNha: 'Tòa B',
-    chuHo: 'Lê Hoàng Nam',
-    loaiDichVu: 'INTERNET',
-    nhaCungCap: 'Viettel FTTH',
-    maKhachHangNCC: 't008_b205_vt',
-    chiSoCu: null,
-    chiSoMoi: null,
-    sanLuong: 1,
-    soTienThuHo: 250000,
-    trangThai: 'NHAP_TAM',
-  },
-];
-
 function formatVND(val) {
   return `${Number(val || 0).toLocaleString('vi-VN')} đ`;
+}
+
+function unwrapList(res) {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.data)) return res.data;
+  if (Array.isArray(res?.data?.items)) return res.data.items;
+  if (Array.isArray(res?.items)) return res.items;
+  return [];
 }
 
 export default function UtilityImportPage({ currentUser }) {
@@ -170,8 +85,13 @@ export default function UtilityImportPage({ currentUser }) {
 
   const canEdit = ['ADMIN', 'ACCOUNTANT'].includes(user?.role);
 
-  const [records, setRecords] = useState(INITIAL_UTILITY_RECORDS);
-  const [periodFilter, setPeriodFilter] = useState('301');
+  const [periods, setPeriods] = useState([]);
+  const [apartments, setApartments] = useState([]);
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [periodFilter, setPeriodFilter] = useState(null);
   const [serviceFilter, setServiceFilter] = useState('ALL');
   const [keyword, setKeyword] = useState('');
 
@@ -179,25 +99,96 @@ export default function UtilityImportPage({ currentUser }) {
   const [selectedServiceInForm, setSelectedServiceInForm] = useState('DIEN');
   const [form] = Form.useForm();
 
-  const filteredRecords = useMemo(() => {
-    return records.filter((r) => {
-      const matchPeriod = periodFilter === 'ALL' || r.kyThuId === periodFilter;
-      const matchService = serviceFilter === 'ALL' || r.loaiDichVu === serviceFilter;
-      const q = keyword.trim().toLowerCase();
-      const matchKw =
-        !q ||
-        r.maCanHo.toLowerCase().includes(q) ||
-        r.chuHo.toLowerCase().includes(q) ||
-        r.maKhachHangNCC.toLowerCase().includes(q);
-      return matchPeriod && matchService && matchKw;
-    });
-  }, [records, periodFilter, serviceFilter, keyword]);
+  const loadMetadata = useCallback(async () => {
+    try {
+      const [periodsRes, aptsRes] = await Promise.all([
+        feeApi.getPeriods(),
+        propertyApi.getApartments({ size: 500 }),
+      ]);
+
+      const periodList = unwrapList(periodsRes).map((p) => ({
+        id: String(p.id ?? p.periodId ?? p.idKyThu),
+        code: p.code ?? p.periodCode ?? p.maKy ?? '',
+        name: p.name ?? p.periodName ?? p.tenKy ?? '',
+        closedAt: p.closedAt ?? p.chotLuc ?? null,
+      }));
+      setPeriods(periodList);
+      if (periodList.length > 0) {
+        const openFirst = periodList.find((p) => !p.closedAt) || periodList[0];
+        setPeriodFilter((prev) => prev || openFirst.id);
+      }
+
+      const aptList = unwrapList(aptsRes).map((a) => ({
+        id: String(a.id ?? a.apartmentId ?? a.idCanHo),
+        maCanHo: a.apartmentCode ?? a.code ?? a.maCanHo ?? '—',
+        tenToaNha: a.buildingName ?? a.tenToaNha ?? a.tenToa ?? '',
+        chuHo: a.householdHead ?? a.householdHeadName ?? a.chuHo ?? '',
+      }));
+      setApartments(aptList);
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Không tải được danh sách kỳ thu và căn hộ');
+    }
+  }, []);
+
+  const loadRecords = useCallback(async () => {
+    if (!periodFilter) return;
+    setLoading(true);
+    try {
+      const res = await utilityApi.getRecords(periodFilter, {
+        service: serviceFilter,
+        keyword,
+      });
+      const mapped = unwrapList(res).map((r) => {
+        const oldIdx = r.oldIndex != null ? Number(r.oldIndex) : null;
+        const newIdx = r.newIndex != null ? Number(r.newIndex) : null;
+        return {
+          id: String(r.id ?? r.idThuHo),
+          kyThuId: String(r.periodId ?? periodFilter),
+          canHoId: String(r.apartmentId ?? r.idCanHo),
+          maCanHo: r.apartmentCode ?? r.maCanHo ?? '—',
+          tenToaNha: r.buildingName ?? r.tenToaNha ?? '',
+          loaiDichVu: r.service ?? r.loaiDichVu,
+          nhaCungCap: r.provider ?? r.nhaCungCap ?? '',
+          maKhachHangNCC: r.customerCode ?? r.maKhachHang ?? '—',
+          chiSoCu: oldIdx,
+          chiSoMoi: newIdx,
+          sanLuong:
+            r.consumption != null
+              ? Number(r.consumption)
+              : oldIdx !== null && newIdx !== null
+              ? newIdx - oldIdx
+              : 1,
+          soTienThuHo: Number(r.amount ?? r.soTien ?? 0),
+          trangThai: r.status ?? 'NHAP_TAM',
+        };
+      });
+      setRecords(mapped);
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Không tải được bảng kê thu hộ');
+    } finally {
+      setLoading(false);
+    }
+  }, [periodFilter, serviceFilter, keyword]);
+
+  useEffect(() => {
+    loadMetadata();
+  }, [loadMetadata]);
+
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  const currentPeriod = useMemo(
+    () => periods.find((p) => p.id === periodFilter),
+    [periods, periodFilter]
+  );
+  const isPeriodClosed = Boolean(currentPeriod?.closedAt);
 
   const kpi = useMemo(() => {
     let dien = 0;
     let nuoc = 0;
     let internet = 0;
-    filteredRecords.forEach((r) => {
+    records.forEach((r) => {
       if (r.loaiDichVu === 'DIEN') dien += r.soTienThuHo;
       if (r.loaiDichVu === 'NUOC') nuoc += r.soTienThuHo;
       if (r.loaiDichVu === 'INTERNET') internet += r.soTienThuHo;
@@ -208,18 +199,16 @@ export default function UtilityImportPage({ currentUser }) {
       internet,
       tongThuHo: dien + nuoc + internet,
     };
-  }, [filteredRecords]);
+  }, [records]);
 
-  // Tổng hợp hóa đơn thu hộ theo từng căn hộ (Tab 2)
   const apartmentUtilitySummary = useMemo(() => {
     const map = {};
-    filteredRecords.forEach((r) => {
+    records.forEach((r) => {
       if (!map[r.canHoId]) {
         map[r.canHoId] = {
           canHoId: r.canHoId,
           maCanHo: r.maCanHo,
           tenToaNha: r.tenToaNha,
-          chuHo: r.chuHo,
           tienDien: 0,
           tienNuoc: 0,
           tienInternet: 0,
@@ -232,13 +221,12 @@ export default function UtilityImportPage({ currentUser }) {
       map[r.canHoId].tongCong += r.soTienThuHo;
     });
     return Object.values(map);
-  }, [filteredRecords]);
+  }, [records]);
 
-  // Tải file CSV mẫu để Kế toán nhập liệu từ nhà cung cấp
   const handleDownloadSampleCSV = () => {
     const headers = [
       'ma_can_ho',
-      'loai_dich_vu (DIEN|NUOC|INTERNET)',
+      'loai_dich_vu',
       'nha_cung_cap',
       'ma_khach_hang_ncc',
       'chi_so_cu',
@@ -246,9 +234,9 @@ export default function UtilityImportPage({ currentUser }) {
       'so_tien_thu_ho',
     ];
     const sampleRows = [
-      ['A-102', 'DIEN', 'EVN Hà Nội', 'PD010055112', '980', '1190', '542000'],
-      ['A-102', 'NUOC', 'Nước sạch Hà Nội', 'NS01007744', '210', '224', '128000'],
-      ['B-206', 'INTERNET', 'FPT Telecom', 'hni_b206_fpt', '', '', '235000'],
+      ['A-101', 'DIEN', 'EVN Hà Nội', 'PD010055112', '980', '1190', '542000'],
+      ['A-101', 'NUOC', 'Nước sạch Hà Nội', 'NS01007744', '210', '224', '128000'],
+      ['A-102', 'INTERNET', 'FPT Telecom', 'hni_a102_fpt', '', '', '235000'],
     ];
     const csv =
       '\uFEFF' + [headers.join(','), ...sampleRows.map((r) => r.join(','))].join('\n');
@@ -264,78 +252,35 @@ export default function UtilityImportPage({ currentUser }) {
     message.success('Đã tải tệp mẫu Import CSV!');
   };
 
-  // Đọc & parse tệp CSV từ nhà cung cấp
-  const handleImportCSVFile = (file) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const text = String(e.target?.result || '').replace(/^\uFEFF/, '');
-        const lines = text
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean);
-
-        if (lines.length < 2) {
-          message.error('Tệp CSV trống hoặc không có dòng dữ liệu.');
-          return;
-        }
-
-        const imported = [];
-        for (let i = 1; i < lines.length; i += 1) {
-          const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-          const [maCanHo, rawType, nhaCungCap, maKhachHangNCC, rawCu, rawMoi, rawTien] = cols;
-          const apt = APARTMENTS.find(
-            (a) => a.maCanHo.toUpperCase() === String(maCanHo || '').toUpperCase()
-          );
-          const typeKey = String(rawType || '').toUpperCase();
-          if (!apt || !UTILITY_META[typeKey]) continue;
-
-          const chiSoCu = rawCu !== '' && rawCu !== undefined ? Number(rawCu) : null;
-          const chiSoMoi = rawMoi !== '' && rawMoi !== undefined ? Number(rawMoi) : null;
-          if (chiSoCu !== null && chiSoMoi !== null && chiSoMoi < chiSoCu) {
-            message.error(`Dòng ${i + 1} (${maCanHo}): Chỉ số mới (${chiSoMoi}) nhỏ hơn chỉ số cũ (${chiSoCu})`);
-            return;
-          }
-
-          imported.push({
-            id: `${Date.now()}_${i}`,
-            kyThuId: periodFilter === 'ALL' ? '301' : periodFilter,
-            maKy: periodFilter === '300' ? 'KT-2026-11' : 'KT-2026-12',
-            canHoId: apt.id,
-            maCanHo: apt.maCanHo,
-            tenToaNha: apt.tenToaNha,
-            chuHo: apt.chuHo,
-            loaiDichVu: typeKey,
-            nhaCungCap: nhaCungCap || UTILITY_META[typeKey].label,
-            maKhachHangNCC: maKhachHangNCC || '—',
-            chiSoCu,
-            chiSoMoi,
-            sanLuong:
-              chiSoCu !== null && chiSoMoi !== null ? chiSoMoi - chiSoCu : 1,
-            soTienThuHo: Number(rawTien || 0),
-            trangThai: 'NHAP_TAM',
-          });
-        }
-
-        if (imported.length === 0) {
-          message.warning('Không tìm thấy dòng hợp lệ khớp mã căn hộ trong hệ thống.');
-          return;
-        }
-
-        setRecords((prev) => [...imported, ...prev]);
-        message.success(`Đã Import thành công ${imported.length} bản ghi thu hộ từ tệp CSV!`);
-      } catch {
-        message.error('Lỗi định dạng tệp CSV. Vui lòng kiểm tra lại bằng tệp mẫu.');
-      }
-    };
-    reader.readAsText(file, 'UTF-8');
+  const handleImportCSVFile = async (file) => {
+    if (!periodFilter) {
+      message.warning('Vui lòng chọn kỳ thu trước khi Import');
+      return false;
+    }
+    try {
+      setSubmitting(true);
+      const res = await utilityApi.importCsv(periodFilter, file);
+      const importedCount = res?.data?.imported ?? res?.imported ?? '';
+      message.success(
+        importedCount
+          ? `Đã Import thành công ${importedCount} bản ghi thu hộ từ tệp CSV!`
+          : 'Đã Import tệp CSV thành công!'
+      );
+      await loadRecords();
+    } catch (err) {
+      message.error(
+        err?.response?.data?.message || 'Import CSV thất bại — toàn bộ tệp đã được hoàn tác'
+      );
+    } finally {
+      setSubmitting(false);
+    }
     return false;
   };
 
   const handleSaveManual = async () => {
+    if (!periodFilter) return;
     try {
       const values = await form.validateFields();
-      const apt = APARTMENTS.find((a) => a.id === values.canHoId);
       const hasMeter = UTILITY_META[values.loaiDichVu]?.hasMeter;
 
       if (hasMeter && values.chiSoMoi < values.chiSoCu) {
@@ -343,46 +288,47 @@ export default function UtilityImportPage({ currentUser }) {
         return;
       }
 
-      const newRec = {
-        id: String(Date.now()),
-        kyThuId: periodFilter === 'ALL' ? '301' : periodFilter,
-        maKy: periodFilter === '300' ? 'KT-2026-11' : 'KT-2026-12',
-        canHoId: apt.id,
-        maCanHo: apt.maCanHo,
-        tenToaNha: apt.tenToaNha,
-        chuHo: apt.chuHo,
-        loaiDichVu: values.loaiDichVu,
-        nhaCungCap: values.nhaCungCap,
-        maKhachHangNCC: values.maKhachHangNCC || '—',
-        chiSoCu: hasMeter ? values.chiSoCu : null,
-        chiSoMoi: hasMeter ? values.chiSoMoi : null,
-        sanLuong: hasMeter ? values.chiSoMoi - values.chiSoCu : 1,
-        soTienThuHo: values.soTienThuHo,
-        trangThai: 'NHAP_TAM',
-      };
+      setSubmitting(true);
+      await utilityApi.addRecord(periodFilter, {
+        apartmentId: values.canHoId,
+        service: values.loaiDichVu,
+        provider: values.nhaCungCap.trim(),
+        customerCode: values.maKhachHangNCC?.trim() || null,
+        oldIndex: hasMeter ? values.chiSoCu : null,
+        newIndex: hasMeter ? values.chiSoMoi : null,
+        amount: values.soTienThuHo,
+      });
 
-      setRecords((prev) => [newRec, ...prev]);
-      message.success(`Đã ghi nhận khoản thu hộ ${UTILITY_META[values.loaiDichVu].label} cho căn hộ ${apt.maCanHo}`);
+      message.success(`Đã ghi nhận khoản thu hộ ${UTILITY_META[values.loaiDichVu].label}`);
       setManualOpen(false);
       form.resetFields();
-    } catch {
-      // Lỗi validate
+      await loadRecords();
+    } catch (err) {
+      if (err?.errorFields) return;
+      message.error(err?.response?.data?.message || 'Lưu bản ghi thu hộ thất bại');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // Chốt dữ liệu nhập tạm thành khoản phải nộp của kỳ thu
-  const handleConfirmBatchToBilling = () => {
-    const draftCount = filteredRecords.filter((r) => r.trangThai === 'NHAP_TAM').length;
+  const handleConfirmBatchToBilling = async () => {
+    if (!periodFilter) return;
+    const draftCount = records.filter((r) => r.trangThai === 'NHAP_TAM').length;
     if (draftCount === 0) {
       message.info('Tất cả bản ghi trong phạm vi lọc đã được chốt vào công nợ kỳ thu.');
       return;
     }
-    setRecords((prev) =>
-      prev.map((r) =>
-        r.trangThai === 'NHAP_TAM' ? { ...r, trangThai: 'DA_CHOT_CONG_NO' } : r
-      )
-    );
-    message.success(`Đã chốt ${draftCount} khoản thu hộ vào bảng công nợ KHOAN_PHAI_NOP!`);
+    try {
+      setSubmitting(true);
+      const res = await utilityApi.confirmBatch(periodFilter);
+      const confirmed = res?.data?.confirmed ?? res?.confirmed ?? draftCount;
+      message.success(`Đã chốt ${confirmed} khoản thu hộ vào bảng công nợ KHOAN_PHAI_NOP!`);
+      await loadRecords();
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Chốt công nợ thu hộ thất bại');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const columns = [
@@ -391,20 +337,15 @@ export default function UtilityImportPage({ currentUser }) {
       key: 'apt',
       width: 175,
       render: (_, r) => (
-        <Space direction="vertical" size={0}>
-          <Text strong style={{ color: PRIMARY_COLOR }}>
-            {r.maCanHo} ({r.tenToaNha})
-          </Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {r.chuHo}
-          </Text>
-        </Space>
+        <Text strong style={{ color: PRIMARY_COLOR }}>
+          {r.maCanHo} {r.tenToaNha ? `(${r.tenToaNha})` : ''}
+        </Text>
       ),
     },
     {
       title: 'Dịch vụ thu hộ',
       key: 'service',
-      width: 220,
+      width: 240,
       render: (_, r) => {
         const meta = UTILITY_META[r.loaiDichVu] || { label: r.loaiDichVu, color: 'default' };
         return (
@@ -478,11 +419,11 @@ export default function UtilityImportPage({ currentUser }) {
 
   const summaryColumns = [
     {
-      title: 'Căn hộ & Chủ hộ',
+      title: 'Căn hộ',
       key: 'apt',
       render: (_, r) => (
         <Text strong style={{ color: PRIMARY_COLOR }}>
-          {r.maCanHo} ({r.tenToaNha}) — {r.chuHo}
+          {r.maCanHo} {r.tenToaNha ? `(${r.tenToaNha})` : ''}
         </Text>
       ),
     },
@@ -535,7 +476,7 @@ export default function UtilityImportPage({ currentUser }) {
               <Input
                 allowClear
                 prefix={<SearchOutlined />}
-                placeholder="Tìm mã căn hộ, chủ hộ, mã KH NCC..."
+                placeholder="Tìm mã căn hộ, mã KH NCC..."
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
               />
@@ -563,11 +504,15 @@ export default function UtilityImportPage({ currentUser }) {
                     accept=".csv"
                     showUploadList={false}
                     beforeUpload={handleImportCSVFile}
+                    disabled={isPeriodClosed || submitting}
                   >
-                    <Button icon={<UploadOutlined />}>Import file NCC (.CSV)</Button>
+                    <Button icon={<UploadOutlined />} disabled={isPeriodClosed} loading={submitting}>
+                      Import file NCC (.CSV)
+                    </Button>
                   </Upload>
                   <Button
                     icon={<PlusOutlined />}
+                    disabled={isPeriodClosed}
                     onClick={() => {
                       form.resetFields();
                       setSelectedServiceInForm('DIEN');
@@ -581,6 +526,8 @@ export default function UtilityImportPage({ currentUser }) {
                     type="primary"
                     icon={<CheckCircleOutlined />}
                     style={{ backgroundColor: PRIMARY_COLOR }}
+                    disabled={isPeriodClosed}
+                    loading={submitting}
                     onClick={handleConfirmBatchToBilling}
                   >
                     Chốt vào công nợ kỳ
@@ -592,8 +539,9 @@ export default function UtilityImportPage({ currentUser }) {
 
           <Table
             rowKey="id"
+            loading={loading}
             columns={columns}
-            dataSource={filteredRecords}
+            dataSource={records}
             pagination={{ pageSize: 8, showTotal: (t) => `Tổng ${t} bản ghi` }}
             scroll={{ x: 1000 }}
           />
@@ -610,6 +558,7 @@ export default function UtilityImportPage({ currentUser }) {
       children: (
         <Table
           rowKey="canHoId"
+          loading={loading}
           columns={summaryColumns}
           dataSource={apartmentUtilitySummary}
           pagination={false}
@@ -640,14 +589,14 @@ export default function UtilityImportPage({ currentUser }) {
         </div>
 
         <Select
-          style={{ width: 250 }}
+          style={{ width: 280 }}
+          placeholder="Chọn kỳ thu phí..."
           value={periodFilter}
           onChange={setPeriodFilter}
-          options={[
-            { value: '301', label: 'Kỳ thu phí tháng 12/2026 (KT-2026-12)' },
-            { value: '300', label: 'Kỳ thu phí tháng 11/2026 (KT-2026-11)' },
-            { value: 'ALL', label: 'Tất cả kỳ thu' },
-          ]}
+          options={periods.map((p) => ({
+            value: p.id,
+            label: `${p.name || p.code} (${p.code})${p.closedAt ? ' — Đã chốt' : ''}`,
+          }))}
         />
       </div>
 
@@ -700,21 +649,25 @@ export default function UtilityImportPage({ currentUser }) {
 
       <Card>
         <Alert
-          type="info"
+          type={isPeriodClosed ? 'warning' : 'info'}
           showIcon
           style={{ marginBottom: 16 }}
-          message="Lưu ý nghiệp vụ thu hộ"
-          description="Các khoản Điện, Nước, Internet là khoản thu hộ theo thông báo từ nhà cung cấp (nhóm THU_HO), chỉ được nhập/sửa khi kỳ thu chưa chốt (chot_luc IS NULL)."
+          message={isPeriodClosed ? 'Kỳ thu đã chốt' : 'Lưu ý nghiệp vụ thu hộ'}
+          description={
+            isPeriodClosed
+              ? 'Kỳ thu này đã chốt nên chỉ cho phép xem dữ liệu, không thể nhập thêm hoặc Import CSV.'
+              : 'Các khoản Điện, Nước, Internet là khoản thu hộ theo thông báo từ nhà cung cấp (nhóm THU_HO), chỉ được nhập/sửa khi kỳ thu chưa chốt (chot_luc IS NULL).'
+          }
         />
         <Tabs defaultActiveKey="detail-list" items={tabItems} />
       </Card>
 
-      {/* MODAL NHẬP LẺ CHỈ SỐ / HÓA ĐƠN THU HỘ */}
       <Modal
         title="Nhập khoản thu hộ Điện / Nước / Internet"
         open={manualOpen}
         onCancel={() => setManualOpen(false)}
         onOk={handleSaveManual}
+        confirmLoading={submitting}
         okText="Lưu bản ghi"
         cancelText="Hủy"
         okButtonProps={{ style: { backgroundColor: PRIMARY_COLOR } }}
@@ -726,10 +679,12 @@ export default function UtilityImportPage({ currentUser }) {
             rules={[{ required: true, message: 'Vui lòng chọn căn hộ' }]}
           >
             <Select
+              showSearch
+              optionFilterProp="label"
               placeholder="Chọn căn hộ..."
-              options={APARTMENTS.map((a) => ({
+              options={apartments.map((a) => ({
                 value: a.id,
-                label: `${a.maCanHo} (${a.tenToaNha}) — ${a.chuHo}`,
+                label: `${a.maCanHo}${a.tenToaNha ? ` (${a.tenToaNha})` : ''}${a.chuHo ? ` — ${a.chuHo}` : ''}`,
               }))}
             />
           </Form.Item>
@@ -795,7 +750,7 @@ export default function UtilityImportPage({ currentUser }) {
             rules={[{ required: true, message: 'Vui lòng nhập số tiền' }]}
           >
             <InputNumber
-              min={1000}
+              min={0}
               step={1000}
               style={{ width: '100%' }}
               formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
