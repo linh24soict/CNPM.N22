@@ -66,6 +66,10 @@ export default function ResidentNotificationsPage({ onNavigate }) {
       api.get('/v1/me/notifications', { params: { read: false, size: 1 } }),
     ]).then(([inbox, unread]) => {
       if (!active) return;
+      if (page > 1 && inbox.data.items.length === 0) {
+        setPage(page - 1);
+        return;
+      }
       setItems(inbox.data.items.map(toInboxItem));
       setTotal(inbox.data.pagination.totalItems);
       setUnreadCount(unread.data.pagination.totalItems);
@@ -85,12 +89,11 @@ export default function ResidentNotificationsPage({ onNavigate }) {
     try {
       const { data } = await api.get(path, options);
       const item = toInboxItem(data);
+      setActiveNoti(item);
       if (!item.daDoc) {
         await api.patch(path + '/read', null, options);
-        item.daDoc = true;
-        refreshInbox();
+        setRevision((value) => value + 1);
       }
-      setActiveNoti(item);
     } catch (error) {
       message.error(error.message);
     }
