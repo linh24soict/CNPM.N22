@@ -27,14 +27,12 @@ public class FeeCategoryService {
 
     @Transactional(readOnly = true)
     public List<FeeCategoryResponse> list() {
-        return list(null);
+        return repository.findAll();
     }
 
     @Transactional(readOnly = true)
-    public List<FeeCategoryResponse> list(String keyword) {
-        String normalizedKeyword = keyword == null ? null : keyword.trim();
-        return repository.findAll(normalizedKeyword == null || normalizedKeyword.isEmpty()
-                ? null : normalizedKeyword);
+    public List<FeeCategoryResponse> listActiveVoluntaryCategories() {
+        return repository.findActiveVoluntaryCategories(LocalDate.now());
     }
 
     @Transactional(readOnly = true)
@@ -66,6 +64,21 @@ public class FeeCategoryService {
     public List<FeeConfigurationResponse> listConfigurations(long id) {
         get(id);
         return repository.findConfigurations(id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FeeConfigurationResponse> listActiveVoluntaryConfigurations(long id) {
+        FeeCategoryResponse category = get(id);
+        if (!"TU_NGUYEN".equalsIgnoreCase(category.group())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu tự nguyện");
+        }
+        LocalDate today = LocalDate.now();
+        return repository.findConfigurations(id).stream()
+                .filter(configuration -> List.of("SO_TIEN_TU_NGUYEN", "SO_TIEN_CO_DINH")
+                        .contains(configuration.calculationMethod()))
+                .filter(configuration -> !configuration.validFrom().isAfter(today))
+                .filter(configuration -> configuration.validTo() == null || today.isBefore(configuration.validTo()))
+                .toList();
     }
 
     @Transactional
@@ -115,14 +128,6 @@ public class FeeCategoryService {
             }
             return;
         }
-        if ("CO_DINH".equals(request.calculationMethod())) {
-            if (request.unitPrice() == null || request.unitPrice().signum() <= 0
-                    || request.tierMode() != null || (request.tiers() != null && !request.tiers().isEmpty())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Phí cố định bắt buộc cần đơn giá lớn hơn 0 và không nhận bậc giá");
-            }
-            return;
-        }
         List<FeeTierRequest> tiers = request.tiers() == null ? List.of() : request.tiers();
         if ("DIEN_TICH".equals(request.calculationMethod())) {
             if (!tiers.isEmpty() || request.tierMode() != null || request.unitPrice() == null) {
@@ -163,6 +168,13 @@ public class FeeCategoryService {
     @Transactional
     public java.util.Map<String, Object> registerVoluntary(long categoryId, long configurationId,
             long periodId, long apartmentId, BigDecimal requestedAmount, long accountId) {
+        return registerVoluntary(categoryId, configurationId, periodId, apartmentId, requestedAmount,
+                accountId, false);
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> registerVoluntary(long categoryId, long configurationId,
+            long periodId, long apartmentId, BigDecimal requestedAmount, long accountId, boolean staffRecorded) {
         var target = repository.registrationTarget(categoryId, configurationId, periodId);
         if (target == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Không tìm thấy loại thu, cấu hình hoặc kỳ thu");
@@ -175,7 +187,11 @@ public class FeeCategoryService {
                 || (target.configEnd() != null && target.periodEnd().isAfter(target.configEnd()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Kỳ đăng ký đã đóng hoặc ngoài hiệu lực cấu hình");
         }
-        if (!repository.residentCanAccess(accountId, apartmentId)) {
+        if (staffRecorded) {
+            if (!repository.apartmentExists(apartmentId)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy căn hộ");
+            }
+        } else if (!repository.residentCanAccess(accountId, apartmentId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền với căn hộ này");
         }
         BigDecimal amount;
@@ -194,6 +210,8 @@ public class FeeCategoryService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Căn hộ đã đăng ký khoản thu trong kỳ này");
         }
         long payableId = repository.register(categoryId, configurationId, periodId, apartmentId, amount, target);
+        repository.logVoluntaryRegistration(accountId, payableId, categoryId, configurationId, periodId,
+                apartmentId, amount, staffRecorded);
         return java.util.Map.of("payableId", Long.toString(payableId), "apartmentId", Long.toString(apartmentId),
                 "periodId", Long.toString(periodId), "amount", amount);
     }
