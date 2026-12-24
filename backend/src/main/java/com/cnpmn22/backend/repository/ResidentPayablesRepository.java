@@ -28,7 +28,11 @@ public class ResidentPayablesRepository {
         String sql = """
                 SELECT h.id_can_ho, h.ma_can_ho, p.id_ky_thu, p.ma_ky, p.tu_ngay, p.han_nop,
                        k.id_khoan_nop, l.ma_loai, l.ten_loai, k.so_luong_chot, k.don_gia_chot,
-                       k.so_tien, k.can_cu_tinh_chot
+                       k.so_tien, k.can_cu_tinh_chot,
+                       p.ten_ky, l.id_loai_thu, c.id_cau_hinh, k.nhom_thu_chot,
+                       p.han_nop < CURRENT_DATE AS overdue,
+                       COALESCE((SELECT SUM(pb.so_tien_phan_bo) FROM PHAN_BO_THANH_TOAN pb
+                                 WHERE pb.id_khoan_nop = k.id_khoan_nop), 0) AS paid
                 FROM QUYEN_CAN_HO q
                 JOIN CAN_HO h ON h.id_can_ho = q.id_can_ho
                 JOIN AP_DUNG_PHI a ON a.id_can_ho = h.id_can_ho
@@ -54,7 +58,9 @@ public class ResidentPayablesRepository {
                     rs.getLong("id_ky_thu"), rs.getString("ma_ky"), rs.getDate("tu_ngay").toLocalDate(),
                     rs.getDate("han_nop").toLocalDate(), rs.getLong("id_khoan_nop"), rs.getString("ma_loai"),
                     rs.getString("ten_loai"), rs.getBigDecimal("so_luong_chot"),
-                    rs.getBigDecimal("don_gia_chot"), rs.getBigDecimal("so_tien"), details);
+                    rs.getBigDecimal("don_gia_chot"), rs.getBigDecimal("so_tien"), details,
+                    rs.getString("ten_ky"), rs.getLong("id_loai_thu"), rs.getLong("id_cau_hinh"),
+                    rs.getString("nhom_thu_chot"), rs.getBoolean("overdue"), rs.getBigDecimal("paid"));
         } catch (JacksonException exception) {
             throw new IllegalStateException("Không thể đọc căn cứ tính khoản phải nộp", exception);
         }
@@ -73,6 +79,12 @@ public class ResidentPayablesRepository {
             BigDecimal quantity,
             BigDecimal unitPrice,
             BigDecimal amount,
-            JsonNode calculationBasis) {
+            JsonNode calculationBasis,
+            String periodName,
+            Long categoryId,
+            Long configurationId,
+            String group,
+            boolean overdue,
+            BigDecimal paidAmount) {
     }
 }

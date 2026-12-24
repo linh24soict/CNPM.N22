@@ -60,9 +60,24 @@ public class ResidentPayablesService {
     private PeriodPayables toPeriodPayables(List<PayableRow> rows) {
         PayableRow first = rows.getFirst();
         List<FeePayable> fees = rows.stream().map(row -> new FeePayable(row.payableId(), row.feeCode(),
-                row.feeName(), row.quantity(), row.unitPrice(), row.amount(), row.calculationBasis())).toList();
+                row.feeName(), row.quantity(), row.unitPrice(), row.amount(), row.calculationBasis(),
+                row.categoryId(), row.configurationId(), row.group(), row.paidAmount(), status(row))).toList();
         BigDecimal total = fees.stream().map(FeePayable::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new PeriodPayables(first.periodId(), first.periodCode(), first.periodStart(), first.dueDate(), total,
+        return new PeriodPayables(first.periodId(), first.periodCode(), first.periodName(), first.periodStart(), first.dueDate(), total,
                 fees);
+    }
+
+    private static String status(PayableRow row) {
+        boolean hasPaid = row.paidAmount().signum() > 0;
+        if ("TU_NGUYEN".equals(row.group())) {
+            return hasPaid ? "DA_DONG_GOP" : "CHUA_NOP";
+        }
+        if (row.paidAmount().compareTo(row.amount()) >= 0) {
+            return "DA_NOP_DU";
+        }
+        if (row.overdue()) {
+            return "QUA_HAN";
+        }
+        return hasPaid ? "NOP_MOT_PHAN" : "CHUA_NOP";
     }
 }
