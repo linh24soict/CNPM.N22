@@ -8,6 +8,13 @@ CREATE TABLE IF NOT EXISTS TAI_KHOAN (
   trang_thai VARCHAR(30) NOT NULL,
   tao_luc TIMESTAMP NOT NULL
 );
+DROP TABLE IF EXISTS PHAN_BO_THANH_TOAN;
+CREATE TABLE PHAN_BO_THANH_TOAN (
+    id_thanh_toan   BIGINT NOT NULL,
+    id_khoan_nop    BIGINT NOT NULL,
+    so_tien_phan_bo DECIMAL(14,2) NOT NULL,
+    PRIMARY KEY (id_thanh_toan, id_khoan_nop)
+);
 CREATE TABLE IF NOT EXISTS VAI_TRO (
   id_vai_tro BIGINT PRIMARY KEY,
   ma_vai_tro VARCHAR(30) NOT NULL UNIQUE,
