@@ -28,19 +28,15 @@ backend/src/main/resources/db/
 │   ├── V2__create_procedures_and_triggers.sql
 │   ├── V3__add_auth_sessions.sql
 │   ├── V4__add_fee_tiers.sql
-│   ├── V5__add_building_apartment_details.sql
-│   ├── V6__add_resident_profile_fields.sql
-│   ├── V7__index_residency_history_by_effective_date.sql
-│   ├── V8__round_fees_to_dong_or_thousand.sql
-│   └── V9__support_accounting_payment_reconciliation.sql
+│   ├── V5__support_accounting_payment_reconciliation.sql
+│   └── V6__round_fees_to_dong_or_thousand.sql
 └── seeds/
     └── R__seed_initial_data.sql
 ```
 
 - `V1`: Tạo các bảng và indexes.
 - `V2`: Tạo stored procedures, functions và triggers.
-- `V6`: Thêm các bậc giá cho cấu hình khoản thu.
-- `V8`: Giới hạn quy tắc làm tròn mới ở đồng/nghìn và cập nhật hàm tính phí gửi xe; quy tắc hai chữ số vẫn được hỗ trợ cho cấu hình cũ.
+- `V6`: Giới hạn quy tắc làm tròn mới ở đồng/nghìn và cập nhật hàm tính phí gửi xe; quy tắc hai chữ số vẫn được hỗ trợ cho cấu hình cũ.
 - `R`: Thêm dữ liệu khởi tạo. Repeatable migration sẽ được chạy lại khi nội dung file thay đổi.
 
 Flyway lưu lịch sử migration trong bảng `flyway_schema_history`.
@@ -131,11 +127,7 @@ For `SO_TIEN_CO_DINH`, omit `amount`; the configured price is used. Registration
 
 Creating a new price version carries forward the apartments already assigned to the prior version starting on the new effective date. A newly created category with no prior applications must be explicitly assigned using the applications endpoint. Generated rows snapshot area, rate, rounding, and tier breakdown in `KHOAN_PHAI_NOP`; repeating generation skips existing rows.
 
-S11 payment reconciliation is documented in [`s11-payment-reconciliation.md`](s11-payment-reconciliation.md). It accepts one transaction evidence and allocates the confirmed amount across multiple payables in the same apartment.
-
-S13 fee collection and debt reporting is documented in [`s13-collection-report.md`](s13-collection-report.md). `GET /api/v1/accounting/collection-reports` summarizes payable amounts, confirmed allocations, and outstanding debt, optionally filtered by `periodId` and `buildingId`.
-
-New fee configurations accept `LAM_TRON_DONG` (half-up to one dong) or `LAM_TRON_NGHIN` (half-up to one thousand dong). For example, `456400` rounds to `456000`, while `456500` rounds to `457000`. Existing immutable `LAM_TRON_2_SO` configurations retain their historical two-decimal calculation; this legacy value is rejected for new configurations.
+New fee configurations accept `LAM_TRON_DONG` (half-up to one dong) or `LAM_TRON_NGHIN` (half-up to one thousand dong). For example, `456400` rounds to `456000`, while `456500` rounds to `457000`. Existing immutable `LAM_TRON_2_SO` configurations retain their historical two-decimal calculation; this legacy value is rejected for new configurations. The repeatable seed also inserts one open period for the current month (`DEMO-YYYY-MM`) and gives `resident.demo` active access to apartment A101 so the demo payables can be read.
 
 ## Kiểm thử
 

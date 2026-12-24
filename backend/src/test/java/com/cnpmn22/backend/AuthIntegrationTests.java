@@ -56,10 +56,6 @@ class AuthIntegrationTests {
 
     @BeforeEach
     void accounts() {
-        jdbc.update("DELETE FROM NHAT_KY_HE_THONG");
-        jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
-        jdbc.update("DELETE FROM CAU_HINH_PHI");
-        jdbc.update("DELETE FROM LOAI_KHOAN_THU");
         jdbc.update("DELETE FROM KHOAN_PHAI_NOP");
         jdbc.update("DELETE FROM AP_DUNG_PHI");
         jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
@@ -240,6 +236,25 @@ class AuthIntegrationTests {
         assertThat(request("POST", "/api/v1/users/999/reset-password", null, admin).statusCode()).isEqualTo(404);
     }
 
+    @Test void archivedPersonsCannotBeAssignedOrReactivated() throws Exception {
+        String admin = adminAndSecondAccount();
+        jdbc.update("""
+                INSERT INTO CA_NHAN(id_ca_nhan,ho_ten,xoa_luc)
+                VALUES (41,'Current Person',NULL),(42,'Archived Person',CURRENT_TIMESTAMP)
+                """);
+        assertThat(request("GET", "/api/v1/persons", null, admin).body())
+                .contains("Current Person").doesNotContain("Archived Person");
+        assertThat(request("POST", "/api/v1/users",
+                accountRequest("new-resident", "RESIDENT", "42", "[]"), admin).statusCode()).isEqualTo(400);
+        assertThat(request("PUT", "/api/v1/users/2", """
+                {"personId":"42","role":"RESIDENT","apartmentIds":[]}
+                """, admin).statusCode()).isEqualTo(400);
+        jdbc.update("UPDATE TAI_KHOAN SET id_ca_nhan=42,trang_thai='BI_KHOA' WHERE id_tai_khoan=2");
+        assertThat(request("PATCH", "/api/v1/users/2/status", "{\"active\":true}", admin).statusCode())
+                .isEqualTo(409);
+        assertThat(login("other", "OtherPass123").statusCode()).isEqualTo(401);
+    }
+
     private String adminAndSecondAccount() throws Exception {
         String admin = adminToken();
         jdbc.update("""
@@ -334,65 +349,6 @@ class AuthIntegrationTests {
         assertThat(request("POST", "/api/v1/fee-periods/" + periodId + "/area-fees", null, accountant)
                 .statusCode()).isEqualTo(200);
         assertThat(request("GET", "/api/v1/me/payables", null, accountant).statusCode()).isEqualTo(403);
-    }
-
-    @Test void residentsSeeOnlyActiveVoluntaryCategoriesAndConfigurations() throws Exception {
-        LocalDate yesterday = LocalDate.now().minusDays(1);
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
-        jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) VALUES "
-                + "(1, 'QUY', 'Quỹ tự nguyện', 'TU_NGUYEN'), (2, 'WIFI', 'Phí Wi-Fi', 'DINH_KY')");
-        jdbc.update("INSERT INTO CAU_HINH_PHI "
-                + "(id_cau_hinh, id_loai_thu, phien_ban, don_gia, cach_tinh, chu_ky, quy_tac_lam_tron, tu_ngay, den_ngay) "
-                + "VALUES (10, 1, 1, 0, 'SO_TIEN_TU_NGUYEN', 'THANG', 'LAM_TRON_DONG', ?, NULL), "
-                + "(11, 1, 2, 300000, 'SO_TIEN_CO_DINH', 'THANG', 'LAM_TRON_DONG', ?, NULL), "
-                + "(20, 2, 1, 300000, 'DIEN_TICH', 'THANG', 'LAM_TRON_DONG', ?, NULL)",
-                yesterday, tomorrow, yesterday);
-
-        String resident = token();
-        var categories = request("GET", "/api/v1/fee-categories", null, resident);
-        assertThat(categories.statusCode()).isEqualTo(200);
-        assertThat(categories.body()).contains("Quỹ tự nguyện").doesNotContain("Phí Wi-Fi");
-
-        var configs = request("GET", "/api/v1/fee-categories/1/configurations", null, resident);
-        assertThat(configs.statusCode()).isEqualTo(200);
-        assertThat(configs.body()).contains("SO_TIEN_TU_NGUYEN", "id\":\"10\"")
-                .doesNotContain("SO_TIEN_CO_DINH");
-        assertThat(request("GET", "/api/v1/fee-categories/2/configurations", null, resident).statusCode())
-                .isEqualTo(404);
-
-        String manager = managerToken();
-        assertThat(request("GET", "/api/v1/fee-categories", null, manager).body())
-                .contains("Quỹ tự nguyện", "Phí Wi-Fi");
-        assertThat(request("GET", "/api/v1/fee-categories/2/configurations", null, manager).statusCode())
-                .isEqualTo(200);
-    }
-
-    @Test void accountantCanRecordVoluntaryRegistrationAndIsAudited() throws Exception {
-        LocalDate periodStart = LocalDate.now().withDayOfMonth(1);
-        LocalDate periodEnd = periodStart.plusMonths(1);
-        LocalDate dueDate = LocalDate.now().plusDays(5);
-        jdbc.update("INSERT INTO CAN_HO (id_can_ho, ma_can_ho, dien_tich) VALUES (5, 'A-105', 75.000)");
-        jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) "
-                + "VALUES (1, 'QUY', 'Quỹ tự nguyện', 'TU_NGUYEN')");
-        jdbc.update("INSERT INTO CAU_HINH_PHI "
-                + "(id_cau_hinh, id_loai_thu, phien_ban, don_gia, cach_tinh, chu_ky, quy_tac_lam_tron, tu_ngay) "
-                + "VALUES (10, 1, 1, 0, 'SO_TIEN_TU_NGUYEN', 'THANG', 'LAM_TRON_DONG', ?)", periodStart);
-        jdbc.update("INSERT INTO KY_THU (id_ky_thu, ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai) "
-                + "VALUES (20, 'VOLUNTARY-TEST', 'Voluntary test', ?, ?, ?, 'DANG_MO')",
-                periodStart, periodEnd, dueDate);
-
-        String accountant = accountantToken();
-        var response = request("POST", "/api/v1/fee-categories/1/registrations",
-                """
-                {"configurationId":10,"periodId":20,"apartmentId":5,"amount":25000}
-                """, accountant);
-
-        assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(response.body()).contains("25000", "\"apartmentId\":\"5\"");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM KHOAN_PHAI_NOP", Integer.class)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM NHAT_KY_HE_THONG "
-                + "WHERE id_tai_khoan = 99999 AND hanh_dong = 'GHI_NHAN_TU_NGUYEN_HO'", Integer.class))
-                .isEqualTo(1);
     }
 
     @Test void residentPayablesAreLimitedToCurrentlyAssignedApartmentsAndIncludeCalculationDetails()

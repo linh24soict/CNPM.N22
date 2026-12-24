@@ -21,6 +21,9 @@ vi.mock('../api/feeApi', () => ({
     previewAreaFees: vi.fn(),
     generateAreaFees: vi.fn(),
     getMyPayables: vi.fn(),
+    getVoluntaryCampaigns: vi.fn(),
+    getResidentDebt: vi.fn(),
+    getResidentPaymentHistory: vi.fn(),
     registerVoluntaryFee: vi.fn(),
   },
 }));
@@ -57,6 +60,9 @@ Object.defineProperty(window, 'matchMedia', {
 describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí Cư dân', () => {
   beforeEach(() => {
     localStorage.clear();
+    feeApi.getVoluntaryCampaigns.mockResolvedValue({ data: [] });
+    feeApi.getResidentDebt.mockResolvedValue({ data: { totalDebt: 0, overdueDebt: 0 } });
+    feeApi.getResidentPaymentHistory.mockResolvedValue({ data: { items: [], pagination: { totalItems: 0 } } });
     propertyApi.getBuildings.mockResolvedValue({
       data: { items: [{ id: '1', code: 'Tòa A', name: 'BlueMoon Tower 1' }] },
     });
@@ -69,8 +75,7 @@ describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí C
       },
     });
     feeApi.getCategories.mockResolvedValue({
-      data: {
-        items: [
+      data: [
           {
             id: '101',
             code: 'P-DVCC',
@@ -96,11 +101,9 @@ describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí C
             status: 'ACTIVE',
           },
         ],
-      },
     });
     feeApi.getConfigurations.mockResolvedValue({
-      data: {
-        items: [
+      data: [
           {
             id: '201',
             categoryId: '101',
@@ -113,11 +116,9 @@ describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí C
             status: 'ACTIVE',
           },
         ],
-      },
     });
     feeApi.getPeriods.mockResolvedValue({
-      data: {
-        items: [
+      data: [
           {
             id: '301',
             code: 'KT-2026-12',
@@ -128,7 +129,6 @@ describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí C
             status: 'OPEN',
           },
         ],
-      },
     });
     feeApi.getPeriodObligations.mockResolvedValue({
       data: {
