@@ -54,7 +54,6 @@ public class ResidentFinanceRepository {
         return jdbc.queryForList("SELECT h.ma_can_ho FROM CAN_HO h WHERE h.id_can_ho=:apartmentId"
                 + (accountId == null ? "" : ACTIVE_ACCESS), parameters, String.class).stream().findFirst();
     }
-
     public List<Debt> debts(Filters filters, boolean overdueOnly) {
         String sql = """
                 SELECT k.id_khoan_nop,h.id_can_ho,h.ma_can_ho,p.id_ky_thu,p.ma_ky,f.ma_loai,f.ten_loai,
@@ -64,6 +63,7 @@ public class ResidentFinanceRepository {
                        EXISTS (SELECT 1 FROM MINH_CHUNG m WHERE m.id_khoan_nop=k.id_khoan_nop
                                AND m.trang_thai='CHO_DOI_SOAT') AS pending
                 """ + PAYABLES + where(filters)
+                + " AND k.nhom_thu_chot <> 'TU_NGUYEN'"
                 + (overdueOnly ? " AND p.han_nop<CURRENT_DATE" : "")
                 + " HAVING k.so_tien>paid ORDER BY h.id_can_ho,p.han_nop,k.id_khoan_nop";
         return jdbc.query(sql, parameters(filters), (rs, row) -> {
