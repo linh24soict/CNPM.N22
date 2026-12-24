@@ -42,12 +42,6 @@ public class PaymentReconciliationController {
         return ResponseEntity.status(201).body(AuthController.ApiResponse.ok("Payment evidence submitted", response));
     }
 
-    @GetMapping("/me/payment-evidences")
-    @PreAuthorize("hasRole('RESIDENT')")
-    public AuthController.ApiResponse<List<PaymentEvidenceResponse>> mine(JwtAuthenticationToken authentication) {
-        return AuthController.ApiResponse.ok("Your payment evidence loaded",
-                service.submittedByResident(accountId(authentication)));
-    }
 
     @GetMapping("/accounting/payment-reconciliations")
     @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
