@@ -102,6 +102,7 @@ export default function PaymentProofPage() {
       ].filter(Boolean).join(' | ').slice(0, 255);
       const evidence = await submitPaymentEvidence({
         apartmentId: String(apartment.apartmentId),
+        payableId: values.payableId ? String(values.payableId) : null,
         transactionSource: values.transactionSource,
         externalTransactionId: values.externalTransactionId?.trim() || null,
         declaredAmount: values.declaredAmount,
@@ -192,7 +193,7 @@ export default function PaymentProofPage() {
           initialValues={{ transactionSource: 'CHUYEN_KHOAN', transactionTime: dayjs() }}
           onFinish={submit}
         >
-          <Form.Item label="Khoản nợ tham khảo (Kế toán sẽ phân bổ sau)">
+          <Form.Item name="payableId" label="Khoản nợ tham khảo (Kế toán sẽ phân bổ sau)">
             <Select
               allowClear
               placeholder="Chọn khoản nợ hoặc để trống để nộp gộp"
