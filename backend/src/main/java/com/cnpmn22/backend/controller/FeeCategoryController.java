@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -33,11 +34,18 @@ public class FeeCategoryController {
     }
 
     @GetMapping
+<<<<<<< HEAD
     @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER', 'RESIDENT')")
     public AuthController.ApiResponse<List<FeeCategoryResponse>> list(JwtAuthenticationToken authentication) {
         List<FeeCategoryResponse> categories = isResidentOnly(authentication)
                 ? service.listActiveVoluntaryCategories() : service.list();
         return AuthController.ApiResponse.ok("Fee categories loaded", categories);
+=======
+    @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER')")
+    public AuthController.ApiResponse<List<FeeCategoryResponse>> list(
+            @RequestParam(required = false) String keyword) {
+        return AuthController.ApiResponse.ok("Fee categories loaded", service.list(keyword));
+>>>>>>> origin/develop
     }
 
     @GetMapping("/{id}")

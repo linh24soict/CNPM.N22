@@ -2,14 +2,29 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import BuildingApartmentPage from './BuildingApartmentPage';
-import ResidentApartmentPage from '../resident/ResidentApartmentPage';
-import propertyApi from '../../api/propertyApi';
+import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
+import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import propertyApi from '../api/propertyApi';
+import residencyApi from '../api/residencyApi';
 
-vi.mock('../../api/propertyApi', () => ({
+vi.mock('../api/propertyApi', () => ({
   default: {
     getBuildings: vi.fn(),
     getApartments: vi.fn(),
+    getApartmentById: vi.fn(),
+  },
+}));
+
+vi.mock('../api/residencyApi', () => ({
+  default: {
+    getResidentById: vi.fn(),
+  },
+}));
+
+
+vi.mock('../../api/residencyApi', () => ({
+  default: {
+    getResidentById: vi.fn(),
   },
 }));
 
@@ -39,15 +54,28 @@ beforeEach(() => {
       ],
     },
   });
+  propertyApi.getApartmentById.mockResolvedValue({
+    data: {
+      apartmentId: '102',
+      apartmentCode: 'A-1205',
+      residents: [
+        { residentId: '2001', fullName: 'Nguyễn Văn An', relationship: 'Chủ hộ', phone: '0901234567' },
+      ],
+    },
+  });
+  residencyApi.getResidentById.mockResolvedValue({
+    data: {
+      residentId: '2001',
+      fullName: 'Nguyễn Văn An',
+      nationalId: '001085012345',
+      dateOfBirth: '1985-05-12',
+      phone: '0901234567',
+      email: 'an.nv@gmail.com',
+      residencyStatus: 'THUONG_TRU',
+    },
+  });
 });
 
-test('RESIDENT chỉ xem được thông tin căn hộ được cấp quyền và không có nút chỉnh sửa', async () => {
-  render(<ResidentApartmentPage />);
-  expect(screen.getByText(/Thông tin Căn hộ của tôi/i)).toBeInTheDocument();
-  expect(await screen.findByText(/Hồ sơ Căn hộ: A-1205/i)).toBeInTheDocument();
-  expect(screen.queryByText(/Thêm căn hộ mới/i)).not.toBeInTheDocument();
-  expect(screen.queryByText(/Xóa căn hộ/i)).not.toBeInTheDocument();
-});
 beforeAll(() => {
   global.ResizeObserver = class {
     observe() {}
@@ -67,6 +95,14 @@ beforeAll(() => {
       dispatchEvent: () => {},
     }),
   });
+});
+
+test('RESIDENT chỉ xem được thông tin căn hộ được cấp quyền và không có nút chỉnh sửa', async () => {
+  render(<ResidentApartmentPage currentUser={{ role: 'RESIDENT', personId: '2001', fullName: 'Nguyễn Văn An' }} />);
+  expect(await screen.findByText(/Thông tin Căn hộ của tôi/i)).toBeInTheDocument();
+  expect(await screen.findByText(/Hồ sơ Căn hộ: A-1205/i)).toBeInTheDocument();
+  expect(screen.queryByText(/Thêm căn hộ mới/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Xóa căn hộ/i)).not.toBeInTheDocument();
 });
 
 describe('S01 - Building & Apartment Management UI', () => {
@@ -92,4 +128,3 @@ describe('S01 - Building & Apartment Management UI', () => {
     expect(screen.getByText('Quản lý Danh mục Tòa nhà')).toBeTruthy();
   });
 });
-

@@ -21,6 +21,7 @@ public record ResidentPayablesResponse(BigDecimal totalAmount, List<ApartmentPay
     public record PeriodPayables(
             @JsonSerialize(using = ToStringSerializer.class) Long periodId,
             String periodCode,
+            String periodName,
             LocalDate periodStart,
             LocalDate dueDate,
             BigDecimal totalAmount,
@@ -36,9 +37,18 @@ public record ResidentPayablesResponse(BigDecimal totalAmount, List<ApartmentPay
             BigDecimal quantity,
             BigDecimal unitPrice,
             BigDecimal amount,
+<<<<<<< HEAD
             BigDecimal paidAmount,
             BigDecimal remainingAmount,
             String paymentStatus,
             JsonNode calculationBasis) {
+=======
+            JsonNode calculationBasis,
+            @JsonSerialize(using = ToStringSerializer.class) Long categoryId,
+            @JsonSerialize(using = ToStringSerializer.class) Long configurationId,
+            String group,
+            BigDecimal paidAmount,
+            String status) {
+>>>>>>> origin/develop
     }
 }

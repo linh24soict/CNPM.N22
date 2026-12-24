@@ -72,6 +72,11 @@ public class PaymentReconciliationRepository {
 
     public long insertEvidence(long apartmentId, long accountId, String source, String externalId,
             BigDecimal amount, String info, String filePath) {
+        return insertEvidence(apartmentId, accountId, source, externalId, amount, info, filePath, null);
+    }
+
+    public long insertEvidence(long apartmentId, long accountId, String source, String externalId,
+            BigDecimal amount, String info, String filePath, Long payableId) {
         KeyHolder key = new GeneratedKeyHolder();
         jdbc.getJdbcTemplate().update(connection -> {
             var statement = connection.prepareStatement("""
@@ -79,15 +84,16 @@ public class PaymentReconciliationRepository {
                       (id_khoan_nop, id_can_ho, id_nguoi_gui, thong_tin_giao_dich,
                        nguon_giao_dich, ma_giao_dich_ngoai, duong_dan_tep, so_tien_khai_bao,
                        trang_thai, gui_luc)
-                    VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, 'CHO_DOI_SOAT', CURRENT_TIMESTAMP)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'CHO_DOI_SOAT', CURRENT_TIMESTAMP)
                     """, Statement.RETURN_GENERATED_KEYS);
-            statement.setLong(1, apartmentId);
-            statement.setLong(2, accountId);
-            statement.setString(3, info);
-            statement.setString(4, source);
-            statement.setString(5, externalId);
-            statement.setString(6, filePath);
-            statement.setBigDecimal(7, amount);
+            statement.setObject(1, payableId);
+            statement.setLong(2, apartmentId);
+            statement.setLong(3, accountId);
+            statement.setString(4, info);
+            statement.setString(5, source);
+            statement.setString(6, externalId);
+            statement.setString(7, filePath);
+            statement.setBigDecimal(8, amount);
             return statement;
         }, key);
         Number generated = key.getKey();
@@ -99,7 +105,7 @@ public class PaymentReconciliationRepository {
         return jdbc.query("""
                 SELECT m.id_minh_chung, m.id_can_ho, h.ma_can_ho, m.nguon_giao_dich,
                        m.ma_giao_dich_ngoai, m.so_tien_khai_bao, m.thong_tin_giao_dich,
-                       m.duong_dan_tep, m.trang_thai, m.ly_do_tu_choi, m.gui_luc
+                       m.duong_dan_tep, m.trang_thai, m.ly_do_tu_choi, m.gui_luc, m.id_khoan_nop
                 FROM MINH_CHUNG m JOIN CAN_HO h ON h.id_can_ho = m.id_can_ho
                 WHERE m.trang_thai = 'CHO_DOI_SOAT'
                 ORDER BY m.gui_luc, m.id_minh_chung
@@ -109,7 +115,7 @@ public class PaymentReconciliationRepository {
     return jdbc.query("""
             SELECT m.id_minh_chung, m.id_can_ho, h.ma_can_ho, m.nguon_giao_dich,
                    m.ma_giao_dich_ngoai, m.so_tien_khai_bao, m.thong_tin_giao_dich,
-                   m.duong_dan_tep, m.trang_thai, m.ly_do_tu_choi, m.gui_luc
+                   m.duong_dan_tep, m.trang_thai, m.ly_do_tu_choi, m.gui_luc, m.id_khoan_nop
             FROM MINH_CHUNG m
             JOIN CAN_HO h ON h.id_can_ho = m.id_can_ho
             WHERE m.id_nguoi_gui = :accountId
@@ -117,6 +123,14 @@ public class PaymentReconciliationRepository {
             """, new MapSqlParameterSource("accountId", accountId),
             (rs, row) -> mapEvidence(rs));
 }
+
+    public boolean evidenceFileSubmittedBy(String filePath, long accountId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM MINH_CHUNG WHERE duong_dan_tep = :path AND id_nguoi_gui = :accountId",
+                new MapSqlParameterSource().addValue("path", filePath).addValue("accountId", accountId),
+                Integer.class);
+        return count != null && count > 0;
+    }
 
     public Evidence findEvidenceForUpdate(long id) {
         return jdbc.query("""
@@ -277,7 +291,8 @@ public class PaymentReconciliationRepository {
                 rs.getString("ma_can_ho"), rs.getString("nguon_giao_dich"), rs.getString("ma_giao_dich_ngoai"),
                 rs.getBigDecimal("so_tien_khai_bao"), rs.getString("thong_tin_giao_dich"),
                 rs.getString("duong_dan_tep"), rs.getString("trang_thai"), rs.getString("ly_do_tu_choi"),
-                submitted == null ? null : submitted.toLocalDateTime());
+                submitted == null ? null : submitted.toLocalDateTime(),
+                rs.getObject("id_khoan_nop", Long.class));
     }
 
     public record Evidence(long id, long apartmentId, long submitterId, Long paymentId,

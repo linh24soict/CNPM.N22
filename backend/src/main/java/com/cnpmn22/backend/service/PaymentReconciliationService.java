@@ -74,12 +74,24 @@ public class PaymentReconciliationService {
         if (!repository.residentCanAccess(accountId, request.apartmentId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền với căn hộ này");
         }
+        if (request.payableId() != null
+                && !repository.payableBelongsToApartment(request.payableId(), request.apartmentId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Khoản phải nộp không thuộc căn hộ này");
+        }
+        String filePath = trimToNull(request.filePath());
+        if (filePath != null && !filePath.matches("/uploads/evidences/[0-9a-fA-F-]{36}\\.(jpg|png|webp)")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Đường dẫn tệp minh chứng không hợp lệ");
+        }
         if (repository.pendingExternalReferenceExists(source, externalId)
                 || repository.paymentAlreadyExists(source, externalId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Mã giao dịch đã được gửi hoặc đối soát");
         }
-        long id = repository.insertEvidence(request.apartmentId(), accountId, source, externalId,
-                request.declaredAmount(), trimToNull(request.transactionInfo()), trimToNull(request.filePath()));
+        long id = request.payableId() == null
+                ? repository.insertEvidence(request.apartmentId(), accountId, source, externalId,
+                        request.declaredAmount(), trimToNull(request.transactionInfo()), filePath)
+                : repository.insertEvidence(request.apartmentId(), accountId, source, externalId,
+                        request.declaredAmount(), trimToNull(request.transactionInfo()), filePath,
+                        request.payableId());
         return repository.findPending().stream().filter(evidence -> evidence.evidenceId() == id)
                 .findFirst().orElseThrow();
     }
