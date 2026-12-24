@@ -8,10 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import java.math.BigDecimal;
-<<<<<<< HEAD
 import com.cnpmn22.backend.repository.CollectionReportRepository;
-=======
->>>>>>> origin/develop
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -78,7 +75,6 @@ class MySqlConnectionTests {
                   AND (q.thu_hoi_luc IS NULL OR q.thu_hoi_luc > CURRENT_TIMESTAMP)
                 """, Integer.class)).isEqualTo(1);
     }
-<<<<<<< HEAD
 
     @Test
     void seededTransactionProducesCorrectCollectionReportTotals() {
@@ -101,8 +97,6 @@ class MySqlConnectionTests {
                 """, Integer.class)).isEqualTo(1);
     }
 
-=======
->>>>>>> origin/develop
     @Test
     void thousandDongRoundingUsesHalfUpAtTheHalfwayPoint() {
         assertThat(jdbc.queryForObject("SELECT fn_tien_gui_xe(1, 456000, 'LAM_TRON_NGHIN')", BigDecimal.class))
@@ -111,12 +105,7 @@ class MySqlConnectionTests {
                 .isEqualByComparingTo("456000.00");
         assertThat(jdbc.queryForObject("SELECT fn_tien_gui_xe(1, 456500, 'LAM_TRON_NGHIN')", BigDecimal.class))
                 .isEqualByComparingTo("457000.00");
-<<<<<<< HEAD
         assertThat(jdbc.queryForObject("SELECT fn_tien_gui_xe(1.001, 456.55, 'LAM_TRON_2_SO')", BigDecimal.class))
-=======
-               assertThat(jdbc.queryForObject("SELECT fn_tien_gui_xe(1.001, 456.55, 'LAM_TRON_2_SO')", BigDecimal.class))
->>>>>>> origin/develop
                 .isEqualByComparingTo("457.01");
     }
 }
-

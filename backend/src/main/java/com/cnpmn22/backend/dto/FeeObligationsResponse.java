@@ -27,16 +27,9 @@ public record FeeObligationsResponse(
             BigDecimal quantity,
             BigDecimal unitPrice,
             BigDecimal amount,
-<<<<<<< HEAD
             BigDecimal paidAmount,
             BigDecimal remainingAmount,
             String paymentStatus,
             JsonNode calculationBasis) {
-=======
-            JsonNode calculationBasis,
-            String group,
-            BigDecimal paidAmount,
-            String status) {
->>>>>>> origin/develop
     }
 }

@@ -1,20 +1,14 @@
 import axios from "axios";
 
-// Địa chỉ backend Spring Boot. Hỗ trợ cả VITE_API_URL=http://localhost:8080 và http://localhost:8080/api
-const rawBase = import.meta.env?.VITE_API_URL || "http://localhost:8080/api";
-const BASE_URL = rawBase.replace(/\/+$/, "").endsWith("/api")
-  ? rawBase.replace(/\/+$/, "")
-  : `${rawBase.replace(/\/+$/, "")}/api`;
+// Địa chỉ backend Spring Boot. Đổi qua file .env: VITE_API_URL=http://localhost:8080/api
+const BASE_URL = import.meta.env?.VITE_API_URL || "http://localhost:8080/api";
 
 export const TOKEN_KEY = "token";
 
 export const tokenStorage = {
-  get: () => localStorage.getItem(TOKEN_KEY) || localStorage.getItem("bm_token"),
+  get: () => localStorage.getItem(TOKEN_KEY),
   set: (token) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem("bm_token");
-  },
+  clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
 const axiosClient = axios.create({

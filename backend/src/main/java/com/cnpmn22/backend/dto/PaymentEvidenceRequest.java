@@ -14,11 +14,5 @@ public record PaymentEvidenceRequest(
         @Size(max = 120) String externalTransactionId,
         @NotNull @DecimalMin("0.01") BigDecimal declaredAmount,
         @Size(max = 255) String transactionInfo,
-        @Size(max = 500) String filePath,
-        @Positive Long payableId) {
-
-    public PaymentEvidenceRequest(Long apartmentId, String transactionSource, String externalTransactionId,
-            BigDecimal declaredAmount, String transactionInfo, String filePath) {
-        this(apartmentId, transactionSource, externalTransactionId, declaredAmount, transactionInfo, filePath, null);
-    }
+        @Size(max = 500) String filePath) {
 }

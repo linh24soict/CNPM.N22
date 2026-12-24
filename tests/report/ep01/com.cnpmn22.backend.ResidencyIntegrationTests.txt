@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: com.cnpmn22.backend.ResidencyIntegrationTests
--------------------------------------------------------------------------------
-Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.791 s -- in com.cnpmn22.backend.ResidencyIntegrationTests

@@ -37,7 +37,6 @@ public class FeeCategoryRepository {
                 + "FROM LOAI_KHOAN_THU ORDER BY id_loai_thu", ROW_MAPPER);
     }
 
-<<<<<<< HEAD
     public List<FeeCategoryResponse> findActiveVoluntaryCategories(LocalDate today) {
         return jdbc.query("""
                 SELECT l.id_loai_thu, l.ma_loai, l.ten_loai, l.nhom_khoan_thu, l.mo_ta
@@ -56,19 +55,6 @@ public class FeeCategoryRepository {
                   )
                 ORDER BY l.id_loai_thu
                 """, new MapSqlParameterSource("today", today), ROW_MAPPER);
-=======
-    public List<FeeCategoryResponse> findAll(String keyword) {
-        if (keyword == null || keyword.isBlank()) return findAll();
-
-        String escapedKeyword = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        String pattern = "%" + escapedKeyword + "%";
-        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta "
-                        + "FROM LOAI_KHOAN_THU "
-                        + "WHERE LOWER(ma_loai) LIKE LOWER(:pattern) ESCAPE '!' "
-                        + "OR LOWER(ten_loai) LIKE LOWER(:pattern) ESCAPE '!' "
-                        + "ORDER BY id_loai_thu",
-                new MapSqlParameterSource("pattern", pattern), ROW_MAPPER);
->>>>>>> origin/develop
     }
 
     public Optional<FeeCategoryResponse> findById(long id) {

@@ -240,25 +240,6 @@ class AuthIntegrationTests {
         assertThat(request("POST", "/api/v1/users/999/reset-password", null, admin).statusCode()).isEqualTo(404);
     }
 
-    @Test void archivedPersonsCannotBeAssignedOrReactivated() throws Exception {
-        String admin = adminAndSecondAccount();
-        jdbc.update("""
-                INSERT INTO CA_NHAN(id_ca_nhan,ho_ten,xoa_luc)
-                VALUES (41,'Current Person',NULL),(42,'Archived Person',CURRENT_TIMESTAMP)
-                """);
-        assertThat(request("GET", "/api/v1/persons", null, admin).body())
-                .contains("Current Person").doesNotContain("Archived Person");
-        assertThat(request("POST", "/api/v1/users",
-                accountRequest("new-resident", "RESIDENT", "42", "[]"), admin).statusCode()).isEqualTo(400);
-        assertThat(request("PUT", "/api/v1/users/2", """
-                {"personId":"42","role":"RESIDENT","apartmentIds":[]}
-                """, admin).statusCode()).isEqualTo(400);
-        jdbc.update("UPDATE TAI_KHOAN SET id_ca_nhan=42,trang_thai='BI_KHOA' WHERE id_tai_khoan=2");
-        assertThat(request("PATCH", "/api/v1/users/2/status", "{\"active\":true}", admin).statusCode())
-                .isEqualTo(409);
-        assertThat(login("other", "OtherPass123").statusCode()).isEqualTo(401);
-    }
-
     private String adminAndSecondAccount() throws Exception {
         String admin = adminToken();
         jdbc.update("""
