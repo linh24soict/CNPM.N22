@@ -79,7 +79,8 @@ public class PaymentReconciliationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Khoản phải nộp không thuộc căn hộ này");
         }
         String filePath = trimToNull(request.filePath());
-        if (filePath != null && !filePath.matches("/uploads/evidences/[0-9a-fA-F-]{36}\\.(jpg|png|webp)")) {
+        // Không cho gắn tệp của người khác, vì người gửi minh chứng được quyền tải ảnh về
+        if (filePath != null && repository.evidenceFileUsedByOtherAccount(filePath, accountId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Đường dẫn tệp minh chứng không hợp lệ");
         }
         if (repository.pendingExternalReferenceExists(source, externalId)
