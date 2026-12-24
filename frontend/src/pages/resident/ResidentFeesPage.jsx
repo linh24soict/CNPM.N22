@@ -629,7 +629,7 @@ const [detailTx, setDetailTx] = useState(null);
       dataIndex: 'phuongThuc',
       key: 'phuongThuc',
       width: 130,
-      render: (m) => (m === 'CHUYEN_KHOAN' ? 'Chuyển khoản' : 'Tiền mặt'),
+      render: (m) => ((m === 'TIEN_MAT' || m === 'CASH') ? 'Tiền mặt' : 'Chuyển khoản'),
     },
     {
       title: 'Thời gian thanh toán',
@@ -1000,14 +1000,24 @@ const [detailTx, setDetailTx] = useState(null);
             <Descriptions.Item label="Mã giao dịch">{detailTx.maGiaoDich}</Descriptions.Item>
             <Descriptions.Item label="Căn hộ">{detailTx.maCanHo}</Descriptions.Item>
             <Descriptions.Item label="Kỳ thu / Đợt">
-              {detailTx.tenKy} ({detailTx.maKy})
+              {detailTx.tenKy ? `${detailTx.tenKy} (${detailTx.maKy})` : 'Chưa gán kỳ thu'}
             </Descriptions.Item>
             <Descriptions.Item label="Khoản thu thanh toán">{detailTx.tenKhoanThu}</Descriptions.Item>
             <Descriptions.Item label="Số tiền giao dịch">
-              <Text strong>{formatVND(detailTx.soTienGiaoDich)}</Text>
+              <Space direction="vertical" size={0}>
+                <Text strong>{formatVND(detailTx.soTienPhanBo ?? detailTx.soTienGiaoDich)}</Text>
+                {detailTx.tongTienGiaoDich &&
+                  detailTx.tongTienGiaoDich !== (detailTx.soTienPhanBo ?? detailTx.soTienGiaoDich) && (
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      Tổng tiền cả giao dịch: {formatVND(detailTx.tongTienGiaoDich)}
+                    </Text>
+                  )}
+              </Space>
             </Descriptions.Item>
             <Descriptions.Item label="Hình thức">
-              {detailTx.phuongThuc === 'CHUYEN_KHOAN' ? 'Chuyển khoản ngân hàng' : 'Tiền mặt tại BQL'}
+              {detailTx.phuongThuc === 'TIEN_MAT' || detailTx.phuongThuc === 'CASH'
+                ? 'Tiền mặt tại BQL'
+                : 'Chuyển khoản ngân hàng'}
             </Descriptions.Item>
             <Descriptions.Item label="Thời gian thanh toán">{detailTx.ngayThanhToan}</Descriptions.Item>
             <Descriptions.Item label="Trạng thái đối soát">
