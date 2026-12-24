@@ -39,7 +39,7 @@ public class AccountRepository {
     }
 
     public boolean lockPerson(long personId) {
-        return !jdbc.queryForList("SELECT id_ca_nhan FROM CA_NHAN WHERE id_ca_nhan = ? FOR UPDATE",
+        return !jdbc.queryForList("SELECT id_ca_nhan FROM CA_NHAN WHERE id_ca_nhan = ? AND xoa_luc IS NULL FOR UPDATE",
                 Long.class, personId).isEmpty();
     }
 
@@ -51,7 +51,7 @@ public class AccountRepository {
     }
 
     public List<PersonOption> personOptions(int limit, int offset) {
-        return jdbc.query("SELECT id_ca_nhan, ho_ten FROM CA_NHAN ORDER BY id_ca_nhan LIMIT ? OFFSET ?",
+        return jdbc.query("SELECT id_ca_nhan, ho_ten FROM CA_NHAN WHERE xoa_luc IS NULL ORDER BY id_ca_nhan LIMIT ? OFFSET ?",
                 (rs, row) -> new PersonOption(rs.getString(1), rs.getString(2)), limit, offset);
     }
 

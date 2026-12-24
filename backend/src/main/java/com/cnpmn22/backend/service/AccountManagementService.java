@@ -137,6 +137,9 @@ public class AccountManagementService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot lock your own account");
         }
         if (account.active() != active) {
+            if (active && accounts.contact(accountId).filter(person -> !accounts.lockPerson(person.personId())).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Linked person is archived");
+            }
             accounts.setActive(accountId, active);
             if (!active) {
                 sessions.revokeAllForAccount(accountId, Instant.now());

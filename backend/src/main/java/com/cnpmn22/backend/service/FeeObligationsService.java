@@ -32,20 +32,23 @@ public class FeeObligationsService {
         List<FeeObligationsResponse.Obligation> obligations = rows.stream().map(row ->
                 new FeeObligationsResponse.Obligation(row.payableId(), row.apartmentId(), row.apartmentCode(),
                         row.feeCode(), row.feeName(), row.quantity(), row.unitPrice(), row.amount(),
-                        row.paidAmount(), remaining(row.amount(), row.paidAmount()),
-                        status(row.amount(), row.paidAmount()), row.calculationBasis())).toList();
+                        row.calculationBasis(), row.group(), row.paidAmount(), status(row))).toList();
         BigDecimal total = rows.stream().map(ObligationRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal paid = rows.stream().map(ObligationRow::paidAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new FeeObligationsResponse(period.id(), period.code(), period.startDate(), period.dueDate(),
-                total, paid, total.subtract(paid).max(BigDecimal.ZERO), obligations);
+                total, obligations);
     }
 
-    private BigDecimal remaining(BigDecimal amount, BigDecimal paid) {
-        return amount.subtract(paid).max(BigDecimal.ZERO);
-    }
-
-    private String status(BigDecimal amount, BigDecimal paid) {
-        if (remaining(amount, paid).signum() == 0) return "DA_THANH_TOAN";
-        return paid.signum() > 0 ? "THANH_TOAN_MOT_PHAN" : "CHUA_THANH_TOAN";
+    private static String status(ObligationRow row) {
+        boolean hasPaid = row.paidAmount().signum() > 0;
+        if ("TU_NGUYEN".equals(row.group())) {
+            return hasPaid ? "DA_DONG_GOP" : "CHUA_NOP";
+        }
+        if (row.paidAmount().compareTo(row.amount()) >= 0) {
+            return "DA_NOP_DU";
+        }
+        if (row.overdue()) {
+            return "QUA_HAN";
+        }
+        return hasPaid ? "NOP_MOT_PHAN" : "CHUA_NOP";
     }
 }
