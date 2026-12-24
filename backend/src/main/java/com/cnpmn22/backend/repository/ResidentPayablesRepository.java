@@ -24,15 +24,22 @@ public class ResidentPayablesRepository {
     }
 
     public List<PayableRow> findForAccount(long accountId, Long periodId) {
+        boolean hasAllocationTable = hasTable("PHAN_BO_THANH_TOAN");
+        String paidExpr = hasAllocationTable
+                ? """
+                  COALESCE((SELECT SUM(pb.so_tien_phan_bo) FROM PHAN_BO_THANH_TOAN pb
+                            WHERE pb.id_khoan_nop = k.id_khoan_nop), 0) AS paid
+                  """
+                : "CAST(0 AS DECIMAL(14,2)) AS paid";
+
         String periodFilter = periodId == null ? "" : " AND p.id_ky_thu = ?";
         String sql = """
                 SELECT h.id_can_ho, h.ma_can_ho, p.id_ky_thu, p.ma_ky, p.tu_ngay, p.han_nop,
                        k.id_khoan_nop, l.ma_loai, l.ten_loai, k.so_luong_chot, k.don_gia_chot,
                        k.so_tien, k.can_cu_tinh_chot,
                        p.ten_ky, l.id_loai_thu, c.id_cau_hinh, k.nhom_thu_chot,
-                       p.han_nop < CURRENT_DATE AS overdue,
-                       COALESCE((SELECT SUM(pb.so_tien_phan_bo) FROM PHAN_BO_THANH_TOAN pb
-                                 WHERE pb.id_khoan_nop = k.id_khoan_nop), 0) AS paid
+                       CASE WHEN p.han_nop < CURRENT_DATE THEN TRUE ELSE FALSE END AS overdue,
+                """ + paidExpr + """
                 FROM QUYEN_CAN_HO q
                 JOIN CAN_HO h ON h.id_can_ho = q.id_can_ho
                 JOIN AP_DUNG_PHI a ON a.id_can_ho = h.id_can_ho
@@ -51,6 +58,13 @@ public class ResidentPayablesRepository {
         return jdbc.query(sql, this::mapRow, accountId, periodId);
     }
 
+    private boolean hasTable(String tableName) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.tables
+                WHERE UPPER(table_name) = UPPER(?)
+                """, Integer.class, tableName);
+        return count != null && count > 0;
+    }
     private PayableRow mapRow(ResultSet rs, int rowNumber) throws SQLException {
         try {
             JsonNode details = objectMapper.readTree(rs.getString("can_cu_tinh_chot"));
