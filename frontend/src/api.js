@@ -1,4 +1,7 @@
-const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080') + '/api/v1';
+const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:8080')
+  .replace(/\/+$/, '')
+  .replace(/\/api(?:\/v1)?$/i, '');
+const BASE = `${API_ORIGIN}/api/v1`;
 const read = (k) => localStorage.getItem(k);
 
 export function clearSession() {
@@ -25,7 +28,7 @@ function refresh() {
     .finally(() => { refreshing = null; });
   return refreshing;
 }
-export async function api(method, path, body) {
+async function request(method, path, body) {
   let res = await send(method, path, body);
   if (res.status === 401 && !path.startsWith('/auth/')) {
     if (await refresh()) {
@@ -37,9 +40,23 @@ export async function api(method, path, body) {
       window.dispatchEvent(new Event('bm-logout'));
     }
   }
+  return res;
+}
+
+export async function api(method, path, body) {
+  const res = await request(method, path, body);
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || `Lỗi ${res.status}`);
+  if (!res.ok) throw new Error(json.message || json.detail || `Lỗi ${res.status}`);
   return json.data;
+}
+
+export async function apiText(path) {
+  const res = await request('GET', path);
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new Error(json.message || json.detail || `Lỗi ${res.status}`);
+  }
+  return res.text();
 }
 export async function login(username, password) {
   saveTokens(await api('POST', '/auth/login', { username, password }));
