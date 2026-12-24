@@ -132,6 +132,14 @@ public class PaymentReconciliationRepository {
         return count != null && count > 0;
     }
 
+    public boolean evidenceFileUsedByOtherAccount(String filePath, long accountId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM MINH_CHUNG WHERE duong_dan_tep = :path AND id_nguoi_gui <> :accountId",
+                new MapSqlParameterSource().addValue("path", filePath).addValue("accountId", accountId),
+                Integer.class);
+        return count != null && count > 0;
+    }
+
     public Evidence findEvidenceForUpdate(long id) {
         return jdbc.query("""
                 SELECT id_minh_chung, id_can_ho, id_nguoi_gui, id_thanh_toan,
