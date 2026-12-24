@@ -32,9 +32,23 @@ public class FeeObligationsService {
         List<FeeObligationsResponse.Obligation> obligations = rows.stream().map(row ->
                 new FeeObligationsResponse.Obligation(row.payableId(), row.apartmentId(), row.apartmentCode(),
                         row.feeCode(), row.feeName(), row.quantity(), row.unitPrice(), row.amount(),
-                        row.calculationBasis())).toList();
+                        row.calculationBasis(), row.group(), row.paidAmount(), status(row))).toList();
         BigDecimal total = rows.stream().map(ObligationRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new FeeObligationsResponse(period.id(), period.code(), period.startDate(), period.dueDate(),
                 total, obligations);
+    }
+
+    private static String status(ObligationRow row) {
+        boolean hasPaid = row.paidAmount().signum() > 0;
+        if ("TU_NGUYEN".equals(row.group())) {
+            return hasPaid ? "DA_DONG_GOP" : "CHUA_NOP";
+        }
+        if (row.paidAmount().compareTo(row.amount()) >= 0) {
+            return "DA_NOP_DU";
+        }
+        if (row.overdue()) {
+            return "QUA_HAN";
+        }
+        return hasPaid ? "NOP_MOT_PHAN" : "CHUA_NOP";
     }
 }

@@ -25,6 +25,9 @@ public record FeeObligationsResponse(
             BigDecimal quantity,
             BigDecimal unitPrice,
             BigDecimal amount,
-            JsonNode calculationBasis) {
+            JsonNode calculationBasis,
+            String group,
+            BigDecimal paidAmount,
+            String status) {
     }
 }

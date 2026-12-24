@@ -18,6 +18,7 @@ Introduction and objectives of the project.
 
 ## 4. API Documentation
 Backend API descriptions and usage instructions.
+- [S04–S07: Phí cố định bắt buộc](s04-s07-fixed-fee.md)
 
 ## 5. Testing
 - Test Plan

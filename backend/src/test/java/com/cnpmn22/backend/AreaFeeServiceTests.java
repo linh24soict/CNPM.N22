@@ -16,6 +16,10 @@ import com.cnpmn22.backend.service.AreaFeeService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AreaFeeServiceTests {
@@ -40,6 +44,40 @@ class AreaFeeServiceTests {
     void keepsAnExactWholeThousandUnchanged() {
         assertThat(preview("LAM_TRON_NGHIN", new BigDecimal("456000")).fees().getFirst().amount())
                 .isEqualByComparingTo("456000");
+    }
+
+    @Test
+    void fixedFeePreviewUsesOneUnitAndConfiguredAmount() {
+        when(repository.findPeriod(9, false)).thenReturn(
+                new Period(9, "TEST-2026-12", start, start.plusMonths(1), false));
+        when(repository.findCandidates(9, start)).thenReturn(List.of(fixedFeeCandidate()));
+
+        var line = service.preview(9).fees().getFirst();
+
+        assertThat(line.quantity()).isEqualByComparingTo("1");
+        assertThat(line.unitPrice()).isEqualByComparingTo("300000");
+        assertThat(line.amount()).isEqualByComparingTo("300000");
+    }
+
+    @Test
+    void fixedFeeGenerationCreatesPayableWithOneUnitAndConfiguredAmount() {
+        Period period = new Period(9, "TEST-2026-12", start, start.plusMonths(1), false);
+        Candidate candidate = fixedFeeCandidate();
+        when(repository.findPeriod(9, true)).thenReturn(period);
+        when(repository.findCandidates(9, start)).thenReturn(List.of(candidate));
+        when(repository.insertPayable(any(Candidate.class), eq(period), eq(BigDecimal.ONE),
+                eq(new BigDecimal("300000")), eq(new BigDecimal("300000")), isNull()))
+                .thenReturn(99L);
+
+        var result = service.generate(9);
+
+        assertThat(result.createdCount()).isEqualTo(1);
+        assertThat(result.totalAmount()).isEqualByComparingTo("300000");
+        assertThat(result.fees().getFirst().quantity()).isEqualByComparingTo("1");
+        assertThat(result.fees().getFirst().amount()).isEqualByComparingTo("300000");
+        assertThat(result.fees().getFirst().payableId()).isEqualTo(99L);
+        verify(repository).insertPayable(any(Candidate.class), eq(period), eq(BigDecimal.ONE),
+                eq(new BigDecimal("300000")), eq(new BigDecimal("300000")), isNull());
     }
 
     @Test
@@ -75,5 +113,10 @@ class AreaFeeServiceTests {
     private Candidate candidate(String roundingRule, BigDecimal area) {
         return new Candidate(10, 11, "A101", "VE_SINH", 12, "DIEN_TICH", null,
                 BigDecimal.ONE, roundingRule, "DINH_KY", area, List.of(), null);
+    }
+
+    private Candidate fixedFeeCandidate() {
+        return new Candidate(10, 11, "A101", "WIFI", 12, "CO_DINH", null,
+                new BigDecimal("300000"), "LAM_TRON_DONG", "DINH_KY", new BigDecimal("65.5"), List.of(), null);
     }
 }

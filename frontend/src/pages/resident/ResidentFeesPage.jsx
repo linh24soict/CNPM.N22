@@ -38,10 +38,7 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 const FEE_GROUP_META = {
-  BAT_BUOC_DICH_VU: { label: 'Phí dịch vụ (Bắt buộc)', color: 'green' },
-  BAT_BUOC_QUAN_LY: { label: 'Phí quản lý (Bắt buộc)', color: 'cyan' },
-  BAT_BUOC: { label: 'Phí bắt buộc', color: 'green' },
-  TU_NGUYEN_DONG_GOP: { label: 'Đóng góp tự nguyện', color: 'blue' },
+  BAT_BUOC: { label: 'Khoản thu bắt buộc', color: 'green' },
   TU_NGUYEN: { label: 'Đóng góp tự nguyện', color: 'blue' },
 };
 
@@ -58,16 +55,13 @@ function formatVND(val) {
 }
 
 function resolveFeeGroup(feeCode, feeName, rawGroup) {
-  if (rawGroup === 'TU_NGUYEN' || rawGroup === 'TU_NGUYEN_DONG_GOP') return 'TU_NGUYEN_DONG_GOP';
+  if (rawGroup === 'TU_NGUYEN') return 'TU_NGUYEN';
   const code = String(feeCode || '').toUpperCase();
   const name = String(feeName || '').toLowerCase();
   if (code.startsWith('Q-') || name.includes('quỹ') || name.includes('tự nguyện')) {
-    return 'TU_NGUYEN_DONG_GOP';
+    return 'TU_NGUYEN';
   }
-  if (code.includes('QL') || name.includes('quản lý')) {
-    return 'BAT_BUOC_QUAN_LY';
-  }
-  return 'BAT_BUOC_DICH_VU';
+  return 'BAT_BUOC';
 }
 
 export default function ResidentFeesPage({ currentUser }) {
@@ -142,7 +136,7 @@ export default function ResidentFeesPage({ currentUser }) {
 
           (per.fees || []).forEach((fee) => {
             const nhomKhoanThu = resolveFeeGroup(fee.feeCode, fee.feeName, fee.group);
-            const batBuoc = nhomKhoanThu !== 'TU_NGUYEN_DONG_GOP';
+            const batBuoc = nhomKhoanThu !== 'TU_NGUYEN';
             const thanhTien = Number(fee.amount || 0);
             const daNop = Number(
               fee.paidAmount ??
