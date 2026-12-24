@@ -38,13 +38,10 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 const FEE_GROUP_META = {
-  BAT_BUOC_DICH_VU: { label: 'Phí dịch vụ (Bắt buộc)', color: 'green' },
-  BAT_BUOC_QUAN_LY: { label: 'Phí quản lý (Bắt buộc)', color: 'cyan' },
-  BAT_BUOC: { label: 'Phí bắt buộc', color: 'green' },
-  TU_NGUYEN_DONG_GOP: { label: 'Đóng góp tự nguyện', color: 'blue' },
+  BAT_BUOC: { label: 'Khoản thu bắt buộc', color: 'green' },
+  THU_HO: { label: 'Thu hộ tiện ích', color: 'cyan' },
   TU_NGUYEN: { label: 'Đóng góp tự nguyện', color: 'blue' },
 };
-
 const STATUS_META = {
   CHUA_NOP: { label: 'Chưa nộp', color: 'orange', icon: <ClockCircleOutlined /> },
   NOP_MOT_PHAN: { label: 'Nộp một phần', color: 'gold', icon: <ExclamationCircleOutlined /> },
@@ -58,18 +55,19 @@ function formatVND(val) {
 }
 
 function resolveFeeGroup(feeCode, feeName, rawGroup) {
-  if (rawGroup === 'TU_NGUYEN' || rawGroup === 'TU_NGUYEN_DONG_GOP') return 'TU_NGUYEN_DONG_GOP';
+  if (rawGroup === 'TU_NGUYEN' || rawGroup === 'THU_HO' || rawGroup === 'BAT_BUOC') {
+    return rawGroup;
+  }
   const code = String(feeCode || '').toUpperCase();
   const name = String(feeName || '').toLowerCase();
-  if (code.startsWith('Q-') || name.includes('quỹ') || name.includes('tự nguyện')) {
-    return 'TU_NGUYEN_DONG_GOP';
+  if (code.startsWith('Q-') || name.includes('tự nguyện')) {
+    return 'TU_NGUYEN';
   }
-  if (code.includes('QL') || name.includes('quản lý')) {
-    return 'BAT_BUOC_QUAN_LY';
+  if (code.startsWith('TH_') || code.startsWith('TH-') || name.includes('thu hộ')) {
+    return 'THU_HO';
   }
-  return 'BAT_BUOC_DICH_VU';
+  return 'BAT_BUOC';
 }
-
 export default function ResidentFeesPage({ currentUser }) {
   useMemo(() => {
     if (currentUser) return currentUser;
@@ -159,6 +157,12 @@ export default function ResidentFeesPage({ currentUser }) {
                 : 'CHUA_NOP');
 
             normalizedFees.push({
+              const basisObj =
+  typeof fee.calculationBasis === 'object' && fee.calculationBasis !== null
+    ? fee.calculationBasis
+    : null;
+const codeUpper = String(fee.feeCode || '').toUpperCase();
+const isParking = codeUpper.includes('XE') || codeUpper.includes('OTO');
               id: String(fee.payableId),
               kyThuId: perId,
               maKy: perCode,
@@ -171,17 +175,22 @@ export default function ResidentFeesPage({ currentUser }) {
               nhomKhoanThu,
               batBuoc,
               soLuong: Number(fee.quantity || 0),
-              donViTinh: batBuoc ? 'm²' : 'đợt',
-              donGiaChot: Number(fee.unitPrice || 0),
-              thanhTien,
-              daNop,
-              hanNop: fee.dueDate || periodDueMap.get(perId) || '—',
-              trangThai: rawStatus,
-              canCuTinhChat:
-                fee.calculationBasis ||
-                (batBuoc
-                  ? `Diện tích ${Number(fee.quantity || 0)} m² × Đơn giá ${formatVND(fee.unitPrice)}`
-                  : 'Khoản đóng góp tự nguyện theo đợt vận động (không bắt buộc mức cố định)'),
+              donViTinh: nhomKhoanThu === 'THU_HO' ? 'kỳ' : isParking ? 'xe' : batBuoc ? 'm²' : 'đợt',
+donGiaChot: Number(fee.unitPrice || 0),
+thanhTien,
+daNop,
+hanNop: fee.dueDate || periodDueMap.get(perId) || '-',
+trangThai: rawStatus,
+canCuTinhChat:
+  typeof fee.calculationBasis === 'string' && fee.calculationBasis
+    ? fee.calculationBasis
+    : nhomKhoanThu === 'THU_HO'
+    ? `Thu hộ tiện ích${basisObj?.nha_cung_cap ? ` (${basisObj.nha_cung_cap})` : ''}`
+    : isParking
+    ? `${Number(fee.quantity || 1)} xe × ${formatVND(fee.unitPrice)}/tháng`
+    : batBuoc
+    ? `Diện tích ${Number(fee.quantity || 0)} m² × Đơn giá ${formatVND(fee.unitPrice)}`
+    : 'Khoản đóng góp tự nguyện theo đợt vận động (không bắt buộc mức cố định)',
               moTaChiTiet:
                 fee.description ||
                 'Khoản thu được phát hành chính thức từ Ban Quản Lý chung cư BlueMoon.',
@@ -355,19 +364,26 @@ export default function ResidentFeesPage({ currentUser }) {
       title: 'Căn cứ tính phí',
       key: 'basis',
       width: 230,
-      render: (_, rec) =>
-        rec.batBuoc ? (
-          <Space direction="vertical" size={0}>
-            <Text>
-              {rec.soLuong} {rec.donViTinh} × {formatVND(rec.donGiaChot)}
-            </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              Theo diện tích căn hộ
-            </Text>
-          </Space>
-        ) : (
-          <Text type="secondary">Tự nguyện theo đợt (không định mức)</Text>
-        ),
+render: (_, rec) =>
+  rec.nhomKhoanThu === 'THU_HO' ? (
+    <Space direction="vertical" size={0}>
+      <Text>{rec.canCuTinhChat}</Text>
+      <Text type="secondary" style={{ fontSize: 12 }}>
+        Theo thông báo nhà cung cấp
+      </Text>
+    </Space>
+  ) : rec.batBuoc ? (
+    <Space direction="vertical" size={0}>
+      <Text>
+        {rec.soLuong} {rec.donViTinh} × {formatVND(rec.donGiaChot)}
+      </Text>
+      <Text type="secondary" style={{ fontSize: 12 }}>
+        {rec.donViTinh === 'xe' ? 'Phí gửi xe hàng tháng' : 'Theo diện tích căn hộ'}
+      </Text>
+    </Space>
+  ) : (
+    <Text type="secondary">Tự nguyện theo đợt (không định mức)</Text>
+  ),
     },
     {
       title: 'Phải nộp (VNĐ)',

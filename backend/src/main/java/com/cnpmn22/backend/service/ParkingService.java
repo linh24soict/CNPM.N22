@@ -130,7 +130,21 @@ public class ParkingService {
         }
         return one(id);
     }
-
+public List<Map<String, Object>> myRegistrations(long accountId, Long apartmentId) {
+    var params = new MapSqlParameterSource("accountId", accountId);
+    var sql = new StringBuilder(REGISTRATIONS)
+            .append("""
+                     JOIN QUYEN_CAN_HO q ON q.id_can_ho = c.id_can_ho
+                    WHERE q.id_tai_khoan = :accountId
+                      AND q.thu_hoi_luc IS NULL
+                    """);
+    if (apartmentId != null) {
+        sql.append(" AND c.id_can_ho = :apartmentId");
+        params.addValue("apartmentId", apartmentId);
+    }
+    sql.append(" ORDER BY d.tu_ngay DESC, d.id_dang_ky DESC");
+    return jdbc.queryForList(sql.toString(), params);
+}
     private Map<String, Object> one(long id) {
         var rows = jdbc.queryForList(REGISTRATIONS + " WHERE d.id_dang_ky = :id", Map.of("id", id));
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký gửi xe");
