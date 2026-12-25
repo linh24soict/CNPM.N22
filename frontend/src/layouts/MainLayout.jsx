@@ -27,6 +27,8 @@ import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
 import PaymentHistoryPage from '../pages/resident/PaymentHistoryPage';
 import FeeReportsPage from '../pages/s13/FeeReportsPage';
+import PaymentProofPage from '../pages/resident/PaymentProofPage';
+import PaymentReconcilePage from '../pages/s11/PaymentReconcilePage';
 import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
 import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
@@ -226,6 +228,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <PaymentHistoryPage />
             ) : selectedKey === 'uc13-reports' ? (
               <FeeReportsPage currentUser={currentUser} />
+             ) : selectedKey === 'uc10-proof' ? (
+              <PaymentProofPage />
+            ) : selectedKey === 'uc11-reconcile' ? (
+              <PaymentReconcilePage currentUser={currentUser} />
             ) : (
               children
             )}

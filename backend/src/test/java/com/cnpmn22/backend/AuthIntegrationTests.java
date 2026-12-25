@@ -56,6 +56,10 @@ class AuthIntegrationTests {
 
     @BeforeEach
     void accounts() {
+        jdbc.update("DELETE FROM NHAT_KY_HE_THONG");
+        jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
+        jdbc.update("DELETE FROM CAU_HINH_PHI");
+        jdbc.update("DELETE FROM LOAI_KHOAN_THU");
         jdbc.update("DELETE FROM KHOAN_PHAI_NOP");
         jdbc.update("DELETE FROM AP_DUNG_PHI");
         jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
