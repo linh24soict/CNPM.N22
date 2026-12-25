@@ -25,6 +25,8 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import PaymentProofPage from '../pages/resident/PaymentProofPage';
+import PaymentReconcilePage from '../pages/s11/PaymentReconcilePage';
 import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
 import NotificationsPage from '../pages/s08/NotificationsPage';
@@ -220,6 +222,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <ResidentNotificationsPage onNavigate={setSelectedKey} />
             ) : selectedKey === 'uc17-profile' ? (
               <ResidentApartmentPage currentUser={currentUser} />
+             ) : selectedKey === 'uc10-proof' ? (
+              <PaymentProofPage />
+            ) : selectedKey === 'uc11-reconcile' ? (
+              <PaymentReconcilePage currentUser={currentUser} />
             ) : (
               children
             )}

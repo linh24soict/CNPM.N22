@@ -3,6 +3,7 @@ package com.cnpmn22.backend;
 import java.net.URI;
 import java.net.http.*;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.regex.Pattern;
 import java.util.concurrent.CompletableFuture;
 import java.sql.Timestamp;
@@ -55,6 +56,10 @@ class AuthIntegrationTests {
 
     @BeforeEach
     void accounts() {
+        jdbc.update("DELETE FROM NHAT_KY_HE_THONG");
+        jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
+        jdbc.update("DELETE FROM CAU_HINH_PHI");
+        jdbc.update("DELETE FROM LOAI_KHOAN_THU");
         jdbc.update("DELETE FROM KHOAN_PHAI_NOP");
         jdbc.update("DELETE FROM AP_DUNG_PHI");
         jdbc.update("DELETE FROM CAU_HINH_PHI_BAC_THANG");
@@ -68,6 +73,7 @@ class AuthIntegrationTests {
         jdbc.update("DELETE FROM VAI_TRO");
         jdbc.update("DELETE FROM QUYEN_CAN_HO");
         jdbc.update("DELETE FROM CAN_HO");
+        jdbc.update("DELETE FROM TOA_NHA");
         jdbc.update("DELETE FROM CA_NHAN");
         jdbc.update("INSERT INTO VAI_TRO VALUES (1,'CU_DAN','Cu dan'), (2,'KE_TOAN','Ke toan'), (3,'ADMIN','Admin'), (4,'QUAN_LY','Manager')");
         jdbc.update("INSERT INTO TAI_KHOAN(id_tai_khoan,ten_dang_nhap,mat_khau_bam,trang_thai,tao_luc) "

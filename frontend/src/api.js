@@ -1,4 +1,7 @@
-const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080') + '/api/v1';
+const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:8080')
+  .replace(/\/+$/, '')
+  .replace(/\/api(?:\/v1)?$/i, '');
+const BASE = `${API_ORIGIN}/api/v1`;
 const read = (k) => localStorage.getItem(k);
 
 export function clearSession() {
@@ -9,10 +12,12 @@ function saveTokens(d) {
   localStorage.setItem('bm_refresh', d.refreshToken);
 }
 function send(method, path, body) {
-  const headers = { 'Content-Type': 'application/json' };
+  // FormData: để trình duyệt tự đặt Content-Type kèm boundary
+  const isForm = body instanceof FormData;
+  const headers = isForm ? {} : { 'Content-Type': 'application/json' };
   const token = read('bm_token');
   if (token && !['/auth/login', '/auth/refresh'].includes(path)) headers.Authorization = `Bearer ${token}`;
-  return fetch(BASE + path, { method, headers, body: body && JSON.stringify(body) });
+  return fetch(BASE + path, { method, headers, body: isForm ? body : body && JSON.stringify(body) });
 }
 let refreshing = null;
 function refresh() {
@@ -25,7 +30,7 @@ function refresh() {
     .finally(() => { refreshing = null; });
   return refreshing;
 }
-export async function api(method, path, body) {
+async function request(method, path, body) {
   let res = await send(method, path, body);
   if (res.status === 401 && !path.startsWith('/auth/')) {
     if (await refresh()) {
@@ -37,9 +42,29 @@ export async function api(method, path, body) {
       window.dispatchEvent(new Event('bm-logout'));
     }
   }
+  return res;
+}
+
+export async function api(method, path, body) {
+  const res = await request(method, path, body);
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || `Lỗi ${res.status}`);
+  if (!res.ok) throw new Error(json.message || json.detail || `Lỗi ${res.status}`);
   return json.data;
+}
+
+export async function apiBlob(path) {
+  const res = await request('GET', path);
+  if (!res.ok) throw new Error(`Lỗi ${res.status}`);
+  return res.blob();
+}
+
+export async function apiText(path) {
+  const res = await request('GET', path);
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new Error(json.message || json.detail || `Lỗi ${res.status}`);
+  }
+  return res.text();
 }
 export async function login(username, password) {
   saveTokens(await api('POST', '/auth/login', { username, password }));
