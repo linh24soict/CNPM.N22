@@ -12,6 +12,7 @@ public record AreaFeeLine(
         String feeCode,
         @JsonSerialize(using = ToStringSerializer.class) Long configurationId,
         BigDecimal area,
+        BigDecimal quantity,
         BigDecimal unitPrice,
         BigDecimal amount,
         @JsonSerialize(using = ToStringSerializer.class) Long payableId,
