@@ -115,3 +115,21 @@ by the identified H2/Flyway migration issue.
 Further investigation by the backend maintainer
 is required before full backend regression
 acceptance.
+
+## 6. Final Frontend Regression Update
+
+A subsequent full frontend regression run included the S13 test suite.
+
+Results:
+- Test files passed: 10
+- Tests passed: 43
+- Failed: 0
+- Skipped: 0
+
+S13 Frontend Tests:
+- TC01: Load collection report summary and detailed items.
+- TC02: Display collection statistics and debt status.
+- TC03: Export collection report as CSV.
+- TC04: Handle collection report API failure.
+
+Result: PASS
