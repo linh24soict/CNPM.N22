@@ -1,0 +1,135 @@
+# Sprint 2 - Test Report
+
+## 1. Test Objective
+
+Verify the S09 Resident Finance frontend functionality
+and perform frontend/backend regression testing.
+
+## 2. Frontend Testing
+
+### 2.1 S09 Resident Finance Tests
+
+Test file:
+frontend/src/__tests__/S09.test.jsx
+
+Results:
+- Total tests: 6
+- Passed: 6
+- Failed: 0
+- Skipped: 0
+
+Test coverage:
+- Load resident payables and debt summary.
+- Request resident debt by apartment.
+- Display resident payment history.
+- Display confirmed and rejected payment statuses.
+- Display payment details and rejection reason.
+- Request rejected payment count.
+
+Result: PASS
+
+### 2.2 Frontend Regression Testing
+
+Command:
+npm test -- --run
+
+Results:
+- Test files passed: 9
+- Tests passed: 39
+- Failed: 0
+
+Result: PASS
+
+## 3. Backend Testing
+
+### 3.1 Backend Compilation
+
+Command:
+./mvnw -DskipTests compile
+
+Result: BUILD SUCCESS
+
+### 3.2 Selected Backend Unit Tests
+
+Selected test classes:
+- AuthServiceTests
+- FeeCategoryServiceTests
+- ResidentPayablesServiceTests
+- AreaFeeServiceTests
+- CollectionReportServiceTests
+- MyPaymentEvidenceServiceTests
+- PaymentReconciliationServiceTests
+
+Results:
+- Total tests: 38
+- Passed: 38
+- Failed: 0
+- Errors: 0
+- Skipped: 0
+
+Result: PASS
+
+### 3.3 Backend Full Regression Test
+
+Initial run:
+- Tests run: 103
+- Passed: 92
+- Failed: 0
+- Skipped: 11
+
+After enabling RUN_MYSQL_TESTS=true:
+- Tests run: 103
+- Failures: 0
+- Errors: 11
+- Skipped: 0
+
+Root cause identified:
+Flyway migration failed in H2 because BOOLEAN
+and INTEGER types were compared in the
+THANH_VIEN_HO table constraint.
+
+Error:
+Values of types "BOOLEAN" and "INTEGER"
+are not comparable.
+
+Result: BLOCKED - requires backend migration investigation.
+
+## 4. Changed Files
+
+1. frontend/src/__tests__/S09.test.jsx
+2. tests/report/Sprint2-Test-Report.md
+
+Backend source code was not modified.
+
+## 5. Conclusion
+
+S09 frontend tests passed successfully.
+The complete frontend regression suite passed.
+
+Backend compilation and 38 selected unit tests
+also passed successfully.
+
+Backend integration testing remains blocked
+by the identified H2/Flyway migration issue.
+
+Further investigation by the backend maintainer
+is required before full backend regression
+acceptance.
+
+## 6. Final Frontend Regression Update
+
+A subsequent full frontend regression run included the S13 test suite.
+
+Results:
+- Test files passed: 10
+- Tests passed: 43
+- Failed: 0
+- Skipped: 0
+
+S13 Frontend Tests:
+- TC01: Load collection report summary and detailed items.
+- TC02: Display collection statistics and debt status.
+- TC03: Export collection report as CSV.
+- TC04: Handle collection report API failure.
+
+Result: PASS
