@@ -34,6 +34,8 @@ import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
 import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
 import NotificationsPage from '../pages/s08/NotificationsPage';
 import ResidentNotificationsPage from '../pages/resident/ResidentNotificationsPage';
+import ParkingManagementPage from '../pages/s14/ParkingManagementPage';
+import UtilityImportPage from '../pages/s15/UtilityImportPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
@@ -230,6 +232,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <FeeReportsPage currentUser={currentUser} />
              ) : selectedKey === 'uc10-proof' ? (
               <PaymentProofPage />
+            ) : selectedKey === 'uc14-vehicles' ? (
+              <ParkingManagementPage currentUser={currentUser} />
+            ) : selectedKey === 'uc15-utilities' ? (
+              <UtilityImportPage currentUser={currentUser} />
             ) : selectedKey === 'uc11-reconcile' ? (
               <PaymentReconcilePage currentUser={currentUser} />
             ) : (

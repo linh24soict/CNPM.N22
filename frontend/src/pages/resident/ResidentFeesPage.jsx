@@ -41,6 +41,7 @@ const { Title, Text } = Typography;
 const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 const FEE_GROUP_META = {
+  THU_HO: { label: 'Thu hộ tiện ích', color: 'cyan' },
   BAT_BUOC: { label: 'Khoản thu bắt buộc', color: 'green' },
   TU_NGUYEN: { label: 'Đóng góp tự nguyện', color: 'blue' },
 };
@@ -65,12 +66,13 @@ function formatVND(val) {
 }
 
 function resolveFeeGroup(feeCode, feeName, rawGroup) {
-  if (rawGroup === 'TU_NGUYEN' || rawGroup === 'BAT_BUOC') return rawGroup;
+  if (rawGroup === 'TU_NGUYEN' || rawGroup === 'BAT_BUOC' || rawGroup === 'THU_HO') return rawGroup;
   const code = String(feeCode || '').toUpperCase();
   const name = String(feeName || '').toLowerCase();
   if (code.startsWith('Q-') || name.includes('tự nguyện')) {
     return 'TU_NGUYEN';
   }
+  if (code.startsWith('TH_') || code.startsWith('TH-') || name.includes('thu hộ')) return 'THU_HO';
   return 'BAT_BUOC';
 }
 
@@ -174,6 +176,10 @@ const [detailTx, setDetailTx] = useState(null);
                 ? 'NOP_MOT_PHAN'
                 : 'CHUA_NOP');
 
+            const basis = fee.calculationBasis;
+            const isParking = basis?.nguon === 'DANG_KY_GUI_XE' || fee.group === 'GUI_XE' ||
+              String(fee.feeCode || '').toUpperCase().startsWith('GUI_XE');
+            const isUtility = nhomKhoanThu === 'THU_HO';
             normalizedFees.push({
               id: String(fee.payableId),
               kyThuId: perId,
@@ -187,7 +193,7 @@ const [detailTx, setDetailTx] = useState(null);
               nhomKhoanThu,
               batBuoc,
               soLuong: Number(fee.quantity || 0),
-              donViTinh: batBuoc ? 'm²' : 'đợt',
+              donViTinh: isUtility ? 'kỳ' : isParking ? 'xe' : batBuoc ? 'm²' : 'đợt',
               donGiaChot: Number(fee.unitPrice || 0),
               thanhTien,
               daNop,
@@ -195,7 +201,11 @@ const [detailTx, setDetailTx] = useState(null);
               trangThai: rawStatus,
               canCuTinhChat:
                 (typeof fee.calculationBasis === 'string' && fee.calculationBasis) ||
-                (batBuoc
+                (isUtility
+                  ? 'Thu hộ tiện ích' + (basis?.nha_cung_cap ? ' (' + basis.nha_cung_cap + ')' : '')
+                  : isParking
+                  ? Number(fee.quantity || 0) + ' xe × ' + formatVND(fee.unitPrice) + '/tháng'
+                  : batBuoc
                   ? `Diện tích ${Number(fee.quantity || 0)} m² × Đơn giá ${formatVND(fee.unitPrice)}`
                   : 'Khoản đóng góp tự nguyện theo đợt vận động (không bắt buộc mức cố định)'),
               moTaChiTiet:
@@ -467,13 +477,15 @@ const [detailTx, setDetailTx] = useState(null);
       key: 'basis',
       width: 230,
       render: (_, rec) =>
-        rec.batBuoc ? (
+        rec.nhomKhoanThu === 'THU_HO' ? (
+          <Text>{rec.canCuTinhChat}</Text>
+        ) : rec.batBuoc ? (
           <Space direction="vertical" size={0}>
             <Text>
               {rec.soLuong} {rec.donViTinh} × {formatVND(rec.donGiaChot)}
             </Text>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              Theo diện tích căn hộ
+              {rec.donViTinh === 'xe' ? 'Phí gửi xe hàng tháng' : 'Theo diện tích căn hộ'}
             </Text>
           </Space>
         ) : (
