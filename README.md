@@ -13,6 +13,8 @@ BlueMoon là ứng dụng desktop cho ban quản lý, kế toán và cư dân. H
 
 ## Chạy ứng dụng local
 
+Hướng dẫn đầy đủ về cài đặt, chạy local, tài khoản demo và đóng gói/triển khai nằm trong [hướng dẫn cài đặt và triển khai](docs/install-run-deploy.md).
+
 1. Cài MySQL 8.0.16 trở lên và tạo database `bluemoon`.
 2. Cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` theo [hướng dẫn backend](docs/backend-setup.md).
 3. Từ `backend/`, chạy `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` (Windows: `./mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev`). Flyway quản lý schema; seed manual US01–US15 chỉ nạp trong profile `dev`.
@@ -23,6 +25,7 @@ Chỉ dùng tài khoản và seed trong [dữ liệu kiểm thử](docs/test-dat
 ## Tài liệu
 
 - [Tổng quan tài liệu và API](docs/README.md)
+- [Hướng dẫn cài đặt, chạy và triển khai](docs/install-run-deploy.md)
 - [Sơ đồ UML](docs/uml/README.md)
 - [Wireframe các màn hình chính](docs/prototype/README.md)
 - [Test plan và ba kịch bản E2E](tests/manual/Test-Plan-and-E2E.md)

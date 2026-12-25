@@ -23,6 +23,7 @@
 
 ## Chạy và kiểm thử
 
+- [Hướng dẫn cài đặt, chạy và triển khai](install-run-deploy.md)
 - [Cài backend](backend-setup.md)
 - [Tài khoản và dữ liệu test](test-data.md)
 - [Test plan và ba kịch bản E2E](../tests/manual/Test-Plan-and-E2E.md)
