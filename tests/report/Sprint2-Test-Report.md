@@ -1,5 +1,7 @@
 # Sprint 2 - Test Report
 
+> Báo cáo này giữ kết quả của các lần chạy đã ghi nhận. Danh sách lỗi chuẩn hóa nằm ở [Bug Report](Bug-Report.md); ba kịch bản manual E2E và chỗ ghi kết quả mới nằm trong [Test Plan](../manual/Test-Plan-and-E2E.md).
+
 ## 1. Test Objective
 
 Verify the S09 Resident Finance frontend functionality
