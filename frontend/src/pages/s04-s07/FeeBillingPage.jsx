@@ -47,6 +47,7 @@ const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
 
 const FEE_GROUP_META = {
+  THU_HO: { label: 'Thu hộ tiện ích', color: 'cyan' },
   BAT_BUOC: { label: 'Khoản thu bắt buộc', color: 'green' },
   TU_NGUYEN: { label: 'Đóng góp tự nguyện', color: 'blue' },
 };
@@ -178,7 +179,7 @@ const mappedTypes = (catRes?.data || []).map((c) => {
     id: String(c.id),
     maLoai: c.code,
     tenLoai: c.name,
-    nhomKhoanThu: isVol ? 'TU_NGUYEN' : 'BAT_BUOC',
+    nhomKhoanThu: isVol ? 'TU_NGUYEN' : c.group === 'THU_HO' ? 'THU_HO' : 'BAT_BUOC',
     batBuoc: !isVol,
     moTa: c.description || '',
   };
@@ -289,7 +290,8 @@ const mappedTypes = (catRes?.data || []).map((c) => {
           loaiKhoanThuId: '',
           tenKhoanThu: o.feeName || o.feeCode || 'Khoản phí',
           nhomKhoanThu:
-            o.group === 'TU_NGUYEN' || String(o.feeCode || '').startsWith('Q-') ? 'TU_NGUYEN' : 'BAT_BUOC',
+            o.group === 'THU_HO' ? 'THU_HO' :
+              o.group === 'TU_NGUYEN' || String(o.feeCode || '').startsWith('Q-') ? 'TU_NGUYEN' : 'BAT_BUOC',
           soLuong: Number(o.quantity || 0),
           donGiaChot: Number(o.unitPrice || 0),
           thanhTien: Number(o.amount || 0),
