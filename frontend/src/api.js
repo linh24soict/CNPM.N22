@@ -12,10 +12,12 @@ function saveTokens(d) {
   localStorage.setItem('bm_refresh', d.refreshToken);
 }
 function send(method, path, body) {
-  const headers = { 'Content-Type': 'application/json' };
+  // FormData: để trình duyệt tự đặt Content-Type kèm boundary
+  const isForm = body instanceof FormData;
+  const headers = isForm ? {} : { 'Content-Type': 'application/json' };
   const token = read('bm_token');
   if (token && !['/auth/login', '/auth/refresh'].includes(path)) headers.Authorization = `Bearer ${token}`;
-  return fetch(BASE + path, { method, headers, body: body && JSON.stringify(body) });
+  return fetch(BASE + path, { method, headers, body: isForm ? body : body && JSON.stringify(body) });
 }
 let refreshing = null;
 function refresh() {
@@ -48,6 +50,12 @@ export async function api(method, path, body) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.message || json.detail || `Lỗi ${res.status}`);
   return json.data;
+}
+
+export async function apiBlob(path) {
+  const res = await request('GET', path);
+  if (!res.ok) throw new Error(`Lỗi ${res.status}`);
+  return res.blob();
 }
 
 export async function apiText(path) {
