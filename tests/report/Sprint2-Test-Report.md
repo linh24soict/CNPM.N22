@@ -166,3 +166,33 @@ Backend CI using MySQL 8.4 passed.
 
 ### Final QA Status
 Ready for team review.
+
+## 8. Local Regression Recheck — 2026-12-25
+
+This recheck used the documentation branch at commit `350aaf5`; application and test source were unchanged from the fetched `develop` base. It does not replace the CI/MySQL run recorded above.
+
+### Backend
+
+Command: `backend/.\mvnw.cmd test`
+
+- Tests run: 106
+- Failures: 0
+- Errors: 0
+- Skipped: 14
+- Result: `BUILD SUCCESS`
+- Environment: Windows, Java 25.0.3, default H2 test setup.
+- The 14 skipped tests require the gated MySQL integration setup. Docker Desktop's Linux engine was unavailable and no MySQL listener was present, so these tests were not run locally.
+
+### Frontend
+
+Commands: `npm ci`, `npm test`, `npm run build`
+
+- Vitest files: 11 passed
+- Vitest tests: 44 passed, 0 failed
+- Vite production build: passed
+- Build emitted the existing chunk-size warning: one minified JavaScript chunk is approximately 1.58 MB, above Vite's 500 kB advisory threshold.
+- `npm ci` completed and reported 8 dependency audit findings (7 moderate, 1 high); this recheck did not update dependency versions.
+
+### Manual E2E
+
+E2E-01, E2E-02 and E2E-03 were not run. There was no local MySQL service, Docker daemon, or running API on port 8080. The scenarios remain planned and must be run against a disposable MySQL database before they can be marked passed.
