@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:5173 && electron .\""
+    "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:5173 && electron .\"",
+    "dist": "vite build && electron-builder"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
@@ -39,5 +40,22 @@
     "vite": "^8.4.0",
     "vitest": "^5.1.2",
     "wait-on": "^9.5.1"
+  },
+  "build": {
+    "appId": "com.cnpmn22.bluemoon",
+    "productName": "BlueMoon",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    }
   }
 }
