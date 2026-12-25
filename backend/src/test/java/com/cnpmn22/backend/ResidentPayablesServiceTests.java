@@ -37,6 +37,6 @@ class ResidentPayablesServiceTests {
 
     private PayableRow row(long payableId, String code, BigDecimal amount, BigDecimal paid, LocalDate start) {
         return new PayableRow(1L, "A101", 9L, "DEMO-2026-12", start, start.plusDays(14), payableId,
-                code, code, BigDecimal.ONE, amount, amount, null, "BAT_BUOC", 1L, 1L, null, false, paid);
+                code, code, BigDecimal.ONE, amount, amount, null, "Kỳ thu tháng 12", 2L, 3L, "BAT_BUOC", false, paid);
     }
 }

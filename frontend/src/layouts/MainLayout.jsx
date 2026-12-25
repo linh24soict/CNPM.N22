@@ -25,12 +25,14 @@ import ChangePasswordModal from '../pages/s00/ChangePasswordModal';
 import UserManagementPage from '../pages/s00/UserManagementPage';
 import BuildingApartmentPage from '../pages/s01/BuildingApartmentPage';
 import ResidentApartmentPage from '../pages/resident/ResidentApartmentPage';
+import PaymentHistoryPage from '../pages/resident/PaymentHistoryPage';
+import FeeReportsPage from '../pages/s13/FeeReportsPage';
 import PaymentProofPage from '../pages/resident/PaymentProofPage';
 import PaymentReconcilePage from '../pages/s11/PaymentReconcilePage';
 import ResidentsResidencyPage from '../pages/s02-s03/ResidentsResidencyPage';
 import FeeBillingPage from '../pages/s04-s07/FeeBillingPage';
-import NotificationsPage from '../pages/s08/NotificationsPage';
 import ResidentFeesPage from '../pages/resident/ResidentFeesPage';
+import NotificationsPage from '../pages/s08/NotificationsPage';
 import ResidentNotificationsPage from '../pages/resident/ResidentNotificationsPage';
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
@@ -222,6 +224,10 @@ export default function MainLayout({ user, onLogout, children }) {
               <ResidentNotificationsPage onNavigate={setSelectedKey} />
             ) : selectedKey === 'uc17-profile' ? (
               <ResidentApartmentPage currentUser={currentUser} />
+            ) : selectedKey === 'uc12-history' ? (
+              <PaymentHistoryPage />
+            ) : selectedKey === 'uc13-reports' ? (
+              <FeeReportsPage currentUser={currentUser} />
              ) : selectedKey === 'uc10-proof' ? (
               <PaymentProofPage />
             ) : selectedKey === 'uc11-reconcile' ? (
