@@ -1,10 +1,18 @@
-import { api, apiText } from '../api';
+import { api, apiBlob, apiText } from '../api';
 
 const ACCOUNTING_PATH = '/accounting/payment-reconciliations';
 
 export const getMyPayables = () => api('GET', '/me/payables');
 export const getMyPaymentEvidences = () => api('GET', '/me/payment-evidences');
 export const submitPaymentEvidence = (request) => api('POST', '/me/payment-evidences', request);
+
+export const uploadEvidenceImage = (file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return api('POST', '/me/payment-evidences/upload', form);
+};
+export const getEvidenceImage = (filePath) =>
+  apiBlob(`/payment-evidence-files/${encodeURIComponent(filePath.split('/').pop())}`);
 
 export const getPendingReconciliations = () => api('GET', ACCOUNTING_PATH);
 export const getReconciliationDetail = (evidenceId) => api('GET', `${ACCOUNTING_PATH}/${evidenceId}`);
