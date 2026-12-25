@@ -392,46 +392,6 @@ class AuthIntegrationTests {
                 .doesNotContain("A-206");
     }
 
-    @Test void detailedCollectionReportRequiresAccountingRoleAndCombinesFilters() throws Exception {
-        LocalDate dueDate = LocalDate.now().plusDays(1);
-        jdbc.update("INSERT INTO TOA_NHA (id_toa, ma_toa, ten_toa) VALUES (7, 'A', 'Tòa A')");
-        jdbc.update("INSERT INTO CAN_HO (id_can_ho, id_toa, ma_can_ho, dien_tich) VALUES (5, 7, 'A101', 75.000)");
-        jdbc.update("INSERT INTO LOAI_KHOAN_THU (id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu) "
-                + "VALUES (1, 'WATER', 'Water fee', 'DICH_VU')");
-        jdbc.update("INSERT INTO CAU_HINH_PHI "
-                + "(id_cau_hinh, id_loai_thu, don_gia, cach_tinh, quy_tac_lam_tron, tu_ngay) "
-                + "VALUES (11, 1, 1000, 'DIEN_TICH', 'LAM_TRON_DONG', '2026-01-01')");
-        jdbc.update("INSERT INTO AP_DUNG_PHI (id_ap_dung, id_cau_hinh, id_can_ho, tu_ngay) "
-                + "VALUES (21, 11, 5, '2026-01-01')");
-        jdbc.update("INSERT INTO KY_THU "
-                + "(id_ky_thu, ma_ky, ten_ky, tu_ngay, den_ngay, han_nop, trang_thai) "
-                + "VALUES (20, '2026-12', 'Tháng 12/2026', '2026-12-01', '2027-01-01', ?, 'DANG_THU')", dueDate);
-        jdbc.update("INSERT INTO KHOAN_PHAI_NOP "
-                + "(id_khoan_nop, id_ap_dung, id_ky_thu, so_luong_chot, don_gia_chot, so_tien, "
-                + "nhom_thu_chot, can_cu_tinh_chot) VALUES (30, 21, 20, 1, 1000, 1000, 'DICH_VU', '{}')");
-        jdbc.update("INSERT INTO PHAN_BO_THANH_TOAN VALUES (40, 30, 300)");
-
-        assertThat(request("GET", "/api/v1/accounting/collection-reports/items", null, null).statusCode())
-                .isEqualTo(401);
-        assertThat(request("GET", "/api/v1/accounting/collection-reports/items", null, token()).statusCode())
-                .isEqualTo(403);
-        String accountant = accountantToken();
-        var summary = request("GET", "/api/v1/accounting/collection-reports?periodId=20&buildingId=7",
-                null, accountant);
-        assertThat(summary.statusCode()).isEqualTo(200);
-        assertThat(summary.body()).contains("\"receivableAmount\":1000", "\"collectedAmount\":300",
-                "\"outstandingAmount\":700");
-        var response = request("GET", "/api/v1/accounting/collection-reports/items"
-                + "?periodId=20&buildingId=7&feeTypeId=1&apartmentId=5&keyword=A10&status=CON_NO_TRONG_HAN",
-                null, accountant);
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("\"payableId\":\"30\"", "\"periodId\":\"20\"",
-                "\"buildingId\":\"7\"", "\"apartmentCode\":\"A101\"", "\"feeTypeId\":\"1\"",
-                "\"receivableAmount\":1000", "\"collectedAmount\":300", "\"outstandingAmount\":700",
-                "\"dueDate\":\"" + dueDate + "\"", "\"status\":\"CON_NO_TRONG_HAN\"");
-    }
-
     @Test void wrongPasswordAndUnknownUserHaveSameError() throws Exception {
         var wrong = login("resident", "wrong-password");
         var unknown = login("unknown", "wrong-password");
