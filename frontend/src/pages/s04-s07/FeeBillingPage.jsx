@@ -41,7 +41,6 @@ import api from '../../api/axiosClient';
 import { loadPropertyOptions } from '../../api/s08Notifications';
 
 const { Title, Text } = Typography;
-const { RangePicker } = DatePicker;
 
 const PRIMARY_COLOR = '#16332e';
 const ACCENT_BG = '#e6f4ea';
@@ -516,8 +515,9 @@ const handleCreateConfig = async (values) => {
       await feeApi.createPeriod({
         code: values.maKy.trim().toUpperCase(),
         name: values.tenKy.trim(),
-        startDate: values.khoangThoiGian[0].format('YYYY-MM-DD'),
-        endDate: values.khoangThoiGian[1].format('YYYY-MM-DD'),
+        // Backend yêu cầu đúng một tháng: từ ngày 1 đến ngày 1 tháng kế tiếp
+        startDate: values.thang.startOf('month').format('YYYY-MM-DD'),
+        endDate: values.thang.startOf('month').add(1, 'month').format('YYYY-MM-DD'),
         dueDate: values.hanNop.format('YYYY-MM-DD'),
       });
       setIsCreatePeriodOpen(false);
@@ -1428,11 +1428,11 @@ options={[
             <Input placeholder="VD: Kỳ thu phí dịch vụ & quản lý tháng 01/2027" />
           </Form.Item>
           <Form.Item
-            name="khoangThoiGian"
-            label="Thời gian từ ngày - đến ngày"
-            rules={[{ required: true, message: 'Chọn khoảng thời gian' }]}
+            name="thang"
+            label="Tháng thu phí"
+            rules={[{ required: true, message: 'Chọn tháng' }]}
           >
-            <RangePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+            <DatePicker picker="month" style={{ width: '100%' }} format="MM/YYYY" />
           </Form.Item>
           <Form.Item
             name="hanNop"
