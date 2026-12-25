@@ -1,0 +1,3 @@
+apartmentCode,service,provider,customerCode,oldIndex,newIndex,amount
+TEST_A201,DIEN,Điện lực Hà Nội,TEST_E-201,510.000,625.500,346500
+TEST_B201,NUOC,Công ty Nước sạch,TEST_W-201,88.000,96.250,82500
