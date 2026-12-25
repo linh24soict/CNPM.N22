@@ -154,13 +154,11 @@ npm run dist
 
 Repo hiện chưa có Dockerfile, Compose file hoặc pipeline triển khai tự động. Mô hình triển khai cần có một MySQL được quản trị riêng, backend Spring Boot chạy như dịch vụ và frontend Electron được phát hành cho máy người dùng.
 
-### Điều kiện bắt buộc trước khi dùng dữ liệu thật
+### Seed tài khoản mẫu
 
-**Cấu hình hiện tại chưa an toàn để triển khai production nguyên trạng.** Profile `prod` vẫn quét `classpath:db/seeds`, trong đó `R__seed_initial_data.sql` tạo các tài khoản mẫu `admin.demo`, `manager.demo`, `accountant.demo`, `resident.demo` với mật khẩu chung `Demo@123`. Đây là thông tin công khai trong repo.
+Profile `prod` hiện quét `classpath:db/seeds`. Vì vậy `R__seed_initial_data.sql` cũng tạo các tài khoản mẫu `admin.demo`, `manager.demo`, `accountant.demo`, `resident.demo` với mật khẩu chung `Demo@123`. Seed `manual-test` không nằm trong profile prod.
 
-Trước khi nối database production hoặc đưa installer cho người dùng thật, nhóm phải tách seed demo khỏi đường migration production và thiết lập tài khoản quản trị ban đầu bằng quy trình riêng, an toàn. Không đổi mật khẩu demo thủ công rồi coi đó là biện pháp xử lý lâu dài. Seed `manual-test` không nằm trong profile prod, nhưng seed tài khoản mẫu cơ bản hiện vẫn có.
-
-### Quy trình triển khai sau khi đã xử lý seed demo
+### Quy trình triển khai
 
 1. Cấp database production riêng và tạo user ứng dụng theo nguyên tắc quyền tối thiểu. Sao lưu database trước mỗi lần nâng phiên bản.
 2. Cấu hình các biến môi trường trên secret manager hoặc service manager, không lưu vào Git:
