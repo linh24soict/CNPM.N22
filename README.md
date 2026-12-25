@@ -1,44 +1,34 @@
 
-# BlueMoon - Hệ thống Quản trị & Thu phí Chung cư (CNPM.N22)
+# BlueMoon — Hệ thống quản trị và thu phí chung cư
 
-Phần mềm Desktop App hỗ trợ Ban Quản Lý, Kế Toán và Cư Dân theo dõi căn hộ, nhân khẩu, phương tiện gửi xe, chỉ số điện nước, quản lý các khoản thu phí định kỳ/tự nguyện và đối soát thanh toán.
+BlueMoon là ứng dụng desktop cho ban quản lý, kế toán và cư dân. Hệ thống quản lý tòa nhà, căn hộ, cư trú, khoản thu, kỳ thu, điện nước, gửi xe, công nợ, thanh toán, biên nhận và thông báo.
 
-## 1. Kiến trúc công nghệ
-* **Frontend (Desktop App):** React + Vite bọc Electron, giao diện Ant Design (`frontend/`).
-* **Backend (REST API):** Java Spring Boot, Spring Security / JWT (`backend/`).
-* **Database:** MySQL 8.x & Flyway Migration (`database/`).
-* **Kiểm thử & Báo cáo:** Vitest, JUnit, báo cáo QA (`tests/report/`).
+## Cấu trúc dự án
 
-## 2. Hướng dẫn cài đặt & Chạy thử nghiệm
+- `frontend/`: React, Vite, Ant Design và Electron.
+- `backend/`: REST API Java Spring Boot, Spring Security và JWT.
+- `database/` và `backend/src/main/resources/db/migration/`: lược đồ MySQL và Flyway migrations.
+- `tests/`: kiểm thử tự động, fixtures và báo cáo QA.
+- `docs/`: API contracts, kiến trúc, UML, wireframe và kế hoạch kiểm thử.
 
-### Bước 1: Khởi tạo Cơ sở dữ liệu (MySQL)
-1. Tạo database tên `bluemoon` trên MySQL Server.
-2. Chạy file khởi tạo bảng `database/schema.sql` (hoặc cấu hình thông số kết nối trong `backend/src/main/resources/application-dev.properties` và chạy Spring Boot để Flyway tự động nạp dữ liệu).
+## Chạy ứng dụng local
 
-### Bước 2: Chạy Backend (Java Spring Boot)
-```bash
-cd backend
-mvn spring-boot:run
-```
+1. Cài MySQL 8.0.16 trở lên và tạo database `bluemoon`.
+2. Cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` theo [hướng dẫn backend](docs/backend-setup.md).
+3. Từ `backend/`, chạy `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` (Windows: `./mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev`). Flyway quản lý schema; seed manual US01–US15 chỉ nạp trong profile `dev`.
+4. Từ `frontend/`, chạy `npm install` rồi `npm run electron:dev`.
 
-### Bước 3: Chạy Frontend / Desktop App (Electron)
-```bash
-cd frontend
-npm install
-npm run electron:dev
-```
-*Để chạy kiểm thử giao diện tự động:*
-```bash
-npm run test
-```
+Chỉ dùng tài khoản và seed trong [dữ liệu kiểm thử](docs/test-data.md) ở môi trường local. Không dùng các tài khoản demo trên production.
 
-## 3. Tài khoản test phân quyền mặc định (Môi trường Dev - S00)
+## Tài liệu
 
-| Tên đăng nhập | Mật khẩu | Vai trò (`Role`) | Phạm vi truy cập |
-| :--- | :--- | :--- | :--- |
-| `admin` | Bất kỳ (VD: `123456`) | `ADMIN` | Toàn quyền hệ thống & Quản lý tài khoản (`UC18`) |
-| `manager` | Bất kỳ (VD: `123456`) | `MANAGER` | Quản lý tòa nhà, căn hộ, cư dân, phương tiện, thông báo |
-| `accountant` | Bất kỳ (VD: `123456`) | `ACCOUNTANT` | Quản lý khoản thu, điện nước, đối soát thanh toán, báo cáo |
-| `resident` | Bất kỳ (VD: `123456`) | `RESIDENT` | Xem công nợ, gửi minh chứng nộp tiền, xem biên nhận & thông báo |
+- [Tổng quan tài liệu và API](docs/README.md)
+- [Sơ đồ UML](docs/uml/README.md)
+- [Wireframe các màn hình chính](docs/prototype/README.md)
+- [Test plan và ba kịch bản E2E](tests/manual/Test-Plan-and-E2E.md)
+- [Bug report](tests/report/Bug-Report.md)
+- [Dữ liệu kiểm thử và tài khoản](docs/test-data.md)
+- [Báo cáo kiểm thử Sprint 2](tests/report/Sprint2-Test-Report.md)
+- [Đối chiếu tác giả commit S00–S01](docs/qa/s00-s01-commit-attribution.md)
 
 
