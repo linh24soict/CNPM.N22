@@ -1,0 +1,2 @@
+apartmentCode,service,provider,customerCode,oldIndex,newIndex,amount
+TEST_NO_SUCH_APT,DIEN,Điện lực Hà Nội,TEST_E-BAD,10,20,30000

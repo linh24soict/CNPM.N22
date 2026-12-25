@@ -1,0 +1,3 @@
+apartmentCode,service,provider,customerCode,oldIndex,newIndex,amount
+TEST_A201,DIEN,Điện lực Hà Nội,TEST_E-DUP,10,20,30000
+TEST_A201,DIEN,Điện lực Hà Nội,TEST_E-DUP,20,30,30000
