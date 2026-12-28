@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.cnpmn22.backend.dto.FeeCategoryResponse;
 import com.cnpmn22.backend.dto.FeeConfigurationRequest;
@@ -20,11 +23,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyLong;
 
 class FeeCategoryServiceTests {
     private final FeeCategoryRepository repository = mock(FeeCategoryRepository.class);
     private final FeeCategoryService service = new FeeCategoryService(repository);
     private final LocalDate start = LocalDate.now().plusDays(1);
+
+    @BeforeEach
+    void defaultFeeCategoryIsActive() {
+        when(repository.lockStatus(anyLong())).thenReturn(Optional.of("HOAT_DONG"));
+    }
 
     @Test
     void voluntaryAmountChosenByResidentCreatesPayableWithRequestedAmount() {
@@ -135,6 +144,69 @@ class FeeCategoryServiceTests {
         when(repository.findConfigurations(3)).thenReturn(List.of(saved));
 
         assertThat(service.createConfiguration(3, request)).isEqualTo(saved);
+    }
+
+    @Test
+    void cancelsCategoryWithoutConfigurationOrDebt() {
+        when(repository.findById(30)).thenReturn(Optional.of(
+                new FeeCategoryResponse(30L, "TEST_EMPTY", "Khoản thu tạo nhầm", "DINH_KY", null)));
+        when(repository.cancel(30, "Tạo nhầm loại khoản thu")).thenReturn(1);
+        service.cancel(30, " Tạo nhầm loại khoản thu ");
+        verify(repository).hasPayables(30);
+        verify(repository).cancel(30, "Tạo nhầm loại khoản thu");
+    }
+
+    @Test
+    void cancelsCategoryWithConfigurationWhenItHasNoDebt() {
+        when(repository.findById(31)).thenReturn(Optional.of(
+                new FeeCategoryResponse(31L, "TEST_CONFIG", "Phí thử", "DINH_KY", null)));
+        when(repository.cancel(31, "Cấu hình sai")).thenReturn(1);
+        service.cancel(31, "Cấu hình sai");
+        verify(repository).hasPayables(31);
+        verify(repository).cancel(31, "Cấu hình sai");
+    }
+
+    @Test
+    void rejectsCancellationWhenCategoryHasAnyPayable() {
+        when(repository.hasPayables(32)).thenReturn(true);
+        assertThatThrownBy(() -> service.cancel(32, "Tạo nhầm"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
+                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getReason())
+                            .isEqualTo("Không thể hủy khoản thu vì đã phát sinh công nợ");
+                });
+        verify(repository, never()).cancel(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void rejectsRepeatedCancellation() {
+        when(repository.lockStatus(33)).thenReturn(Optional.of("DA_HUY"));
+        assertThatThrownBy(() -> service.cancel(33, "Lặp lại"))
+                .hasMessageContaining("Khoản thu đã được hủy");
+        verify(repository, never()).hasPayables(33);
+    }
+
+    @Test
+    void rejectsNewConfigurationForCancelledCategory() {
+        when(repository.findById(34)).thenReturn(Optional.of(
+                new FeeCategoryResponse(34L, "TEST_CANCELLED", "Đã hủy", "DINH_KY", null,
+                        "DA_HUY", "Tạo nhầm", java.time.LocalDateTime.now())));
+        when(repository.lockStatus(34)).thenReturn(Optional.of("DA_HUY"));
+        assertThatThrownBy(() -> service.createConfiguration(34,
+                new FeeConfigurationRequest(BigDecimal.ONE, "CO_DINH", null, "THANG",
+                        "LAM_TRON_DONG", start, null, List.of())))
+                .hasMessageContaining("Khoản thu đã bị hủy");
+        verify(repository, never()).createConfiguration(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void rejectsVoluntaryRegistrationForCancelledCategory() {
+        when(repository.lockStatus(35)).thenReturn(Optional.of("DA_HUY"));
+        assertThatThrownBy(() -> service.registerVoluntary(35, 1, 2, 3, BigDecimal.TEN, 4))
+                .hasMessageContaining("Khoản thu đã bị hủy");
+        verify(repository, never()).registrationTarget(35, 1, 2);
     }
 
     private RegistrationTarget target(String method, BigDecimal fixedAmount) {

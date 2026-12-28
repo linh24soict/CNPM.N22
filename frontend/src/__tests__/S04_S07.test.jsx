@@ -11,6 +11,7 @@ vi.mock('../api/feeApi', () => ({
     getCategories: vi.fn(),
     createCategory: vi.fn(),
     updateCategory: vi.fn(),
+    cancelCategory: vi.fn(),
     getConfigurations: vi.fn(),
     createConfiguration: vi.fn(),
     applyConfiguration: vi.fn(),
@@ -226,6 +227,32 @@ describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí C
 
     expect(await screen.findByText('Phí dịch vụ chung cư')).toBeTruthy();
     expect(container.textContent).not.toMatch(/Thêm khoản thu/i);
+    expect(container.textContent).toMatch(/Hủy khoản thu/i);
+  });
+
+  it('cho phép ADMIN xác nhận hủy khoản thu với lý do', async () => {
+    feeApi.cancelCategory.mockResolvedValue({ data: { status: 'DA_HUY' } });
+    render(<FeeBillingPage currentUser={{ role: 'ADMIN', username: 'admin.demo' }} />);
+    fireEvent.click(await screen.findByText('Hủy khoản thu'));
+    fireEvent.change(await screen.findByPlaceholderText('Nhập lý do hủy khoản thu'), {
+      target: { value: 'Tạo nhầm loại khoản thu' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
+    expect(await screen.findByText('Đã hủy khoản thu')).toBeTruthy();
+    expect(feeApi.cancelCategory).toHaveBeenCalledWith('101', { reason: 'Tạo nhầm loại khoản thu' });
+  });
+
+  it('hiển thị trạng thái đã hủy và ẩn thao tác hủy hoặc thêm cấu hình', async () => {
+    feeApi.getCategories.mockResolvedValueOnce({ data: [{
+      id: '101', code: 'P-DVCC', name: 'Phí dịch vụ chung cư', group: 'BAT_BUOC',
+      description: 'Khoản thu đã dừng', status: 'DA_HUY', cancellationReason: 'Tạo nhầm',
+    }] });
+    const { container } = render(
+      <FeeBillingPage currentUser={{ role: 'ADMIN', username: 'admin.demo' }} />
+    );
+    expect(await screen.findAllByText('Đã hủy')).toHaveLength(2);
+    expect(container.textContent).not.toMatch(/Hủy khoản thu/i);
+    expect(container.textContent).not.toMatch(/Thêm phiên bản cấu hình/i);
   });
 
   it('TC05: Mở Modal thêm khoản thu khi nhấn nút thêm mới', async () => {

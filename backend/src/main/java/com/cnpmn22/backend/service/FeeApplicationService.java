@@ -26,6 +26,9 @@ public class FeeApplicationService {
         if (configuration == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy cấu hình phí");
         }
+        if (!"HOAT_DONG".equals(configuration.categoryStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoản thu đã bị hủy");
+        }
         if (request.validTo() != null && !request.validTo().isAfter(request.validFrom())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ngày kết thúc phải sau ngày bắt đầu");
         }

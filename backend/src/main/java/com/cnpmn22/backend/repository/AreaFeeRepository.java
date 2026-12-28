@@ -40,7 +40,7 @@ public class AreaFeeRepository {
     public List<Candidate> findCandidates(long periodId, LocalDate periodStart, Long buildingId) {
         String buildingFilter = buildingId == null ? "" : " AND h.id_toa = :buildingId";
         List<Candidate> candidates = jdbc.query("""
-                SELECT a.id_ap_dung, a.id_can_ho, h.ma_can_ho, l.ma_loai,
+                SELECT a.id_ap_dung, a.id_can_ho, h.ma_can_ho, l.ma_loai, l.id_loai_thu,
                        c.id_cau_hinh, c.cach_tinh, c.che_do_bac_thang, c.don_gia,
                        c.quy_tac_lam_tron, h.dien_tich, l.nhom_khoan_thu
                 FROM AP_DUNG_PHI a
@@ -49,6 +49,7 @@ public class AreaFeeRepository {
                 JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = c.id_loai_thu
                 WHERE a.tu_ngay <= :periodStart AND (a.den_ngay IS NULL OR a.den_ngay > :periodStart)
                   AND c.tu_ngay <= :periodStart AND (c.den_ngay IS NULL OR c.den_ngay > :periodStart)
+                  AND l.trang_thai = 'HOAT_DONG'
                   AND c.cach_tinh IN ('DIEN_TICH', 'DIEN_TICH_BAC_THANG', 'CO_DINH')
                 """ + buildingFilter + """
                 ORDER BY h.id_can_ho, l.id_loai_thu
@@ -58,7 +59,8 @@ public class AreaFeeRepository {
                     long applicationId = rs.getLong("id_ap_dung");
                     long configurationId = rs.getLong("id_cau_hinh");
                     return new Candidate(applicationId, rs.getLong("id_can_ho"), rs.getString("ma_can_ho"),
-                            rs.getString("ma_loai"), configurationId, rs.getString("cach_tinh"),
+                            rs.getString("ma_loai"), rs.getLong("id_loai_thu"), configurationId,
+                            rs.getString("cach_tinh"),
                             rs.getString("che_do_bac_thang"), rs.getBigDecimal("don_gia"),
                             rs.getString("quy_tac_lam_tron"), rs.getString("nhom_khoan_thu"),
                             rs.getBigDecimal("dien_tich"), findTiers(configurationId),
@@ -103,11 +105,16 @@ public class AreaFeeRepository {
         return key.longValue();
     }
 
+    public boolean lockActiveCategory(long categoryId) {
+        return jdbc.query("SELECT trang_thai FROM LOAI_KHOAN_THU WHERE id_loai_thu = :id FOR UPDATE",
+                new MapSqlParameterSource("id", categoryId), rs -> rs.next() && "HOAT_DONG".equals(rs.getString(1)));
+    }
+
     public record Period(long id, String code, LocalDate start, LocalDate end, boolean closed) {
     }
 
     public record Candidate(long applicationId, long apartmentId, String apartmentCode, String feeCode,
-            long configurationId, String method, String tierMode, BigDecimal unitPrice, String roundingRule,
+            long feeCategoryId, long configurationId, String method, String tierMode, BigDecimal unitPrice, String roundingRule,
             String feeGroup, BigDecimal area, List<Tier> tiers, ExistingPayable existingPayable) {
     }
 

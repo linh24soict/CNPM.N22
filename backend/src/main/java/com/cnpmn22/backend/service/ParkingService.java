@@ -16,7 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ParkingService {
     private static final String CURRENT_PRICE = """
-            (SELECT p.don_gia FROM CAU_HINH_PHI p WHERE p.id_loai_thu = l.id_loai_thu
+            (SELECT p.don_gia FROM CAU_HINH_PHI p
+             JOIN LOAI_KHOAN_THU f ON f.id_loai_thu = p.id_loai_thu AND f.trang_thai = 'HOAT_DONG'
+             WHERE p.id_loai_thu = l.id_loai_thu
                AND p.tu_ngay <= CURRENT_DATE AND (p.den_ngay IS NULL OR p.den_ngay > CURRENT_DATE)
              ORDER BY p.phien_ban DESC LIMIT 1)
             """;
@@ -85,7 +87,7 @@ public class ParkingService {
     }
 
     private record BillingPeriod(LocalDate start, LocalDate end, boolean closed) {}
-    private record ParkingCharge(String apartmentCode, String vehicleType, long vehicleCount,
+    private record ParkingCharge(String apartmentCode, String vehicleType, long feeCategoryId, long vehicleCount,
                                  Long applicationId, boolean exists) {}
     public record ParkingFeeResult(String periodId, int createdCount, int skippedCount) {}
 
@@ -108,7 +110,8 @@ public class ParkingService {
         }
         params.addValue("startDate", period.start());
         var candidates = jdbc.query("""
-                SELECT vehicles.apartment_code, vehicles.vehicle_type, vehicles.vehicle_count,
+                SELECT vehicles.apartment_code, vehicles.vehicle_type, vehicles.fee_category_id,
+                       vehicles.vehicle_count,
                        a.id_ap_dung, k.id_khoan_nop IS NOT NULL
                 FROM (
                     SELECT d.id_can_ho AS apartment_id, h.ma_can_ho AS apartment_code, l.ma_loai_xe AS vehicle_type,
@@ -117,6 +120,7 @@ public class ParkingService {
                     JOIN CAN_HO h ON h.id_can_ho=d.id_can_ho
                     JOIN PHUONG_TIEN x ON x.id_phuong_tien=d.id_phuong_tien
                     JOIN LOAI_XE l ON l.id_loai_xe=x.id_loai_xe
+                    JOIN LOAI_KHOAN_THU f ON f.id_loai_thu=l.id_loai_thu AND f.trang_thai='HOAT_DONG'
                     WHERE d.tu_ngay<=:startDate AND (d.den_ngay IS NULL OR d.den_ngay>:startDate)
                       AND (:buildingId IS NULL OR h.id_toa=:buildingId)
                     GROUP BY d.id_can_ho,h.ma_can_ho,l.ma_loai_xe,l.id_loai_thu
@@ -132,8 +136,11 @@ public class ParkingService {
                 LEFT JOIN KHOAN_PHAI_NOP k ON k.id_ap_dung=a.id_ap_dung AND k.id_ky_thu=:periodId
                 ORDER BY vehicles.apartment_id,vehicles.vehicle_type
                 """, params, (rs, row) -> new ParkingCharge(rs.getString(1), rs.getString(2),
-                rs.getLong(3), rs.getObject(4, Long.class), rs.getBoolean(5)));
+                rs.getLong(3), rs.getLong(4), rs.getObject(5, Long.class), rs.getBoolean(6)));
         for (ParkingCharge candidate : candidates) {
+            if (!lockActiveCategory(candidate.feeCategoryId())) {
+                throw conflict("Khoản thu phí gửi xe đã bị hủy");
+            }
             if (candidate.applicationId() == null) {
                 throw conflict("Căn hộ " + candidate.apartmentCode()
                         + " chưa được áp dụng biểu phí gửi xe " + candidate.vehicleType() + " cho kỳ này");
@@ -153,10 +160,15 @@ public class ParkingService {
                            fn_tien_gui_xe(:vehicleCount,c.don_gia,c.quy_tac_lam_tron),l.nhom_khoan_thu,JSON_OBJECT()
                     FROM AP_DUNG_PHI a JOIN CAU_HINH_PHI c ON c.id_cau_hinh=a.id_cau_hinh
                     JOIN LOAI_KHOAN_THU l ON l.id_loai_thu=c.id_loai_thu
-                    WHERE a.id_ap_dung=:applicationId
+                    WHERE a.id_ap_dung=:applicationId AND l.trang_thai='HOAT_DONG'
                     """, charge);
         }
         return new ParkingFeeResult(Long.toString(periodId), created, candidates.size() - created);
+    }
+
+    private boolean lockActiveCategory(long categoryId) {
+        return jdbc.query("SELECT trang_thai FROM LOAI_KHOAN_THU WHERE id_loai_thu=:id FOR UPDATE",
+                Map.of("id", categoryId), rs -> rs.next() && "HOAT_DONG".equals(rs.getString(1)));
     }
 
     @Transactional

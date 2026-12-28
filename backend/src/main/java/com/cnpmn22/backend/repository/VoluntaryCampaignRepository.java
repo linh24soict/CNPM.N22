@@ -28,6 +28,7 @@ public class VoluntaryCampaignRepository {
                 JOIN KY_THU k ON k.tu_ngay >= c.tu_ngay
                              AND (c.den_ngay IS NULL OR k.den_ngay <= c.den_ngay)
                 WHERE UPPER(l.nhom_khoan_thu) = 'TU_NGUYEN'
+                  AND l.trang_thai = 'HOAT_DONG'
                   AND c.cach_tinh IN ('SO_TIEN_TU_NGUYEN', 'SO_TIEN_CO_DINH')
                   AND k.chot_luc IS NULL
                   AND k.han_nop >= CURRENT_DATE

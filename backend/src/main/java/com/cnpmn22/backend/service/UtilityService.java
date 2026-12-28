@@ -96,9 +96,14 @@ public class UtilityService {
             for (var draft : drafts) {
                 var params = new MapSqlParameterSource(draft).addValue("periodId", periodId)
                         .addValue("code", "TH_" + draft.get("service"));
+                Long categoryId = jdbc.query("SELECT id_loai_thu FROM LOAI_KHOAN_THU "
+                        + "WHERE ma_loai = :code AND trang_thai = 'HOAT_DONG' FOR UPDATE",
+                        params, rs -> rs.next() ? rs.getLong(1) : null);
+                if (categoryId == null) throw conflict("Khoản thu tiện ích đã bị hủy hoặc không tồn tại");
                 long configId = jdbc.queryForObject("SELECT p.id_cau_hinh FROM CAU_HINH_PHI p "
                         + "JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = p.id_loai_thu "
-                        + "WHERE l.ma_loai = :code AND p.phien_ban = 1", params, Long.class);
+                        + "WHERE l.id_loai_thu = :categoryId AND p.phien_ban = 1",
+                        params.addValue("categoryId", categoryId), Long.class);
                 params.addValue("configId", configId);
                 jdbc.update("""
                         INSERT INTO AP_DUNG_PHI(id_cau_hinh, id_can_ho, tu_ngay)

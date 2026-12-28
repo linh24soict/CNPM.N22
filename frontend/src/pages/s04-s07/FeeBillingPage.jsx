@@ -33,6 +33,7 @@ import {
   TeamOutlined,
   SendOutlined,
   FilterOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import feeApi from '../../api/feeApi';
@@ -141,6 +142,7 @@ export default function FeeBillingPage({ currentUser }) {
 
   // RBAC: ADMIN và ACCOUNTANT được Thêm/Sửa/Tính phí/Lập kỳ thu (Y*); MANAGER chỉ xem (R)
   const canEdit = user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
+  const canCancel = user?.role === 'ADMIN' || user?.role === 'MANAGER';
 
   const [activeTab, setActiveTab] = useState('configs');
   const [feeTypes, setFeeTypes] = useState([]);
@@ -156,6 +158,9 @@ export default function FeeBillingPage({ currentUser }) {
   const [feeTypeSearch, setFeeTypeSearch] = useState('');
   const [isAddFeeTypeOpen, setIsAddFeeTypeOpen] = useState(false);
   const [isAddConfigOpen, setIsAddConfigOpen] = useState(false);
+  const [isCancelFeeTypeOpen, setIsCancelFeeTypeOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [isCancellingFeeType, setIsCancellingFeeType] = useState(false);
   const [feeTypeForm] = Form.useForm();
   const [configForm] = Form.useForm();
 
@@ -181,6 +186,8 @@ const mappedTypes = (catRes?.data || []).map((c) => {
     nhomKhoanThu: isVol ? 'TU_NGUYEN' : c.group === 'THU_HO' ? 'THU_HO' : 'BAT_BUOC',
     batBuoc: !isVol,
     moTa: c.description || '',
+    trangThai: c.status || 'HOAT_DONG',
+    lyDoHuy: c.cancellationReason || '',
   };
 });
 
@@ -377,6 +384,26 @@ const handleCreateFeeType = async (values) => {
     if (res?.data?.id) setSelectedFeeTypeId(String(res.data.id));
   } catch (err) {
     message.error(err?.message || 'Thêm khoản thu thất bại');
+  }
+};
+
+const handleCancelFeeType = async () => {
+  const reason = cancelReason.trim();
+  if (!reason || !selectedFeeType) {
+    message.warning('Vui lòng nhập lý do hủy khoản thu');
+    return;
+  }
+  setIsCancellingFeeType(true);
+  try {
+    await feeApi.cancelCategory(selectedFeeType.id, { reason });
+    message.success('Đã hủy khoản thu');
+    setIsCancelFeeTypeOpen(false);
+    setCancelReason('');
+    await loadInitialData();
+  } catch (err) {
+    message.error(err?.message || err?.response?.data?.message || 'Hủy khoản thu thất bại');
+  } finally {
+    setIsCancellingFeeType(false);
   }
 };
 
@@ -666,7 +693,10 @@ const handleCreateConfig = async (values) => {
                     <Text strong style={{ color: PRIMARY_COLOR }}>
                       {item.tenLoai}
                     </Text>
-                    <Tag color={groupMeta.color}>{groupMeta.label}</Tag>
+                    <Space size={4}>
+                      {item.trangThai === 'DA_HUY' && <Tag color="red">Đã hủy</Tag>}
+                      <Tag color={groupMeta.color}>{groupMeta.label}</Tag>
+                    </Space>
                   </Row>
                   <div style={{ marginTop: 4 }}>
                     <Text type="secondary" style={{ fontSize: 12 }}>
@@ -687,10 +717,18 @@ const handleCreateConfig = async (values) => {
               <Space>
                 <span>Chi tiết cấu hình đơn giá: {selectedFeeType.tenLoai}</span>
                 <Tag>{selectedFeeType.maLoai}</Tag>
+                {selectedFeeType.trangThai === 'DA_HUY' && <Tag color="red">Đã hủy</Tag>}
               </Space>
             }
             extra={
-              canEdit && (
+              <Space>
+                {canCancel && selectedFeeType.trangThai !== 'DA_HUY' && (
+                  <Button danger size="small" icon={<StopOutlined />}
+                    onClick={() => setIsCancelFeeTypeOpen(true)}>
+                    Hủy khoản thu
+                  </Button>
+                )}
+                {canEdit && selectedFeeType.trangThai !== 'DA_HUY' && (
                 <Button
                   type="primary"
                   size="small"
@@ -718,9 +756,14 @@ const handleCreateConfig = async (values) => {
                 >
                   Thêm phiên bản cấu hình
                 </Button>
-              )
+                )}
+              </Space>
             }
           >
+            {selectedFeeType.trangThai === 'DA_HUY' && (
+              <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+                message="Khoản thu đã hủy" description={selectedFeeType.lyDoHuy || undefined} />
+            )}
             <Alert
               type="info"
               showIcon
@@ -1180,7 +1223,9 @@ render: (val, rec) =>
             Cấu hình phí dịch vụ, phí quản lý bắt buộc theo diện tích căn hộ và các đợt đóng góp tự nguyện
           </Text>
         </div>
-        {!canEdit && <Badge status="warning" text="Chế độ chỉ xem (Ban Quản Lý)" />}
+        {!canEdit && (
+          <Badge status="warning" text="Chỉ xem cấu hình; có thể hủy khoản thu chưa phát sinh công nợ" />
+        )}
       </div>
 
       <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
@@ -1242,6 +1287,27 @@ render: (val, rec) =>
             </Button>
           </Space>
         </Form>
+      </Modal>
+
+      <Modal
+        title={'Hủy khoản thu — ' + (selectedFeeType?.tenLoai || '')}
+        open={isCancelFeeTypeOpen}
+        onCancel={() => {
+          if (!isCancellingFeeType) {
+            setIsCancelFeeTypeOpen(false);
+            setCancelReason('');
+          }
+        }}
+        onOk={handleCancelFeeType}
+        okText="Xác nhận hủy"
+        cancelText="Đóng"
+        okButtonProps={{ danger: true, loading: isCancellingFeeType, disabled: !cancelReason.trim() }}
+        cancelButtonProps={{ disabled: isCancellingFeeType }}
+      >
+        <Alert type="warning" showIcon title="Chỉ hủy được khoản thu chưa phát sinh công nợ."
+          style={{ marginBottom: 16 }} />
+        <Input.TextArea value={cancelReason} onChange={(event) => setCancelReason(event.target.value)}
+          maxLength={500} showCount rows={4} placeholder="Nhập lý do hủy khoản thu" />
       </Modal>
 
       {/* MODAL THÊM PHIÊN BẢN CẤU HÌNH ĐƠN GIÁ */}

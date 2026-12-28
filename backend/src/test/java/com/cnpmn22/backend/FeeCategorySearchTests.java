@@ -21,8 +21,9 @@ class FeeCategorySearchTests {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("DROP TABLE IF EXISTS LOAI_KHOAN_THU");
         jdbc.execute("CREATE TABLE LOAI_KHOAN_THU (id_loai_thu BIGINT PRIMARY KEY, ma_loai VARCHAR(30) NOT NULL, "
-                + "ten_loai VARCHAR(120) NOT NULL, nhom_khoan_thu VARCHAR(30) NOT NULL, mo_ta VARCHAR(4000))");
-        jdbc.update("INSERT INTO LOAI_KHOAN_THU VALUES "
+                + "ten_loai VARCHAR(120) NOT NULL, nhom_khoan_thu VARCHAR(30) NOT NULL, mo_ta VARCHAR(4000), "
+                + "trang_thai VARCHAR(20) NOT NULL DEFAULT 'HOAT_DONG', ly_do_huy VARCHAR(500), huy_luc TIMESTAMP)");
+        jdbc.update("INSERT INTO LOAI_KHOAN_THU(id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta) VALUES "
                 + "(1, 'WF1', 'Water Fee', 'DINH_KY', NULL), "
                 + "(2, 'WF2-BULK', 'Bulk Water Service', 'DINH_KY', NULL), "
                 + "(3, 'CLEAN', 'Cleaning', 'DINH_KY', NULL)");

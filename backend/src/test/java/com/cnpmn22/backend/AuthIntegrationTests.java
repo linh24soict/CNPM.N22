@@ -334,13 +334,20 @@ class AuthIntegrationTests {
         assertThat(request("POST", "/api/v1/fee-configurations/1/applications",
                 "{\"apartmentIds\":[1],\"validFrom\":\"2050-01-01\"}", resident)
                 .statusCode()).isEqualTo(403);
+        String cancellation = "{\"reason\":\"Tạo nhầm loại khoản thu\"}";
+        assertThat(request("PATCH", "/api/v1/fee-categories/999999/cancel", cancellation, resident)
+                .statusCode()).isEqualTo(403);
 
         String manager = managerToken();
         assertThat(request("GET", "/api/v1/fee-periods", null, manager).statusCode()).isEqualTo(200);
         assertThat(request("GET", "/api/v1/fee-categories", null, manager).statusCode()).isEqualTo(200);
+        assertThat(request("PATCH", "/api/v1/fee-categories/999999/cancel", cancellation, manager)
+                .statusCode()).isEqualTo(404);
         assertThat(request("POST", "/api/v1/fee-periods", periodRequest, manager).statusCode()).isEqualTo(403);
 
         String accountant = accountantToken();
+        assertThat(request("PATCH", "/api/v1/fee-categories/999999/cancel", cancellation, accountant)
+                .statusCode()).isEqualTo(403);
         var created = request("POST", "/api/v1/fee-periods", periodRequest, accountant);
         assertThat(created.statusCode()).isEqualTo(201);
         var matcher = Pattern.compile("\"id\":\"(\\d+)\"").matcher(created.body());

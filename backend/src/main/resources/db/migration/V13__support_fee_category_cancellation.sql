@@ -1,0 +1,6 @@
+ALTER TABLE LOAI_KHOAN_THU
+  ADD COLUMN trang_thai VARCHAR(20) NOT NULL DEFAULT 'HOAT_DONG',
+  ADD COLUMN ly_do_huy VARCHAR(500) NULL,
+  ADD COLUMN huy_luc DATETIME NULL,
+  ADD CONSTRAINT ck_loai_khoan_thu_trang_thai
+    CHECK (trang_thai IN ('HOAT_DONG', 'DA_HUY'));

@@ -20,6 +20,7 @@ import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 class AreaFeeServiceTests {
@@ -65,6 +66,7 @@ class AreaFeeServiceTests {
         Candidate candidate = fixedFeeCandidate();
         when(repository.findPeriod(9, true)).thenReturn(period);
         when(repository.findCandidates(9, start)).thenReturn(List.of(candidate));
+        when(repository.lockActiveCategory(candidate.feeCategoryId())).thenReturn(true);
         when(repository.insertPayable(any(Candidate.class), eq(period), eq(BigDecimal.ONE),
                 eq(new BigDecimal("300000")), eq(new BigDecimal("300000")), isNull()))
                 .thenReturn(99L);
@@ -78,6 +80,18 @@ class AreaFeeServiceTests {
         assertThat(result.fees().getFirst().payableId()).isEqualTo(99L);
         verify(repository).insertPayable(any(Candidate.class), eq(period), eq(BigDecimal.ONE),
                 eq(new BigDecimal("300000")), eq(new BigDecimal("300000")), isNull());
+    }
+
+    @Test
+    void doesNotGeneratePayableForCategoryCancelledAfterCandidateLookup() {
+        Period period = new Period(9, "TEST-2026-12", start, start.plusMonths(1), false);
+        Candidate candidate = fixedFeeCandidate();
+        when(repository.findPeriod(9, true)).thenReturn(period);
+        when(repository.findCandidates(9, start)).thenReturn(List.of(candidate));
+        when(repository.lockActiveCategory(candidate.feeCategoryId())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.generate(9)).hasMessageContaining("Khoản thu đã bị hủy");
+        verify(repository, never()).insertPayable(any(Candidate.class), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -111,12 +125,12 @@ class AreaFeeServiceTests {
     }
 
     private Candidate candidate(String roundingRule, BigDecimal area) {
-        return new Candidate(10, 11, "A101", "VE_SINH", 12, "DIEN_TICH", null,
+        return new Candidate(10, 11, "A101", "VE_SINH", 13, 12, "DIEN_TICH", null,
                 BigDecimal.ONE, roundingRule, "DINH_KY", area, List.of(), null);
     }
 
     private Candidate fixedFeeCandidate() {
-        return new Candidate(10, 11, "A101", "WIFI", 12, "CO_DINH", null,
+        return new Candidate(10, 11, "A101", "WIFI", 13, 12, "CO_DINH", null,
                 new BigDecimal("300000"), "LAM_TRON_DONG", "DINH_KY", new BigDecimal("65.5"), List.of(), null);
     }
 }

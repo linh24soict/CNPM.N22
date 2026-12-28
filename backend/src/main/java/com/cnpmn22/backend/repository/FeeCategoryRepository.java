@@ -25,7 +25,9 @@ import com.cnpmn22.backend.dto.FeeTierRequest;
 public class FeeCategoryRepository {
     private static final RowMapper<FeeCategoryResponse> ROW_MAPPER = (rs, row) -> new FeeCategoryResponse(
             rs.getLong("id_loai_thu"), rs.getString("ma_loai"), rs.getString("ten_loai"),
-            rs.getString("nhom_khoan_thu"), rs.getString("mo_ta"));
+            rs.getString("nhom_khoan_thu"), rs.getString("mo_ta"), rs.getString("trang_thai"),
+            rs.getString("ly_do_huy"), rs.getTimestamp("huy_luc") == null
+                    ? null : rs.getTimestamp("huy_luc").toLocalDateTime());
     private final NamedParameterJdbcTemplate jdbc;
 
     public FeeCategoryRepository(NamedParameterJdbcTemplate jdbc) {
@@ -33,7 +35,7 @@ public class FeeCategoryRepository {
     }
 
     public List<FeeCategoryResponse> findAll() {
-        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta "
+        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta, trang_thai, ly_do_huy, huy_luc "
                 + "FROM LOAI_KHOAN_THU ORDER BY id_loai_thu", ROW_MAPPER);
     }
 
@@ -42,7 +44,7 @@ public class FeeCategoryRepository {
 
         String escapedKeyword = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
         String pattern = "%" + escapedKeyword + "%";
-        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta "
+        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta, trang_thai, ly_do_huy, huy_luc "
                         + "FROM LOAI_KHOAN_THU "
                         + "WHERE LOWER(ma_loai) LIKE LOWER(:pattern) ESCAPE '!' "
                         + "OR LOWER(ten_loai) LIKE LOWER(:pattern) ESCAPE '!' "
@@ -51,10 +53,34 @@ public class FeeCategoryRepository {
     }
 
     public Optional<FeeCategoryResponse> findById(long id) {
-        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta "
+        return jdbc.query("SELECT id_loai_thu, ma_loai, ten_loai, nhom_khoan_thu, mo_ta, trang_thai, ly_do_huy, huy_luc "
                         + "FROM LOAI_KHOAN_THU WHERE id_loai_thu = :id",
                 new MapSqlParameterSource("id", id),
                 rs -> rs.next() ? Optional.of(ROW_MAPPER.mapRow(rs, 0)) : Optional.empty());
+    }
+
+    public Optional<String> lockStatus(long id) {
+        return jdbc.query("SELECT trang_thai FROM LOAI_KHOAN_THU WHERE id_loai_thu = :id FOR UPDATE",
+                new MapSqlParameterSource("id", id), rs ->
+                        rs.next() ? Optional.of(rs.getString("trang_thai")) : Optional.empty());
+    }
+
+    public boolean hasPayables(long categoryId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM KHOAN_PHAI_NOP k
+                JOIN AP_DUNG_PHI a ON a.id_ap_dung = k.id_ap_dung
+                JOIN CAU_HINH_PHI c ON c.id_cau_hinh = a.id_cau_hinh
+                WHERE c.id_loai_thu = :categoryId
+                """, new MapSqlParameterSource("categoryId", categoryId), Integer.class);
+        return count != null && count > 0;
+    }
+
+    public int cancel(long id, String reason) {
+        return jdbc.update("""
+                UPDATE LOAI_KHOAN_THU
+                SET trang_thai = 'DA_HUY', ly_do_huy = :reason, huy_luc = CURRENT_TIMESTAMP
+                WHERE id_loai_thu = :id AND trang_thai = 'HOAT_DONG'
+                """, new MapSqlParameterSource().addValue("id", id).addValue("reason", reason));
     }
 
     public boolean existsByCode(String code) {

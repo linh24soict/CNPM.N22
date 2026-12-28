@@ -66,6 +66,9 @@ public class AreaFeeService {
         int created = 0;
         int skipped = 0;
         for (Candidate candidate : findCandidates(period, buildingId)) {
+            if (!repository.lockActiveCategory(candidate.feeCategoryId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoản thu đã bị hủy");
+            }
             if (candidate.existingPayable() != null) {
                 var previous = candidate.existingPayable();
                 fees.add(new AreaFeeLine(candidate.applicationId(), candidate.apartmentId(), candidate.apartmentCode(),

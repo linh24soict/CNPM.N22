@@ -17,16 +17,20 @@ public class FeeApplicationRepository {
 
     public Configuration findConfiguration(long id) {
         return jdbc.query("""
-                SELECT c.id_cau_hinh, c.tu_ngay,
+                SELECT c.id_cau_hinh, c.tu_ngay, l.trang_thai,
                        COALESCE(c.den_ngay, (SELECT MIN(next_config.tu_ngay)
                          FROM CAU_HINH_PHI next_config
                          WHERE next_config.id_loai_thu = c.id_loai_thu
                            AND next_config.tu_ngay > c.tu_ngay)) AS den_ngay
-                FROM CAU_HINH_PHI c WHERE c.id_cau_hinh = :id
+                FROM CAU_HINH_PHI c
+                JOIN LOAI_KHOAN_THU l ON l.id_loai_thu = c.id_loai_thu
+                WHERE c.id_cau_hinh = :id
+                FOR UPDATE
                 """, new MapSqlParameterSource("id", id), rs -> {
                     if (!rs.next()) return null;
                     java.sql.Date validTo = rs.getDate("den_ngay");
                     return new Configuration(rs.getLong("id_cau_hinh"), rs.getDate("tu_ngay").toLocalDate(),
+                            rs.getString("trang_thai"),
                             validTo == null ? null : validTo.toLocalDate());
                 });
     }
@@ -61,6 +65,6 @@ public class FeeApplicationRepository {
                 .addValue("apartmentId", apartmentId).addValue("validFrom", validFrom).addValue("validTo", validTo));
     }
 
-    public record Configuration(long id, LocalDate validFrom, LocalDate validTo) {
+    public record Configuration(long id, LocalDate validFrom, String categoryStatus, LocalDate validTo) {
     }
 }

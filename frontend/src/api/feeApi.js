@@ -10,6 +10,9 @@ const feeApi = {
 
   updateCategory: (id, payload) => axiosClient.put(`/v1/fee-categories/${id}`, payload),
 
+  cancelCategory: (id, payload) =>
+    axiosClient.patch('/v1/fee-categories/' + id + '/cancel', payload),
+
   getConfigurations: (categoryId) =>
     axiosClient.get(`/v1/fee-categories/${categoryId}/configurations`),
 

@@ -57,8 +57,26 @@ public class FeeCategoryService {
     @Transactional
     public FeeCategoryResponse update(long id, FeeCategoryUpdateRequest request) {
         get(id);
+        requireActive(id);
         repository.update(id, request.name().trim(), request.group().trim().toUpperCase(),
                 request.description() == null ? null : request.description().trim());
+        return get(id);
+    }
+
+    @Transactional
+    public FeeCategoryResponse cancel(long id, String reason) {
+        String status = repository.lockStatus(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu"));
+        if ("DA_HUY".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoản thu đã được hủy");
+        }
+        if (repository.hasPayables(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Không thể hủy khoản thu vì đã phát sinh công nợ");
+        }
+        if (repository.cancel(id, reason.trim()) != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoản thu không còn ở trạng thái hoạt động");
+        }
         return get(id);
     }
 
@@ -71,6 +89,7 @@ public class FeeCategoryService {
     @Transactional
     public FeeConfigurationResponse createConfiguration(long categoryId, FeeConfigurationRequest request) {
         FeeCategoryResponse category = get(categoryId);
+        requireActive(categoryId);
         validateConfiguration(request);
         boolean voluntaryMethod = List.of("SO_TIEN_TU_NGUYEN", "SO_TIEN_CO_DINH")
                 .contains(request.calculationMethod());
@@ -163,6 +182,7 @@ public class FeeCategoryService {
     @Transactional
     public java.util.Map<String, Object> registerVoluntary(long categoryId, long configurationId,
             long periodId, long apartmentId, BigDecimal requestedAmount, long accountId) {
+        requireActive(categoryId);
         var target = repository.registrationTarget(categoryId, configurationId, periodId);
         if (target == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Không tìm thấy loại thu, cấu hình hoặc kỳ thu");
@@ -196,5 +216,13 @@ public class FeeCategoryService {
         long payableId = repository.register(categoryId, configurationId, periodId, apartmentId, amount, target);
         return java.util.Map.of("payableId", Long.toString(payableId), "apartmentId", Long.toString(apartmentId),
                 "periodId", Long.toString(periodId), "amount", amount);
+    }
+
+    private void requireActive(long categoryId) {
+        String status = repository.lockStatus(categoryId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản thu"));
+        if (!"HOAT_DONG".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoản thu đã bị hủy");
+        }
     }
 }

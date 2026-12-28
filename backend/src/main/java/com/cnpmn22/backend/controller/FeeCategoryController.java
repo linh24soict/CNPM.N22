@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,6 +22,7 @@ import jakarta.validation.Valid;
 import com.cnpmn22.backend.dto.FeeCategoryRequest;
 import com.cnpmn22.backend.dto.FeeCategoryResponse;
 import com.cnpmn22.backend.dto.FeeCategoryUpdateRequest;
+import com.cnpmn22.backend.dto.FeeCategoryCancellationRequest;
 import com.cnpmn22.backend.dto.FeeConfigurationResponse;
 import com.cnpmn22.backend.dto.FeeConfigurationRequest;
 import com.cnpmn22.backend.service.FeeCategoryService;
@@ -45,6 +47,13 @@ public class FeeCategoryController {
     @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'MANAGER')")
     public AuthController.ApiResponse<FeeCategoryResponse> get(@PathVariable long id) {
         return AuthController.ApiResponse.ok("Fee category loaded", service.get(id));
+    }
+
+    @PatchMapping("/{id}/cancel")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public AuthController.ApiResponse<FeeCategoryResponse> cancel(@PathVariable long id,
+            @Valid @RequestBody FeeCategoryCancellationRequest request) {
+        return AuthController.ApiResponse.ok("Fee category cancelled", service.cancel(id, request.reason()));
     }
 
     @PutMapping("/{id}")
