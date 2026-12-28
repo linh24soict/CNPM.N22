@@ -109,17 +109,17 @@ public class FeeCategoryService {
                     || ("SO_TIEN_TU_NGUYEN".equals(request.calculationMethod())
                             && (request.unitPrice() == null || request.unitPrice().signum() != 0))
                     || ("SO_TIEN_CO_DINH".equals(request.calculationMethod())
-                            && (request.unitPrice() == null || request.unitPrice().signum() <= 0))) {
+                            && (request.unitPrice() == null || request.unitPrice().signum() < 0))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Khoản thu tự nguyện cần đơn giá 0 hoặc đơn giá cố định lớn hơn 0, không dùng bậc giá");
+                        "Khoản thu tự nguyện cần đơn giá không âm và không dùng bậc giá");
             }
             return;
         }
         if ("CO_DINH".equals(request.calculationMethod())) {
-            if (request.unitPrice() == null || request.unitPrice().signum() <= 0
+            if (request.unitPrice() == null || request.unitPrice().signum() < 0
                     || request.tierMode() != null || (request.tiers() != null && !request.tiers().isEmpty())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Phí cố định bắt buộc cần đơn giá lớn hơn 0 và không nhận bậc giá");
+                        "Phí cố định bắt buộc cần đơn giá không âm và không nhận bậc giá");
             }
             return;
         }

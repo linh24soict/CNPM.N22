@@ -71,13 +71,18 @@ class FeeCategoryServiceTests {
     }
 
     @Test
-    void fixedVoluntaryConfigurationRequiresPositiveConfiguredAmount() {
+    void fixedVoluntaryConfigurationAllowsZeroConfiguredAmount() {
         var category = new FeeCategoryResponse(3L, "QUY", "Quỹ cư dân", "TU_NGUYEN", null);
+        var request = voluntaryRequest("SO_TIEN_CO_DINH", BigDecimal.ZERO);
+        var saved = new FeeConfigurationResponse(4L, 1, BigDecimal.ZERO, "SO_TIEN_CO_DINH", null,
+                "THANG", "LAM_TRON_DONG", start, null, List.of());
         when(repository.findById(3)).thenReturn(Optional.of(category));
+        when(repository.nextConfigurationVersion(3)).thenReturn(1);
+        when(repository.createConfiguration(3, 1, request)).thenReturn(4L);
+        when(repository.findConfigurations(3)).thenReturn(List.of(saved));
 
-        assertThatThrownBy(() -> service.createConfiguration(3,
-                voluntaryRequest("SO_TIEN_CO_DINH", BigDecimal.ZERO)))
-                .hasMessageContaining("đơn giá 0 hoặc đơn giá cố định lớn hơn 0");
+        assertThat(service.createConfiguration(3, request)).isEqualTo(saved);
+        verify(repository, never()).applyConfigurationToExistingApartments(3, 4, start, null);
     }
 
     @Test
@@ -98,17 +103,20 @@ class FeeCategoryServiceTests {
     }
 
     @Test
-    void mandatoryFixedConfigurationRejectsZeroPrice() {
+    void mandatoryFixedConfigurationAllowsZeroPriceAndAppliesToApartments() {
         var category = new FeeCategoryResponse(3L, "WIFI", "Phí Wi-Fi", "DINH_KY", null);
+        var request = new FeeConfigurationRequest(BigDecimal.ZERO, "CO_DINH", null, "THANG",
+                "LAM_TRON_DONG", start, null, List.of());
+        var saved = new FeeConfigurationResponse(4L, 1, BigDecimal.ZERO, "CO_DINH", null,
+                "THANG", "LAM_TRON_DONG", start, null, List.of());
         when(repository.findById(3)).thenReturn(Optional.of(category));
+        when(repository.nextConfigurationVersion(3)).thenReturn(1);
+        when(repository.createConfiguration(3, 1, request)).thenReturn(4L);
+        when(repository.findConfigurations(3)).thenReturn(List.of(saved));
 
-        assertThatThrownBy(() -> service.createConfiguration(3,
-                new FeeConfigurationRequest(BigDecimal.ZERO, "CO_DINH", null, "THANG",
-                        "LAM_TRON_DONG", start, null, List.of())))
-                .hasMessageContaining("Phí cố định bắt buộc cần đơn giá lớn hơn 0");
+        assertThat(service.createConfiguration(3, request)).isEqualTo(saved);
 
-        verify(repository, never()).createConfiguration(org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any());
+        verify(repository).applyConfigurationToExistingApartments(3, 4, start, null);
     }
 
     @Test

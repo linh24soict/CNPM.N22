@@ -388,14 +388,9 @@ const handleCreateConfig = async (values) => {
   const nameLower = String(selectedFeeType.tenLoai || '').toLowerCase();
 
   const isServiceFee = codeUpper === 'P-DVCC' || nameLower.includes('dịch vụ');
-  const isMgmtFee = codeUpper === 'P-QLCC' || nameLower.includes('quản lý');
 
-  if (isServiceFee && (values.donGia < 2500 || values.donGia > 16500)) {
-    message.warning('Phí dịch vụ chung cư theo quy định dao động từ 2.500 đến 16.500 đ/m²/tháng');
-    return;
-  }
-  if (isMgmtFee && values.donGia < 7000) {
-    message.warning('Phí quản lý chung cư BlueMoon áp dụng mức từ 7.000 đ/m²/tháng');
+  if (isServiceFee && values.donGia > 16500) {
+    message.warning('Phí dịch vụ chung cư không được vượt quá 16.500 đ/m²/tháng');
     return;
   }
 
@@ -1280,7 +1275,7 @@ render: (val, rec) =>
                       }
                     >
                       <InputNumber
-                        min={isVoluntary ? 0 : 1}
+                        min={0}
                         step={500}
                         disabled={isVoluntary}
                         placeholder={
