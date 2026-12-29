@@ -347,7 +347,7 @@ class AuthIntegrationTests {
 
         String accountant = accountantToken();
         assertThat(request("PATCH", "/api/v1/fee-categories/999999/cancel", cancellation, accountant)
-                .statusCode()).isEqualTo(403);
+                .statusCode()).isEqualTo(404);
         var created = request("POST", "/api/v1/fee-periods", periodRequest, accountant);
         assertThat(created.statusCode()).isEqualTo(201);
         var matcher = Pattern.compile("\"id\":\"(\\d+)\"").matcher(created.body());

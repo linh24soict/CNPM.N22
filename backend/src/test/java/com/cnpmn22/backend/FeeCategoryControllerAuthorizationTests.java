@@ -10,10 +10,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class FeeCategoryControllerAuthorizationTests {
     @Test
-    void cancellationEndpointIsLimitedToAdministratorsAndManagers() throws Exception {
+    void cancellationEndpointIsLimitedToAdministratorsManagersAndAccountants() throws Exception {
         Method cancel = FeeCategoryController.class.getMethod("cancel", long.class,
                 FeeCategoryCancellationRequest.class);
         assertThat(cancel.getAnnotation(PatchMapping.class).value()).containsExactly("/{id}/cancel");
-        assertThat(cancel.getAnnotation(PreAuthorize.class).value()).isEqualTo("hasAnyRole('ADMIN', 'MANAGER')");
+        assertThat(cancel.getAnnotation(PreAuthorize.class).value())
+                .isEqualTo("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')");
     }
 }

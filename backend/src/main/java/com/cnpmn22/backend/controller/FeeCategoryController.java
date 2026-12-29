@@ -50,7 +50,7 @@ public class FeeCategoryController {
     }
 
     @PatchMapping("/{id}/cancel")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
     public AuthController.ApiResponse<FeeCategoryResponse> cancel(@PathVariable long id,
             @Valid @RequestBody FeeCategoryCancellationRequest request) {
         return AuthController.ApiResponse.ok("Fee category cancelled", service.cancel(id, request.reason()));

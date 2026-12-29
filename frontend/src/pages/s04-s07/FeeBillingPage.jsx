@@ -140,9 +140,9 @@ export default function FeeBillingPage({ currentUser }) {
     }
   }, [currentUser]);
 
-  // RBAC: ADMIN và ACCOUNTANT được Thêm/Sửa/Tính phí/Lập kỳ thu (Y*); MANAGER chỉ xem (R)
+  // RBAC: ADMIN và ACCOUNTANT được quản lý cấu hình; ADMIN, MANAGER, ACCOUNTANT được hủy khoản thu chưa có công nợ.
   const canEdit = user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
-  const canCancel = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const canCancel = ['ADMIN', 'MANAGER', 'ACCOUNTANT'].includes(user?.role);
 
   const [activeTab, setActiveTab] = useState('configs');
   const [feeTypes, setFeeTypes] = useState([]);

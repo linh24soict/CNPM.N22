@@ -218,6 +218,7 @@ describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí C
 
     expect(await screen.findByText('Phí dịch vụ chung cư')).toBeTruthy();
     expect(container.textContent).toMatch(/Thêm khoản thu/i);
+    expect(container.textContent).toMatch(/Hủy khoản thu/i);
   });
 
   it('TC04: Phân quyền RBAC - MANAGER chỉ được xem (Read-only), ẩn nút thêm mới', async () => {
