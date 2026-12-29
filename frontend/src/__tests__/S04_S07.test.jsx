@@ -235,6 +235,8 @@ describe('S04 - S07: Quản lý Khoản thu, Kỳ thu & Cổng thông tin phí C
     feeApi.cancelCategory.mockResolvedValue({ data: { status: 'DA_HUY' } });
     render(<FeeBillingPage currentUser={{ role: 'ADMIN', username: 'admin.demo' }} />);
     fireEvent.click(await screen.findByText('Hủy khoản thu'));
+    expect(await screen.findByText(/Khoản phải nộp và lịch sử thanh toán đã phát sinh sẽ được giữ nguyên/i))
+      .toBeTruthy();
     fireEvent.change(await screen.findByPlaceholderText('Nhập lý do hủy khoản thu'), {
       target: { value: 'Tạo nhầm loại khoản thu' },
     });

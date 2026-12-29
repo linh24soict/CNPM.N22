@@ -152,7 +152,6 @@ class FeeCategoryServiceTests {
                 new FeeCategoryResponse(30L, "TEST_EMPTY", "Khoản thu tạo nhầm", "DINH_KY", null)));
         when(repository.cancel(30, "Tạo nhầm loại khoản thu")).thenReturn(1);
         service.cancel(30, " Tạo nhầm loại khoản thu ");
-        verify(repository).hasPayables(30);
         verify(repository).cancel(30, "Tạo nhầm loại khoản thu");
     }
 
@@ -162,21 +161,18 @@ class FeeCategoryServiceTests {
                 new FeeCategoryResponse(31L, "TEST_CONFIG", "Phí thử", "DINH_KY", null)));
         when(repository.cancel(31, "Cấu hình sai")).thenReturn(1);
         service.cancel(31, "Cấu hình sai");
-        verify(repository).hasPayables(31);
         verify(repository).cancel(31, "Cấu hình sai");
     }
 
     @Test
-    void rejectsCancellationWhenCategoryHasAnyPayable() {
-        when(repository.hasPayables(32)).thenReturn(true);
-        assertThatThrownBy(() -> service.cancel(32, "Tạo nhầm"))
-                .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
-                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(error.getReason())
-                            .isEqualTo("Không thể hủy khoản thu vì đã phát sinh công nợ");
-                });
-        verify(repository, never()).cancel(org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.anyString());
+    void cancelsCategoryEvenWhenItHasPreviouslyGeneratedPayables() {
+        when(repository.findById(32)).thenReturn(Optional.of(
+                new FeeCategoryResponse(32L, "TEST_USED", "Phí đã phát sinh", "DINH_KY", null)));
+        when(repository.cancel(32, "Ngừng áp dụng từ kỳ sau")).thenReturn(1);
+
+        service.cancel(32, "Ngừng áp dụng từ kỳ sau");
+
+        verify(repository).cancel(32, "Ngừng áp dụng từ kỳ sau");
     }
 
     @Test
@@ -184,7 +180,6 @@ class FeeCategoryServiceTests {
         when(repository.lockStatus(33)).thenReturn(Optional.of("DA_HUY"));
         assertThatThrownBy(() -> service.cancel(33, "Lặp lại"))
                 .hasMessageContaining("Khoản thu đã được hủy");
-        verify(repository, never()).hasPayables(33);
     }
 
     @Test

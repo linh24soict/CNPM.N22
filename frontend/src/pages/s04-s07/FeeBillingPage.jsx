@@ -140,7 +140,7 @@ export default function FeeBillingPage({ currentUser }) {
     }
   }, [currentUser]);
 
-  // RBAC: ADMIN và ACCOUNTANT được quản lý cấu hình; ADMIN, MANAGER, ACCOUNTANT được hủy khoản thu chưa có công nợ.
+  // RBAC: ADMIN và ACCOUNTANT được quản lý cấu hình; ADMIN, MANAGER, ACCOUNTANT được hủy loại khoản thu.
   const canEdit = user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
   const canCancel = ['ADMIN', 'MANAGER', 'ACCOUNTANT'].includes(user?.role);
 
@@ -1224,7 +1224,7 @@ render: (val, rec) =>
           </Text>
         </div>
         {!canEdit && (
-          <Badge status="warning" text="Chỉ xem cấu hình; có thể hủy khoản thu chưa phát sinh công nợ" />
+          <Badge status="warning" text="Chỉ xem cấu hình; có thể hủy loại khoản thu" />
         )}
       </div>
 
@@ -1304,7 +1304,7 @@ render: (val, rec) =>
         okButtonProps={{ danger: true, loading: isCancellingFeeType, disabled: !cancelReason.trim() }}
         cancelButtonProps={{ disabled: isCancellingFeeType }}
       >
-        <Alert type="warning" showIcon title="Chỉ hủy được khoản thu chưa phát sinh công nợ."
+        <Alert type="warning" showIcon title="Khoản phải nộp và lịch sử thanh toán đã phát sinh sẽ được giữ nguyên. Sau khi hủy, loại khoản thu không thể tạo công nợ mới."
           style={{ marginBottom: 16 }} />
         <Input.TextArea value={cancelReason} onChange={(event) => setCancelReason(event.target.value)}
           maxLength={500} showCount rows={4} placeholder="Nhập lý do hủy khoản thu" />

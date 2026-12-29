@@ -70,10 +70,6 @@ public class FeeCategoryService {
         if ("DA_HUY".equals(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoản thu đã được hủy");
         }
-        if (repository.hasPayables(id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Không thể hủy khoản thu vì đã phát sinh công nợ");
-        }
         if (repository.cancel(id, reason.trim()) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Khoản thu không còn ở trạng thái hoạt động");
         }

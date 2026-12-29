@@ -39,10 +39,14 @@ class FeeCategoryCancellationRepositoryTests {
     }
 
     @Test
-    void detectsDebtThroughApplicationAndConfigurationLinks() {
-        assertThat(repository.hasPayables(1)).isFalse();
+    void cancellationKeepsExistingPayablesAndConfiguration() {
         jdbc.update("INSERT INTO KHOAN_PHAI_NOP VALUES (30,20)");
-        assertThat(repository.hasPayables(1)).isTrue();
+
+        assertThat(repository.cancel(1, "Ngừng áp dụng từ kỳ sau")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM KHOAN_PHAI_NOP WHERE id_khoan_nop=30", Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT trang_thai FROM LOAI_KHOAN_THU WHERE id_loai_thu=1", String.class))
+                .isEqualTo("DA_HUY");
     }
 
     @Test

@@ -65,16 +65,6 @@ public class FeeCategoryRepository {
                         rs.next() ? Optional.of(rs.getString("trang_thai")) : Optional.empty());
     }
 
-    public boolean hasPayables(long categoryId) {
-        Integer count = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM KHOAN_PHAI_NOP k
-                JOIN AP_DUNG_PHI a ON a.id_ap_dung = k.id_ap_dung
-                JOIN CAU_HINH_PHI c ON c.id_cau_hinh = a.id_cau_hinh
-                WHERE c.id_loai_thu = :categoryId
-                """, new MapSqlParameterSource("categoryId", categoryId), Integer.class);
-        return count != null && count > 0;
-    }
-
     public int cancel(long id, String reason) {
         return jdbc.update("""
                 UPDATE LOAI_KHOAN_THU
